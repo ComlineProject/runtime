@@ -1,5 +1,5 @@
 {
-  "commit": "2bb06f4477c82cd660f643521568cc83d22551ff",
+  "commit": "a7bcbf064a14c5e38ff32c988a07cb37038280a2",
   "format": 1,
   "subjects": [
     {
@@ -118,10 +118,10 @@
         "name-hash": {
           "proven_by": [
             "name-hash/empty",
-            "name-hash/json",
-            "name-hash/msgpack",
-            "name-hash/comline.datagram",
-            "name-hash/jsonrpc-2.0",
+            "name-hash/json@1",
+            "name-hash/msgpack@1",
+            "name-hash/datagram@1",
+            "name-hash/jsonrpc@1",
             "name-hash/com.acme.custom-format"
           ],
           "state": "supported"
