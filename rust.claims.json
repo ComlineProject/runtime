@@ -1,5 +1,5 @@
 {
-  "commit": "eba3a6bcd134cf609776255f54690d06ab28e41a",
+  "commit": "56c66bd9a386740b73cd1d9107a4677dfcac81e1",
   "format": 1,
   "subjects": [
     {
@@ -128,6 +128,8 @@
             "framing-jsonrpc/response-ok-exact-numbers",
             "framing-jsonrpc/response-err",
             "framing-jsonrpc/response-fault",
+            "framing-jsonrpc/request-qualified-method",
+            "framing-jsonrpc/notification",
             "framing-jsonrpc/reject-request-not-json",
             "framing-jsonrpc/reject-request-without-method",
             "framing-jsonrpc/reject-response-without-id"
