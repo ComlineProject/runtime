@@ -1,5 +1,5 @@
 {
-  "commit": "7efb6843f3bcd6e3f5a791f6589ff2637078067a",
+  "commit": "b0e3c99d6891e3b83337fc159aac63368ba14454",
   "format": 1,
   "subjects": [
     {
@@ -223,9 +223,17 @@
             "framing-jsonrpc/response-fault",
             "framing-jsonrpc/request-qualified-method",
             "framing-jsonrpc/notification",
+            "framing-jsonrpc/found-request-method-needs-escapes",
             "framing-jsonrpc/reject-request-not-json",
             "framing-jsonrpc/reject-request-without-method",
-            "framing-jsonrpc/reject-response-without-id"
+            "framing-jsonrpc/reject-response-without-id",
+            "framing-jsonrpc/found-reject-request-invalid-utf8-in-jsonrpc",
+            "framing-jsonrpc/found-reject-request-invalid-utf8-in-unknown-member",
+            "framing-jsonrpc/found-reject-response-invalid-utf8-in-jsonrpc",
+            "framing-jsonrpc/found-reject-response-invalid-utf8-in-unknown-member",
+            "framing-jsonrpc/found-reject-response-invalid-utf8-in-error-message",
+            "framing-jsonrpc/found-request-method-escaped-slash",
+            "framing-jsonrpc/found-request-method-unicode-escapes"
           ],
           "state": "supported"
         },
