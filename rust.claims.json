@@ -1,5 +1,5 @@
 {
-  "commit": "b0e3c99d6891e3b83337fc159aac63368ba14454",
+  "commit": "4261047a5ae3ec0697a4770c45a4b694f68cdc88",
   "format": 1,
   "subjects": [
     {
@@ -261,6 +261,35 @@
             "name-hash/datagram@2",
             "name-hash/jsonrpc@1",
             "name-hash/com.acme.custom-format"
+          ],
+          "state": "supported"
+        },
+        "stream": {
+          "proven_by": [
+            "stream/prefix-zero",
+            "stream/prefix-small",
+            "stream/prefix-le",
+            "stream/prefix-default-max",
+            "stream/prefix-small-max",
+            "stream/prefix-u32-max",
+            "stream/split-empty",
+            "stream/split-partial-prefix-1",
+            "stream/split-partial-prefix-3",
+            "stream/split-prefix-only",
+            "stream/split-partial-body",
+            "stream/split-one-frame",
+            "stream/split-zero-length",
+            "stream/split-two-frames",
+            "stream/split-frame-then-partial",
+            "stream/split-small-max",
+            "stream/split-default-max-prefix",
+            "stream/reject-prefix-over-default-max",
+            "stream/reject-prefix-over-small-max",
+            "stream/reject-prefix-u32-max-over-default-max",
+            "stream/reject-split-over-default-max",
+            "stream/reject-split-u32-max",
+            "stream/reject-split-over-small-max",
+            "stream/reject-split-frame-then-over-max"
           ],
           "state": "supported"
         }
