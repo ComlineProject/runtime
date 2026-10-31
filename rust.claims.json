@@ -1,5 +1,5 @@
 {
-  "commit": "4261047a5ae3ec0697a4770c45a4b694f68cdc88",
+  "commit": "64505b40b39c93c5db40e981ba3eef14ecc0fc90",
   "format": 1,
   "subjects": [
     {
@@ -247,7 +247,11 @@
             "handshake/reject-empty",
             "handshake/reject-truncated",
             "handshake/reject-bad-magic",
-            "handshake/reject-bad-version"
+            "handshake/reject-bad-version",
+            "handshake/check-agree",
+            "handshake/check-reject-ir-hash",
+            "handshake/check-reject-format",
+            "handshake/check-reject-framing"
           ],
           "state": "supported"
         },
