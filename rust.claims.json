@@ -1,5 +1,5 @@
 {
-  "commit": "64505b40b39c93c5db40e981ba3eef14ecc0fc90",
+  "commit": "4e6c30511506f2dc1e31a9d08612fccaa4252e84",
   "format": 1,
   "subjects": [
     {
@@ -49,6 +49,8 @@
             "format-json/tuple-u8-33",
             "format-json/array-of-options",
             "format-json/unit",
+            "format-json/reject-struct-by-position",
+            "format-json/reject-nested-struct-by-position",
             "format-json/decode-fields-reordered",
             "format-json/decode-unknown-field",
             "format-json/decode-missing-optional",
@@ -100,6 +102,9 @@
             "format-msgpack/tuple-u8-33",
             "format-msgpack/array-of-options",
             "format-msgpack/unit",
+            "format-msgpack/reject-struct-by-name",
+            "format-msgpack/reject-nested-struct-by-name",
+            "format-msgpack/reject-string-as-bin",
             "format-msgpack/decode-fields-reordered",
             "format-msgpack/decode-unknown-field",
             "format-msgpack/decode-missing-optional",
