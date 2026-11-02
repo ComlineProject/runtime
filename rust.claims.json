@@ -1,5 +1,5 @@
 {
-  "commit": "4e6c30511506f2dc1e31a9d08612fccaa4252e84",
+  "commit": "b101fe98e128cee2c0e35ebfac14c627f5309e4b",
   "format": 1,
   "subjects": [
     {
@@ -232,6 +232,13 @@
             "framing-jsonrpc/reject-request-not-json",
             "framing-jsonrpc/reject-request-without-method",
             "framing-jsonrpc/reject-response-without-id",
+            "framing-jsonrpc/reject-request-other-version",
+            "framing-jsonrpc/reject-request-without-version",
+            "framing-jsonrpc/reject-request-scalar-params",
+            "framing-jsonrpc/reject-request-null-id",
+            "framing-jsonrpc/reject-response-result-and-error",
+            "framing-jsonrpc/reject-response-error-without-message",
+            "framing-jsonrpc/reject-response-without-version",
             "framing-jsonrpc/found-reject-request-invalid-utf8-in-jsonrpc",
             "framing-jsonrpc/found-reject-request-invalid-utf8-in-unknown-member",
             "framing-jsonrpc/found-reject-response-invalid-utf8-in-jsonrpc",
