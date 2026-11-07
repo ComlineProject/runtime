@@ -1,5 +1,5 @@
 {
-  "commit": "76b31c190e5b950dbe3df24877888838adff962b",
+  "commit": "0325240fad77b0710dddd62635f7e558c92b1758",
   "format": 1,
   "subjects": [
     {
@@ -402,6 +402,8 @@
             "framing-jsonrpc/response-fault",
             "framing-jsonrpc/request-qualified-method",
             "framing-jsonrpc/notification",
+            "framing-jsonrpc/request-no-params",
+            "framing-jsonrpc/notification-no-params",
             "framing-jsonrpc/found-request-method-needs-escapes",
             "framing-jsonrpc/reject-request-not-json",
             "framing-jsonrpc/reject-request-without-method",
@@ -413,6 +415,7 @@
             "framing-jsonrpc/reject-response-result-and-error",
             "framing-jsonrpc/reject-response-error-without-message",
             "framing-jsonrpc/reject-response-without-version",
+            "framing-jsonrpc/accept-request-params-null",
             "framing-jsonrpc/reject-request-repeated-jsonrpc",
             "framing-jsonrpc/reject-request-repeated-method",
             "framing-jsonrpc/reject-request-repeated-params",
