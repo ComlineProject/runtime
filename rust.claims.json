@@ -1,5 +1,5 @@
 {
-  "commit": "d9fc417600c5b0b2ae4de9e13e30133ae45b74a1",
+  "commit": "8f8c0cb6fb0bc3a734aafbdbbf187fb9da73e00d",
   "format": 1,
   "subjects": [
     {
@@ -377,6 +377,7 @@
         "framing-datagram3": {
           "proven_by": [
             "framing-datagram3/request",
+            "framing-datagram3/request-two-byte-protocol",
             "framing-datagram3/request-two-byte-numbers",
             "framing-datagram3/request-large-ids",
             "framing-datagram3/request-params-msgpack",
