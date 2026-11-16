@@ -1,5 +1,5 @@
 {
-  "commit": "8f8c0cb6fb0bc3a734aafbdbbf187fb9da73e00d",
+  "commit": "e7362217e95f8d22bbce181746562054974e659a",
   "format": 1,
   "subjects": [
     {
@@ -488,6 +488,7 @@
           "proven_by": [
             "handshake-comline2/hello",
             "handshake-comline2/hello-symmetric-wide",
+            "handshake-comline2/hello-subset",
             "handshake-comline2/hello-empty",
             "handshake-comline2/answer-accept",
             "handshake-comline2/answer-refuse",
@@ -526,6 +527,8 @@
             "handshake-comline2/offer-same-version-differs-warn",
             "handshake-comline2/offer-unknown-protocol",
             "handshake-comline2/offer-only-unknown-protocols",
+            "handshake-comline2/offer-subset-offered",
+            "handshake-comline2/offer-subset-local",
             "handshake-comline2/offer-package-mismatch",
             "handshake-comline2/offer-encoding-mismatch",
             "handshake-comline2/offer-exchange-mismatch",
@@ -539,6 +542,8 @@
             "handshake-comline2/conclude-same-version-differs-warn",
             "handshake-comline2/conclude-protocol-refused",
             "handshake-comline2/conclude-refused",
+            "handshake-comline2/conclude-subset",
+            "handshake-comline2/conclude-answer-beyond-offer",
             "handshake-comline2/conclude-malformed",
             "handshake-comline2/conclude-exchange-mismatch",
             "handshake-comline2/symmetric-accept",
@@ -546,11 +551,13 @@
             "handshake-comline2/symmetric-responder-newer-consumer-refuse",
             "handshake-comline2/symmetric-line-mismatch",
             "handshake-comline2/symmetric-unknown-protocol",
+            "handshake-comline2/symmetric-subset-local",
             "handshake-comline2/symmetric-same-version-differs-warn",
             "handshake-comline2/symmetric-exchange-mismatch",
             "handshake-comline2/symmetric-peer-refused",
             "handshake-comline2/finish-accept",
             "handshake-comline2/finish-accept-refusing",
+            "handshake-comline2/finish-refused-unlisted",
             "handshake-comline2/finish-refused"
           ],
           "state": "supported"
