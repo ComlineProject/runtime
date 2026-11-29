@@ -20,9 +20,9 @@ use comline_runtime::contract::{
     FRAMING_DATAGRAM3, FRAMING_JSONRPC, HANDSHAKE_COMLINE, HANDSHAKE_COMLINE2,
 };
 use comline_runtime_conformance::{
-    case_framing, fact_shown, reference_cases, render, run, Case, Fact, Facts, Features, Op, Outcome, Output,
-    Payload, Profile, ProvenClaim,
-    Report, State, Support, Vectors,
+    case_framing, fact_shown, reference_cases, render, run, Case, Fact, Facts, Features, Op,
+    Outcome, Output, Payload, Profile, ProvenClaim, Report, SchemaComparison, State, Support,
+    Vectors,
 };
 
 fn root() -> PathBuf {
@@ -278,7 +278,10 @@ fn profiles_are_proven() {
                 // A framing's `protocol` is shown by cases of that framing.
                 if matches!(fact, Fact::Protocol(_)) {
                     for c in proving.iter().filter(|c| case_framing(c) != Some(name)) {
-                        problems.push(format!("`{name}`: `{label}`'s case `{}` isn't for it", c.id));
+                        problems.push(format!(
+                            "`{name}`: `{label}`'s case `{}` isn't for it",
+                            c.id
+                        ));
                     }
                 }
             }
@@ -394,7 +397,9 @@ fn the_runner_passes_the_reference() {
 /// facts: JSON-RPC takes `json@1` only, and a datagram anything.
 #[test]
 fn official_pairs_follow_their_facts() {
-    let fact = |name: &str| -> Facts { read::<Profile>(&spec().join("profiles").join(format!("{name}.json"))).facts };
+    let fact = |name: &str| -> Facts {
+        read::<Profile>(&spec().join("profiles").join(format!("{name}.json"))).facts
+    };
     let payload = |name: &str| match fact(name) {
         Facts::Framing(f) => f.payload.value,
         _ => panic!("`{name}` isn't a framing"),
@@ -405,7 +410,10 @@ fn official_pairs_follow_their_facts() {
     };
     for framing in [FRAMING_DATAGRAM, FRAMING_DATAGRAM2, FRAMING_DATAGRAM3] {
         for format in [FORMAT_JSON, FORMAT_MSGPACK, FORMAT_PACKED] {
-            assert!(payload(framing).carries(output(format)), "{format} on {framing}");
+            assert!(
+                payload(framing).carries(output(format)),
+                "{format} on {framing}"
+            );
         }
     }
     assert!(payload(FRAMING_JSONRPC).carries(output(FORMAT_JSON)));
@@ -427,10 +435,25 @@ fn the_rule_names_no_encoding() {
 #[test]
 fn json_payload_takes_structured_params() {
     for fits in [&b""[..], b"null", b"[]", b"{}", br#"[7,"x"]"#] {
-        assert!(Payload::Json.carries_params(fits), "{}", String::from_utf8_lossy(fits));
+        assert!(
+            Payload::Json.carries_params(fits),
+            "{}",
+            String::from_utf8_lossy(fits)
+        );
     }
-    for not in [&b"1"[..], br#""x""#, b"true", b"[", b"[],\"x\":[]", b"\x92\x07"] {
-        assert!(!Payload::Json.carries_params(not), "{}", String::from_utf8_lossy(not));
+    for not in [
+        &b"1"[..],
+        br#""x""#,
+        b"true",
+        b"[",
+        b"[],\"x\":[]",
+        b"\x92\x07",
+    ] {
+        assert!(
+            !Payload::Json.carries_params(not),
+            "{}",
+            String::from_utf8_lossy(not)
+        );
         assert!(Payload::Opaque.carries_params(not));
     }
 }
@@ -440,7 +463,11 @@ fn json_payload_takes_structured_params() {
 fn payload_and_output_facts_need_their_cases() {
     let vectors: Vec<Vectors> = reference_cases();
     let case = |id: &str| -> &Case {
-        vectors.iter().flat_map(|v| &v.cases).find(|c| c.id == id).unwrap_or_else(|| panic!("{id}"))
+        vectors
+            .iter()
+            .flat_map(|v| &v.cases)
+            .find(|c| c.id == id)
+            .unwrap_or_else(|| panic!("{id}"))
     };
     let exact = case("framing-jsonrpc/request");
     let msgpack = case("framing-jsonrpc/reject-request-params-msgpack");
@@ -450,8 +477,14 @@ fn payload_and_output_facts_need_their_cases() {
     assert_eq!(fact_shown(json, &[exact, msgpack]), Ok(()));
     assert!(fact_shown(json, &[exact]).is_err());
     assert!(fact_shown(json, &[msgpack]).is_err());
-    assert!(fact_shown(json, &[exact, scalar]).is_err(), "its params are JSON");
-    assert!(fact_shown(json, &[exact, unrelated]).is_err(), "not that frame");
+    assert!(
+        fact_shown(json, &[exact, scalar]).is_err(),
+        "its params are JSON"
+    );
+    assert!(
+        fact_shown(json, &[exact, unrelated]).is_err(),
+        "not that frame"
+    );
     // A datagram has no refusal of that kind to name: its short frame isn't
     // a frame with another payload.
     let datagram = case("framing-datagram/request");
@@ -459,8 +492,14 @@ fn payload_and_output_facts_need_their_cases() {
     assert!(fact_shown(json, &[datagram, short]).is_err());
 
     let opaque = Fact::Payload(Payload::Opaque);
-    assert_eq!(fact_shown(opaque, &[case("framing-datagram/request-params-msgpack")]), Ok(()));
-    assert!(fact_shown(opaque, &[datagram]).is_err(), "its params are JSON");
+    assert_eq!(
+        fact_shown(opaque, &[case("framing-datagram/request-params-msgpack")]),
+        Ok(())
+    );
+    assert!(
+        fact_shown(opaque, &[datagram]).is_err(),
+        "its params are JSON"
+    );
     assert!(fact_shown(opaque, &[exact]).is_err());
 
     let (writes_json, writes_bytes) = (Fact::Output(Output::Json), Fact::Output(Output::Bytes));
@@ -523,9 +562,117 @@ fn handshake_facts_need_their_refusals() {
     let package = case("handshake-comline2/offer-package-mismatch");
     let encoding = case("handshake-comline2/offer-encoding-mismatch");
     let exchange = case("handshake-comline2/offer-exchange-mismatch");
-    assert_eq!(fact_shown(Fact::SchemaAgreement(true), &[accept, line, package]), Ok(()));
+    assert_eq!(
+        fact_shown(Fact::SchemaAgreement(true), &[accept, line, package]),
+        Ok(())
+    );
     assert!(fact_shown(Fact::SchemaAgreement(true), &[accept, line]).is_err());
     assert!(fact_shown(Fact::SchemaAgreement(true), &[line, package]).is_err());
-    assert_eq!(fact_shown(Fact::EncodingAgreement(true), &[accept, encoding, exchange]), Ok(()));
+    assert_eq!(
+        fact_shown(Fact::EncodingAgreement(true), &[accept, encoding, exchange]),
+        Ok(())
+    );
     assert!(fact_shown(Fact::EncodingAgreement(true), &[accept, encoding]).is_err());
+}
+
+/// `schema_comparison` takes a value, and each is shown by cases of its own
+/// kind: `whole_schema` by a `handshake_check` refused for the fingerprint
+/// alone, `per_protocol` by a negotiation that refuses one protocol and
+/// accepts another. The cases of the other value show nothing of it.
+#[test]
+fn schema_comparison_is_shown_by_the_cases_of_its_value() {
+    let vectors = reference_cases();
+    let case = |id: &str| -> &Case {
+        vectors
+            .iter()
+            .flat_map(|v| &v.cases)
+            .find(|c| c.id == id)
+            .unwrap_or_else(|| panic!("{id}"))
+    };
+    let whole = Fact::SchemaComparison(SchemaComparison::WholeSchema);
+    let each = Fact::SchemaComparison(SchemaComparison::PerProtocol);
+
+    let (agree, ir_hash) = (
+        case("handshake/check-agree"),
+        case("handshake/check-reject-ir-hash"),
+    );
+    let (format, framing) = (
+        case("handshake/check-reject-format"),
+        case("handshake/check-reject-framing"),
+    );
+    assert_eq!(fact_shown(whole, &[agree, ir_hash]), Ok(()));
+    assert!(fact_shown(whole, &[agree]).is_err(), "no refusal");
+    assert!(fact_shown(whole, &[ir_hash]).is_err(), "no agreeing peer");
+    assert!(
+        fact_shown(whole, &[agree, format, framing]).is_err(),
+        "not the fingerprint"
+    );
+    assert!(fact_shown(whole, &[]).is_err());
+
+    let accept = case("handshake-comline2/offer-accept");
+    let line = case("handshake-comline2/offer-line-mismatch");
+    let package = case("handshake-comline2/offer-package-mismatch");
+    assert_eq!(fact_shown(each, &[accept, line]), Ok(()));
+    assert!(fact_shown(each, &[accept]).is_err(), "nothing refused");
+    assert!(
+        fact_shown(each, &[accept, package]).is_err(),
+        "the package refused, not a protocol"
+    );
+    assert!(fact_shown(each, &[package]).is_err());
+    assert!(fact_shown(each, &[]).is_err());
+
+    // Each is shown by its own cases only: one comparison's cases claim
+    // nothing for the other value.
+    assert!(fact_shown(whole, &[accept, line]).is_err());
+    assert!(fact_shown(each, &[agree, ir_hash]).is_err());
+    assert!(fact_shown(whole, &[agree, ir_hash, accept, line]).is_err());
+    assert!(fact_shown(each, &[agree, ir_hash, accept, line]).is_err());
+}
+
+/// The official handshakes state the comparison the specification names, with
+/// the cases it names, and one that left it out would read as `whole_schema`.
+#[test]
+fn the_official_handshakes_state_their_schema_comparison() {
+    let comparison_of = |name: &str| {
+        let profile: Profile = read(&spec().join("profiles").join(format!("{name}.json")));
+        let Facts::Handshake(facts) = profile.facts else {
+            panic!("{name} isn't a handshake")
+        };
+        let stated = facts
+            .schema_comparison
+            .clone()
+            .unwrap_or_else(|| panic!("{name} states none"));
+        assert_eq!(facts.schema_comparison(), stated.value);
+        (stated.value, stated.proven_by)
+    };
+    assert_eq!(
+        comparison_of(HANDSHAKE_COMLINE),
+        (
+            SchemaComparison::WholeSchema,
+            vec![
+                "handshake/check-agree".to_string(),
+                "handshake/check-reject-ir-hash".to_string()
+            ],
+        )
+    );
+    assert_eq!(
+        comparison_of(HANDSHAKE_COMLINE2),
+        (
+            SchemaComparison::PerProtocol,
+            vec![
+                "handshake-comline2/offer-accept".to_string(),
+                "handshake-comline2/offer-line-mismatch".to_string(),
+            ],
+        )
+    );
+
+    // Left out, a handshake reads as the catalog's default.
+    let silent: Profile =
+        serde_json::from_str(r#"{"name": "com.acme.hello@1", "kind": "handshake", "facts": {}}"#)
+            .unwrap();
+    let Facts::Handshake(facts) = silent.facts else {
+        unreachable!()
+    };
+    assert!(facts.schema_comparison.is_none());
+    assert_eq!(facts.schema_comparison(), SchemaComparison::WholeSchema);
 }

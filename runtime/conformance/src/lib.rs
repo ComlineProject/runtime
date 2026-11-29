@@ -34,9 +34,8 @@ pub(crate) use engine::to_json;
 pub use json_equal::json_equal;
 pub use profile::{
     case_framing, fact_shown, Calls, EnumVariants, Errors, Fact, Facts, FormatFacts, FramingFacts,
-    HandshakeFacts, IntegerWidth, MissingOptional, Output, Payload, Profile, Protocol, ProfileKind, Stated,
-    StructFields,
-    UnknownField, UnknownVariant,
+    HandshakeFacts, IntegerWidth, MissingOptional, Output, Payload, Profile, Protocol, ProfileKind, SchemaComparison, Stated,
+    StructFields, UnknownField, UnknownVariant,
 };
 pub use reference::reference_cases;
 pub use seed::{check, TypeSeed};

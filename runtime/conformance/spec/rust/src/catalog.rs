@@ -5,7 +5,7 @@ use crate::{
     SeqSize, Sizes, Status, StringSize, StructSize, Value, Width,
 };
 
-pub const SPEC_VERSION: &str = r#"0.12"#;
+pub const SPEC_VERSION: &str = r#"0.15"#;
 
 /// Every guarantee, in the catalog's order.
 pub const GUARANTEES: &[Guarantee] = &[
@@ -70,6 +70,7 @@ pub const FACTS: &[Fact] = &[
         description: r#"How a struct's fields are written."#,
         values: &[Value { id: r#"by_position"#, meaning: r#"back to back, in declaration order"# }, Value { id: r#"by_name"#, meaning: r#"each keyed by its name"# }],
         establishes: None,
+        default: None,
         status: Status::Stable,
         replaced_by: None,
         since: None,
@@ -81,6 +82,7 @@ pub const FACTS: &[Fact] = &[
         description: r#"What a reader does with a field its type doesn't have."#,
         values: &[Value { id: r#"rejected"#, meaning: r#"refuses the value"# }, Value { id: r#"ignored"#, meaning: r#"skips the field"# }],
         establishes: None,
+        default: None,
         status: Status::Stable,
         replaced_by: None,
         since: None,
@@ -92,6 +94,7 @@ pub const FACTS: &[Fact] = &[
         description: r#"What a reader does when an optional field isn't there."#,
         values: &[Value { id: r#"rejected"#, meaning: r#"refuses the value"# }, Value { id: r#"absent"#, meaning: r#"reads it as absent"# }],
         establishes: None,
+        default: None,
         status: Status::Stable,
         replaced_by: None,
         since: None,
@@ -103,6 +106,7 @@ pub const FACTS: &[Fact] = &[
         description: r#"How an enum's variant is written."#,
         values: &[Value { id: r#"by_name"#, meaning: r#"by its name"# }, Value { id: r#"by_index"#, meaning: r#"by its position in the declaration"# }],
         establishes: None,
+        default: None,
         status: Status::Stable,
         replaced_by: None,
         since: None,
@@ -114,6 +118,7 @@ pub const FACTS: &[Fact] = &[
         description: r#"What a reader does with a variant its type doesn't have."#,
         values: &[Value { id: r#"rejected"#, meaning: r#"refuses the value"# }, Value { id: r#"tolerated"#, meaning: r#"reads it without failing"# }],
         establishes: None,
+        default: None,
         status: Status::Stable,
         replaced_by: None,
         since: None,
@@ -125,6 +130,7 @@ pub const FACTS: &[Fact] = &[
         description: r#"Whether an integer reads into another width."#,
         values: &[Value { id: r#"by_value"#, meaning: r#"any width the value fits"# }, Value { id: r#"exact"#, meaning: r#"only the width it was written as"# }],
         establishes: None,
+        default: None,
         status: Status::Stable,
         replaced_by: None,
         since: None,
@@ -136,6 +142,7 @@ pub const FACTS: &[Fact] = &[
         description: r#"The grammar a format writes in, which a framing's `payload` must take."#,
         values: &[Value { id: r#"bytes"#, meaning: r#"bytes in no grammar a framing reads"# }, Value { id: r#"json"#, meaning: r#"JSON text"# }],
         establishes: None,
+        default: None,
         status: Status::Stable,
         replaced_by: None,
         since: Some(r#"0.7"#),
@@ -147,6 +154,7 @@ pub const FACTS: &[Fact] = &[
         description: r#"How a request names the function it calls."#,
         values: &[Value { id: r#"by_index"#, meaning: r#"by the function's position"# }, Value { id: r#"by_name"#, meaning: r#"by the function's name"# }, Value { id: r#"by_id"#, meaning: r#"by the protocol's and function's wire numbers"# }],
         establishes: None,
+        default: None,
         status: Status::Stable,
         replaced_by: None,
         since: None,
@@ -158,6 +166,7 @@ pub const FACTS: &[Fact] = &[
         description: r#"Whether a frame says if it's a request or a response."#,
         values: &[Value { id: r#"both"#, meaning: r#"it does, so calls can go both ways on one transport"# }, Value { id: r#"one"#, meaning: r#"it doesn't"# }],
         establishes: None,
+        default: None,
         status: Status::Stable,
         replaced_by: None,
         since: Some(r#"0.10"#),
@@ -169,6 +178,7 @@ pub const FACTS: &[Fact] = &[
         description: r#"How an error response names its error."#,
         values: &[Value { id: r#"by_ordinal"#, meaning: r#"by its position in the declaration"# }, Value { id: r#"by_name"#, meaning: r#"by its name"# }],
         establishes: None,
+        default: None,
         status: Status::Stable,
         replaced_by: None,
         since: None,
@@ -180,6 +190,7 @@ pub const FACTS: &[Fact] = &[
         description: r#"What a framing needs of a payload, which a format's `output` must fit."#,
         values: &[Value { id: r#"opaque"#, meaning: r#"any bytes, carried as they are"# }, Value { id: r#"json"#, meaning: r#"JSON text, written into the frame"# }],
         establishes: None,
+        default: None,
         status: Status::Stable,
         replaced_by: None,
         since: Some(r#"0.7"#),
@@ -191,6 +202,7 @@ pub const FACTS: &[Fact] = &[
         description: r#"Whether a request's frame names the protocol it calls into."#,
         values: &[Value { id: r#"named"#, meaning: r#"it does, by number or wire id, so several protocols can share one transport"# }, Value { id: r#"unnamed"#, meaning: r#"it doesn't: a call names only its function"# }],
         establishes: None,
+        default: None,
         status: Status::Stable,
         replaced_by: None,
         since: Some(r#"0.11"#),
@@ -202,6 +214,7 @@ pub const FACTS: &[Fact] = &[
         description: r#"Whether the handshake checks both ends were built from compatible schemas."#,
         values: &[Value { id: r#"true"#, meaning: r#"it does, and refuses a peer that wasn't"# }, Value { id: r#"false"#, meaning: r#"it doesn't"# }],
         establishes: Some(r#"schema_agreement"#),
+        default: None,
         status: Status::Stable,
         replaced_by: None,
         since: Some(r#"0.2"#),
@@ -213,9 +226,22 @@ pub const FACTS: &[Fact] = &[
         description: r#"Whether the handshake checks both ends use the same format and framing."#,
         values: &[Value { id: r#"true"#, meaning: r#"it does, and refuses a peer that doesn't"# }, Value { id: r#"false"#, meaning: r#"it doesn't"# }],
         establishes: Some(r#"encoding_agreement"#),
+        default: None,
         status: Status::Stable,
         replaced_by: None,
         since: Some(r#"0.2"#),
+    },
+    Fact {
+        id: r#"schema_comparison"#,
+        applies_to: Kind::Handshake,
+        title: r#"schema comparison"#,
+        description: r#"What the handshake compares to judge two ends' schemas, which decides whether a change in one protocol can refuse the others: sets of protocols on their own connections need `per_protocol`. A profile that doesn't state it is `whole_schema`, the safe reading: such a handshake can't carry sets."#,
+        values: &[Value { id: r#"per_protocol"#, meaning: r#"each protocol on its own, by its line and shape, so a protocol that differs is refused and the rest connect"# }, Value { id: r#"whole_schema"#, meaning: r#"the whole package at once, by one fingerprint, so any change refuses every protocol"# }],
+        establishes: None,
+        default: Some(r#"whole_schema"#),
+        status: Status::Stable,
+        replaced_by: None,
+        since: Some(r#"0.14"#),
     },
 ];
 
@@ -615,6 +641,7 @@ pub mod fact {
     pub const PROTOCOL: &str = r#"protocol"#;
     pub const SCHEMA_AGREEMENT: &str = r#"schema_agreement"#;
     pub const ENCODING_AGREEMENT: &str = r#"encoding_agreement"#;
+    pub const SCHEMA_COMPARISON: &str = r#"schema_comparison"#;
 }
 
 /// Encoding wire names.
@@ -661,7 +688,7 @@ pub mod sets {
     pub const PROFILED: &[&str] = &[r#"packed@1"#, r#"json@1"#, r#"msgpack@1"#, r#"jsonrpc@1"#, r#"datagram@1"#, r#"datagram@2"#, r#"datagram@3"#, r#"comline@1"#, r#"comline@2"#];
     pub const FORMAT_FACTS: &[&str] = &[r#"struct_fields"#, r#"unknown_field"#, r#"missing_optional"#, r#"enum_variants"#, r#"unknown_variant"#, r#"integer_width"#, r#"output"#];
     pub const FRAMING_FACTS: &[&str] = &[r#"calls"#, r#"directions"#, r#"errors"#, r#"payload"#, r#"protocol"#];
-    pub const HANDSHAKE_FACTS: &[&str] = &[r#"schema_agreement"#, r#"encoding_agreement"#];
+    pub const HANDSHAKE_FACTS: &[&str] = &[r#"schema_agreement"#, r#"encoding_agreement"#, r#"schema_comparison"#];
     pub const FEATURES: &[&str] = &[r#"name-hash"#, r#"handshake"#, r#"envelope"#, r#"framing-datagram"#, r#"framing-datagram2"#, r#"framing-datagram3"#, r#"handshake-comline2"#, r#"stream"#, r#"framing-jsonrpc"#, r#"format-json"#, r#"format-msgpack"#, r#"format-packed"#, r#"sizes-packed"#, r#"sizes-msgpack"#, r#"sizes-json"#];
     /// Every alias, with the wire name it resolves to.
     pub const ALIASES: &[(&str, &str)] = &[(r#"jsonrpc"#, r#"jsonrpc@1"#), (r#"json-rpc"#, r#"jsonrpc@1"#), (r#"jsonrpc-2.0"#, r#"jsonrpc@1"#), (r#"datagram"#, r#"datagram@1"#), (r#"comline.datagram"#, r#"datagram@1"#)];

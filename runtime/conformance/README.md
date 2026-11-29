@@ -62,6 +62,15 @@ find become `found-*` vectors; the fuzz README says how.
 `profiles_are_proven` checks that every case each profile fact names exists,
 passes against `comline-runtime`, and shows the stated value.
 
+A fact takes a value, or, for a handshake's `schema_comparison`, may be left
+out, which reads as the catalog's default (`whole_schema`:
+`HandshakeFacts::schema_comparison` gives either). It is shown by cases of its
+value's own kind: `whole_schema` by `handshake_check` cases, one agreeing and
+one refused for the fingerprint alone (`comline@1`); `per_protocol` by a
+`comline2_negotiate` that is accepted with one protocol refused for its line
+and another accepted (`comline@2`). A handshake's other facts
+(`schema_agreement`, `encoding_agreement`) are booleans.
+
 The exception to "computed here" is the `sizes-*` features: their cases (a
 type, its byte range, and values that reach the ends of it with the bytes they
 encode to) are written in the specification, from a model of the encoders, and
