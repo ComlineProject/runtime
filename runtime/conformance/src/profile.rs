@@ -10,8 +10,8 @@ use comline_catalog::fact;
 use serde::{Deserialize, Serialize};
 
 use comline_runtime::contract::{
-    HandshakeFrame, FORMAT_JSON, FORMAT_MSGPACK, FORMAT_PACKED, FRAMING_DATAGRAM, FRAMING_DATAGRAM2,
-    FRAMING_DATAGRAM3, FRAMING_JSONRPC,
+    HandshakeFrame, FORMAT_JSON, FORMAT_MSGPACK, FORMAT_PACKED, FRAMING_DATAGRAM,
+    FRAMING_DATAGRAM2, FRAMING_DATAGRAM3, FRAMING_JSONRPC,
 };
 
 use crate::comline2;
@@ -42,9 +42,10 @@ impl Profile {
 pub enum ProfileKind {
     Format,
     Framing,
-    /// A handshake: what it establishes between the two ends. A fact it
-    /// leaves out, or states `false`, isn't established, and the schema has
-    /// to give it up (`@unverified`).
+    /// A handshake: what it establishes between the two ends. A fact that
+    /// establishes a guarantee, left out or stated `false`, isn't
+    /// established, and the schema has to give it up (`@unverified`). Its
+    /// other fact, `schema_comparison`, takes a value and may be left out.
     Handshake,
 }
 
@@ -88,6 +89,9 @@ impl Facts {
                 f.schema_agreement
                     .as_ref()
                     .map(|s| of(Fact::SchemaAgreement, s)),
+                f.schema_comparison
+                    .as_ref()
+                    .map(|s| of(Fact::SchemaComparison, s)),
             ]
             .into_iter()
             .flatten()
@@ -151,7 +155,10 @@ pub struct FramingFacts {
     pub protocol: Stated<Protocol>,
 }
 
-/// A handshake may leave a fact out, which reads as `false`: not established.
+/// A handshake may leave a fact out. `schema_agreement` and
+/// `encoding_agreement` are booleans, which read as `false` (not established)
+/// when left out. `schema_comparison` takes a value, and reads as the
+/// catalog's default for it ([`SchemaComparison::DEFAULT`]) when left out.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HandshakeFacts {
@@ -159,6 +166,19 @@ pub struct HandshakeFacts {
     pub schema_agreement: Option<Stated<bool>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub encoding_agreement: Option<Stated<bool>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schema_comparison: Option<Stated<SchemaComparison>>,
+}
+
+impl HandshakeFacts {
+    /// What the handshake compares to judge two ends' schemas: the value it
+    /// states, or the catalog's default when it doesn't. Only
+    /// [`SchemaComparison::PerProtocol`] can carry sets of protocols.
+    pub fn schema_comparison(&self) -> SchemaComparison {
+        self.schema_comparison
+            .as_ref()
+            .map_or(SchemaComparison::DEFAULT, |stated| stated.value)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -208,6 +228,13 @@ fact_values! {
     Output = fact::OUTPUT { Bytes = "bytes", Json = "json" }
     Payload = fact::PAYLOAD { Opaque = "opaque", Json = "json" }
     Protocol = fact::PROTOCOL { Named = "named", Unnamed = "unnamed" }
+    SchemaComparison = fact::SCHEMA_COMPARISON { PerProtocol = "per_protocol", WholeSchema = "whole_schema" }
+}
+
+impl SchemaComparison {
+    /// What a handshake profile that doesn't state `schema_comparison` is read
+    /// as; a test holds it to the catalog's default.
+    pub const DEFAULT: Self = Self::WholeSchema;
 }
 
 impl Payload {
@@ -254,6 +281,7 @@ pub enum Fact {
     Output(Output),
     Payload(Payload),
     Protocol(Protocol),
+    SchemaComparison(SchemaComparison),
     SchemaAgreement(bool),
     EncodingAgreement(bool),
 }
@@ -274,6 +302,7 @@ impl Fact {
             Fact::Output(_) => Output::FACT,
             Fact::Payload(_) => Payload::FACT,
             Fact::Protocol(_) => Protocol::FACT,
+            Fact::SchemaComparison(_) => SchemaComparison::FACT,
             Fact::SchemaAgreement(_) => fact::SCHEMA_AGREEMENT,
             Fact::EncodingAgreement(_) => fact::ENCODING_AGREEMENT,
         }
@@ -294,6 +323,7 @@ impl Fact {
             Fact::Output(v) => v.as_str(),
             Fact::Payload(v) => v.as_str(),
             Fact::Protocol(v) => v.as_str(),
+            Fact::SchemaComparison(v) => v.as_str(),
             Fact::SchemaAgreement(true) | Fact::EncodingAgreement(true) => "true",
             Fact::SchemaAgreement(false) | Fact::EncodingAgreement(false) => "false",
         }
@@ -308,6 +338,7 @@ pub fn fact_shown(fact: Fact, cases: &[&Case]) -> Result<(), String> {
         Fact::SchemaAgreement(false) | Fact::EncodingAgreement(false) => true,
         Fact::SchemaAgreement(true) => agreement_shown(true, cases),
         Fact::EncodingAgreement(true) => agreement_shown(false, cases),
+        Fact::SchemaComparison(comparison) => comparison_shown(comparison, cases),
         _ => {
             let first = cases.first().ok_or("no proving case")?;
             decoding_fact_shown(fact, first, cases)
@@ -360,7 +391,7 @@ fn decoding_fact_shown(fact: Fact, first: &Case, cases: &[&Case]) -> bool {
         Fact::Payload(Payload::Opaque) => cases.iter().any(|c| carries_non_json(c)),
         Fact::Payload(Payload::Json) => embedding_shown(cases),
         Fact::Protocol(protocol) => protocol_shown(protocol, cases),
-        Fact::SchemaAgreement(_) | Fact::EncodingAgreement(_) => {
+        Fact::SchemaAgreement(_) | Fact::EncodingAgreement(_) | Fact::SchemaComparison(_) => {
             unreachable!("handshake facts aren't shown by decoding")
         }
     }
@@ -401,10 +432,12 @@ fn directions_shown(directions: Directions, cases: &[&Case]) -> bool {
     };
     match directions {
         Directions::Both => {
-            read_as_other(Expect::Reject, Op::Request) && read_as_other(Expect::Reject, Op::Response)
+            read_as_other(Expect::Reject, Op::Request)
+                && read_as_other(Expect::Reject, Op::Response)
         }
         Directions::One => {
-            read_as_other(Expect::Accept, Op::Request) || read_as_other(Expect::Accept, Op::Response)
+            read_as_other(Expect::Accept, Op::Request)
+                || read_as_other(Expect::Accept, Op::Response)
         }
     }
 }
@@ -537,7 +570,20 @@ fn agreement_shown(schema: bool, cases: &[&Case]) -> bool {
     if cases.iter().any(|c| c.op() == Op::Comline2Negotiate) {
         return comline2::agreement_shown(schema, cases);
     }
-    // (ir_hash, format, framing) differ, of the peer's frame from the input.
+    let agrees = check_shows((false, false, false), Expect::Exact, cases);
+    let refused = if schema {
+        check_shows((true, false, false), Expect::Reject, cases)
+    } else {
+        check_shows((false, true, false), Expect::Reject, cases)
+            && check_shows((false, false, true), Expect::Reject, cases)
+    };
+    agrees && refused
+}
+
+/// Whether one of `cases` is a `handshake_check` with this `expect` whose
+/// peer frame differs from the input in `want` and nothing else: (`ir_hash`,
+/// format, framing).
+fn check_shows(want: (bool, bool, bool), expect: Expect, cases: &[&Case]) -> bool {
     let differs = |case: &Case| -> Option<(bool, bool, bool)> {
         let Input::HandshakeCheck(i) = &case.input else {
             return None;
@@ -550,18 +596,31 @@ fn agreement_shown(schema: bool, cases: &[&Case]) -> bool {
             ours.framing != peer.framing,
         ))
     };
-    let shows = |want: (bool, bool, bool), expect: Expect| {
-        cases
-            .iter()
-            .any(|c| c.expect == expect && differs(c) == Some(want))
-    };
-    let agrees = shows((false, false, false), Expect::Exact);
-    let refused = if schema {
-        shows((true, false, false), Expect::Reject)
-    } else {
-        shows((false, true, false), Expect::Reject) && shows((false, false, true), Expect::Reject)
-    };
-    agrees && refused
+    cases
+        .iter()
+        .any(|c| c.expect == expect && differs(c) == Some(want))
+}
+
+/// `schema_comparison` is shown by cases in which the two ends' schemas
+/// differ. For `whole_schema`, every case is a `handshake_check`: the peer
+/// that agrees is accepted, and the one whose fingerprint alone differs is
+/// refused, as the whole, since the fingerprint covers the whole package. For
+/// `per_protocol`, every case is a `comline2_negotiate`, and a negotiation
+/// that is accepted refuses the protocol whose line differs while it accepts
+/// another. Cases of the other kind show the other value, so they don't
+/// count here.
+fn comparison_shown(comparison: SchemaComparison, cases: &[&Case]) -> bool {
+    match comparison {
+        SchemaComparison::WholeSchema => {
+            cases.iter().all(|c| c.op() == Op::HandshakeCheck)
+                && check_shows((false, false, false), Expect::Exact, cases)
+                && check_shows((true, false, false), Expect::Reject, cases)
+        }
+        SchemaComparison::PerProtocol => {
+            cases.iter().all(|c| c.op() == Op::Comline2Negotiate)
+                && comline2::protocol_refused_alone(cases)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -582,23 +641,49 @@ mod tests {
             all.iter().map(|v| as_str(*v)).collect()
         }
         let typed = [
-            (StructFields::FACT, values(StructFields::ALL, StructFields::as_str)),
-            (UnknownField::FACT, values(UnknownField::ALL, UnknownField::as_str)),
-            (MissingOptional::FACT, values(MissingOptional::ALL, MissingOptional::as_str)),
-            (EnumVariants::FACT, values(EnumVariants::ALL, EnumVariants::as_str)),
-            (UnknownVariant::FACT, values(UnknownVariant::ALL, UnknownVariant::as_str)),
-            (IntegerWidth::FACT, values(IntegerWidth::ALL, IntegerWidth::as_str)),
+            (
+                StructFields::FACT,
+                values(StructFields::ALL, StructFields::as_str),
+            ),
+            (
+                UnknownField::FACT,
+                values(UnknownField::ALL, UnknownField::as_str),
+            ),
+            (
+                MissingOptional::FACT,
+                values(MissingOptional::ALL, MissingOptional::as_str),
+            ),
+            (
+                EnumVariants::FACT,
+                values(EnumVariants::ALL, EnumVariants::as_str),
+            ),
+            (
+                UnknownVariant::FACT,
+                values(UnknownVariant::ALL, UnknownVariant::as_str),
+            ),
+            (
+                IntegerWidth::FACT,
+                values(IntegerWidth::ALL, IntegerWidth::as_str),
+            ),
             (Calls::FACT, values(Calls::ALL, Calls::as_str)),
-            (Directions::FACT, values(Directions::ALL, Directions::as_str)),
+            (
+                Directions::FACT,
+                values(Directions::ALL, Directions::as_str),
+            ),
             (Errors::FACT, values(Errors::ALL, Errors::as_str)),
             (Output::FACT, values(Output::ALL, Output::as_str)),
             (Payload::FACT, values(Payload::ALL, Payload::as_str)),
             (Protocol::FACT, values(Protocol::ALL, Protocol::as_str)),
+            (
+                SchemaComparison::FACT,
+                values(SchemaComparison::ALL, SchemaComparison::as_str),
+            ),
             (fact::SCHEMA_AGREEMENT, vec!["true", "false"]),
             (fact::ENCODING_AGREEMENT, vec!["true", "false"]),
         ];
         for (id, ours) in &typed {
-            let catalog = comline_catalog::fact(id).unwrap_or_else(|| panic!("`{id}` isn't in the catalog"));
+            let catalog =
+                comline_catalog::fact(id).unwrap_or_else(|| panic!("`{id}` isn't in the catalog"));
             let theirs: Vec<&str> = catalog.values.iter().map(|v| v.id).collect();
             assert_eq!(ours, &theirs, "`{id}`'s values");
         }
@@ -612,13 +697,19 @@ mod tests {
         for name in comline_catalog::sets::PROFILED {
             let path = format!("{}/spec/profiles/{name}.json", env!("CARGO_MANIFEST_DIR"));
             let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
-            let profile: Profile = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{path}: {e}"));
+            let profile: Profile =
+                serde_json::from_str(&text).unwrap_or_else(|e| panic!("{path}: {e}"));
             let kind = match profile.kind() {
                 ProfileKind::Format => comline_catalog::Kind::Format,
                 ProfileKind::Framing => comline_catalog::Kind::Framing,
                 ProfileKind::Handshake => comline_catalog::Kind::Handshake,
             };
-            let mut stated: Vec<&str> = profile.facts.stated().iter().map(|(f, _)| f.name()).collect();
+            let mut stated: Vec<&str> = profile
+                .facts
+                .stated()
+                .iter()
+                .map(|(f, _)| f.name())
+                .collect();
             let mut expected: Vec<&str> = comline_catalog::facts_of(kind).map(|f| f.id).collect();
             stated.sort_unstable();
             expected.sort_unstable();
@@ -674,7 +765,7 @@ mod tests {
     }
 
     #[test]
-    fn a_handshake_fact_is_a_boolean_it_may_leave_out() {
+    fn a_handshake_fact_that_establishes_is_a_boolean_it_may_leave_out() {
         let read = profile("handshake", json!({})).unwrap();
         assert!(read.facts.stated().is_empty());
         assert!(profile(
@@ -682,6 +773,52 @@ mod tests {
             json!({ "schema_agreement": { "value": "true" } })
         )
         .is_err());
+        // And a boolean isn't a value of the valued fact.
+        assert!(profile(
+            "handshake",
+            json!({ "schema_comparison": { "value": true } })
+        )
+        .is_err());
+    }
+
+    /// `schema_comparison` is a fact with values, which a handshake profile
+    /// may leave out: it then reads as the catalog's default.
+    #[test]
+    fn a_handshake_states_its_schema_comparison_or_reads_as_the_default() {
+        let comparison = comline_catalog::fact(fact::SCHEMA_COMPARISON).unwrap();
+        assert_eq!(comparison.default, Some(SchemaComparison::DEFAULT.as_str()));
+        assert!(comparison.establishes.is_none());
+
+        let comparison_of = |facts| match profile("handshake", facts).unwrap().facts {
+            Facts::Handshake(f) => f.schema_comparison(),
+            _ => unreachable!(),
+        };
+        assert_eq!(comparison_of(json!({})), SchemaComparison::WholeSchema);
+        let stated =
+            |value: &str| json!({ "schema_comparison": { "value": value, "proven_by": ["a/b"] } });
+        assert_eq!(
+            comparison_of(stated("whole_schema")),
+            SchemaComparison::WholeSchema
+        );
+        assert_eq!(
+            comparison_of(stated("per_protocol")),
+            SchemaComparison::PerProtocol
+        );
+
+        let read = profile("handshake", stated("per_protocol")).unwrap();
+        let facts = read.facts.stated();
+        assert_eq!(facts.len(), 1);
+        assert_eq!(
+            facts[0].0,
+            Fact::SchemaComparison(SchemaComparison::PerProtocol)
+        );
+        assert_eq!(
+            (facts[0].0.name(), facts[0].0.value()),
+            ("schema_comparison", "per_protocol")
+        );
+        assert_eq!(facts[0].1.to_vec(), vec!["a/b".to_string()]);
+        // A value the catalog doesn't list.
+        assert!(profile("handshake", stated("per_package")).is_err());
     }
 
     #[test]
@@ -755,9 +892,15 @@ mod tests {
         assert!(!shown(Directions::One, &both));
         // One way refused leaves the other unshown, and so do bytes no real
         // frame has, which any framing would refuse.
-        assert!(!shown(Directions::Both, &[&sent, &answered, &not_a_request]));
+        assert!(!shown(
+            Directions::Both,
+            &[&sent, &answered, &not_a_request]
+        ));
         let nonsense = read(Op::Response, b"x", Expect::Reject);
-        assert!(!shown(Directions::Both, &[&sent, &answered, &not_a_request, &nonsense]));
+        assert!(!shown(
+            Directions::Both,
+            &[&sent, &answered, &not_a_request, &nonsense]
+        ));
 
         let reads_as_response = read(Op::Response, b"q", Expect::Accept);
         assert!(shown(Directions::One, &[&sent, &reads_as_response]));

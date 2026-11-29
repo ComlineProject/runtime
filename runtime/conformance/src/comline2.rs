@@ -8,8 +8,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use comline_runtime::handshake::comline2::*;
 use comline_runtime::contract::{HandshakeFrame, Reason, Side, FORMAT_PACKED, FRAMING_DATAGRAM3};
+use comline_runtime::handshake::comline2::*;
 
 use crate::{Case, Compare, Expect, Hex, Input, Outcome};
 
@@ -49,7 +49,11 @@ pub struct NegotiateIn {
     pub pending: Option<Negotiated>,
     /// The message this end sends, if any (`null`: none). Left out for
     /// `finish`.
-    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub reply: Option<Option<Message>>,
     pub result: NegotiateResult,
 }
@@ -131,6 +135,29 @@ pub(crate) fn agreement_shown(schema: bool, cases: &[&Case]) -> bool {
         }
 }
 
+/// Whether `cases` show a `comline@2` negotiation that is accepted with a
+/// protocol refused for its line and another protocol accepted: each
+/// protocol judged on its own (`schema_comparison`: `per_protocol`).
+pub(crate) fn protocol_refused_alone(cases: &[&Case]) -> bool {
+    cases.iter().any(|c| match &c.input {
+        Input::Comline2Negotiate(NegotiateIn {
+            result: NegotiateResult::Accepted(n),
+            ..
+        }) => {
+            n.protocols.iter().any(|p| {
+                p.state
+                    == ProtocolState::Refused {
+                        reason: Reason::LineMismatch,
+                    }
+            }) && n
+                .protocols
+                .iter()
+                .any(|p| matches!(p.state, ProtocolState::Accepted { .. }))
+        }
+        _ => false,
+    })
+}
+
 // ── the reference's cases ──────────────────────────────────────────────────
 
 fn hash(byte: u8) -> Hash128 {
@@ -154,11 +181,23 @@ fn base(exchange: Exchange) -> Hello {
         package_id: Hash128::from_hex("0123456789abcdef0123456789abcdef").unwrap(),
         version: PackageVersion::release(0, 3, 0),
         encodings: vec![
-            Encoding { kind: EncodingKind::Format, param_hash: hash(0x11) },
-            Encoding { kind: EncodingKind::Framing, param_hash: hash(0x22) },
-            Encoding { kind: EncodingKind::Handshake, param_hash: hash(0x33) },
+            Encoding {
+                kind: EncodingKind::Format,
+                param_hash: hash(0x11),
+            },
+            Encoding {
+                kind: EncodingKind::Framing,
+                param_hash: hash(0x22),
+            },
+            Encoding {
+                kind: EncodingKind::Handshake,
+                param_hash: hash(0x33),
+            },
         ],
-        protocols: vec![protocol(0, (0, 2, 0), 0xa0, &[0, 1, 2]), protocol(1, (0, 1, 0), 0xb0, &[0, 1])],
+        protocols: vec![
+            protocol(0, (0, 2, 0), 0xa0, &[0, 1, 2]),
+            protocol(1, (0, 1, 0), 0xb0, &[0, 1]),
+        ],
     }
 }
 
@@ -166,6 +205,18 @@ fn base(exchange: Exchange) -> Hello {
 /// and calls some of the package's protocols, not all.
 fn subset(exchange: Exchange, keep: &[u16]) -> Hello {
     let mut h = base(exchange);
+    h.protocols.retain(|p| keep.contains(&p.number));
+    h
+}
+
+/// The Hello of one connection set (named connection sets, specification#21):
+/// a package of three protocols, Admin 0, Public 1 and Health 2, whose sets
+/// are `admin` = {0, 2} and `public` = {1, 2}, and `keep` the members of the
+/// set. Each keeps the package's numbers, and Health, in both, is the same
+/// entry in both Hellos.
+fn set(exchange: Exchange, keep: &[u16]) -> Hello {
+    let mut h = base(exchange);
+    h.protocols.push(protocol(2, (0, 1, 0), 0xc0, &[0]));
     h.protocols.retain(|p| keep.contains(&p.number));
     h
 }
@@ -191,13 +242,7 @@ fn reject_case(id: &str, bytes: Vec<u8>) -> Case {
 }
 
 /// A negotiation case, its reply and result the reference's own.
-fn negotiate_case(
-    id: &str,
-    step: Step,
-    side: Option<Side>,
-    params: Params,
-    peer: Vec<u8>,
-) -> Case {
+fn negotiate_case(id: &str, step: Step, side: Option<Side>, params: Params, peer: Vec<u8>) -> Case {
     negotiate_case_for(id, step, side, params, base(params.exchange), peer)
 }
 
@@ -218,7 +263,11 @@ fn negotiate_case_for(
         local: Some(Comline2::new(params, local).hello),
         pending: None,
         reply: None,
-        result: NegotiateResult::Refused(Refusal { reason: Reason::Malformed, side: Side::Initiator, protocol: None }),
+        result: NegotiateResult::Refused(Refusal {
+            reason: Reason::Malformed,
+            side: Side::Initiator,
+            protocol: None,
+        }),
     };
     let input = negotiate(input, &peer).unwrap_or_else(|o| panic!("reference case `{id}`: {o:?}"));
     Case {
@@ -238,7 +287,11 @@ fn finish_case(id: &str, side: Side, pending: Negotiated, verdict: Message) -> C
         local: None,
         pending: Some(pending),
         reply: None,
-        result: NegotiateResult::Refused(Refusal { reason: Reason::Malformed, side, protocol: None }),
+        result: NegotiateResult::Refused(Refusal {
+            reason: Reason::Malformed,
+            side,
+            protocol: None,
+        }),
     };
     let bytes = verdict.to_bytes();
     let input = negotiate(input, &bytes).unwrap();
@@ -263,7 +316,10 @@ pub fn cases() -> Vec<Case> {
     let hello = base(Exchange::Offer);
     cases.push(message_case("hello", Message::Hello(hello.clone())));
     let mut wide = base(Exchange::Symmetric);
-    wide.version = PackageVersion { release: Release::new(1, 200, 70000), pre: "dev.2".into() };
+    wide.version = PackageVersion {
+        release: Release::new(1, 200, 70000),
+        pre: "dev.2".into(),
+    };
     wide.protocols = vec![
         protocol(0, (1, 0, 0), 0x01, &[]),
         protocol(300, (1, 200, 0), 0x02, &[0, 127, 128, 65535]),
@@ -273,7 +329,20 @@ pub fn cases() -> Vec<Case> {
     // A Hello for a subset (specification#13): protocol 1 alone. It is the
     // `hello` case's bytes with protocol 0's entry gone, and its protocol count
     // one.
-    cases.push(message_case("hello-subset", Message::Hello(subset(Exchange::Offer, &[1]))));
+    cases.push(message_case(
+        "hello-subset",
+        Message::Hello(subset(Exchange::Offer, &[1])),
+    ));
+    // The Hellos of two connection sets of one package (specification#21):
+    // each lists only its members, with the package's numbers.
+    cases.push(message_case(
+        "hello-set-admin",
+        Message::Hello(set(Exchange::Offer, &[0, 2])),
+    ));
+    cases.push(message_case(
+        "hello-set-public",
+        Message::Hello(set(Exchange::Offer, &[1, 2])),
+    ));
     let mut empty = base(Exchange::Offer);
     empty.encodings.clear();
     empty.protocols.clear();
@@ -283,9 +352,26 @@ pub fn cases() -> Vec<Case> {
         Message::Answer(Answer::Accept {
             version: PackageVersion::release(0, 2, 1),
             protocols: vec![
-                Answered { number: 0, status: Status::Accepted { shape_differs: true, missing: vec![2, 300] } },
-                Answered { number: 1, status: Status::Accepted { shape_differs: false, missing: vec![] } },
-                Answered { number: 5, status: Status::Refused { reason: Reason::UnknownProtocol } },
+                Answered {
+                    number: 0,
+                    status: Status::Accepted {
+                        shape_differs: true,
+                        missing: vec![2, 300],
+                    },
+                },
+                Answered {
+                    number: 1,
+                    status: Status::Accepted {
+                        shape_differs: false,
+                        missing: vec![],
+                    },
+                },
+                Answered {
+                    number: 5,
+                    status: Status::Refused {
+                        reason: Reason::UnknownProtocol,
+                    },
+                },
             ],
         }),
     ));
@@ -305,13 +391,22 @@ pub fn cases() -> Vec<Case> {
             protocol: Some(300),
         })),
     ));
-    cases.push(message_case("verdict-accept", Message::Verdict(Verdict::Accept { refused: vec![] })));
+    cases.push(message_case(
+        "verdict-accept",
+        Message::Verdict(Verdict::Accept { refused: vec![] }),
+    ));
     cases.push(message_case(
         "verdict-accept-refusing",
         Message::Verdict(Verdict::Accept {
             refused: vec![
-                RefusedProtocol { number: 0, reason: Reason::SameVersionDiffers },
-                RefusedProtocol { number: 1, reason: Reason::NewerConsumer },
+                RefusedProtocol {
+                    number: 0,
+                    reason: Reason::SameVersionDiffers,
+                },
+                RefusedProtocol {
+                    number: 1,
+                    reason: Reason::NewerConsumer,
+                },
             ],
         }),
     ));
@@ -321,7 +416,10 @@ pub fn cases() -> Vec<Case> {
             side: Side::Initiator,
             protocol: reason.per_protocol().then_some(1),
         };
-        cases.push(message_case(&format!("verdict-refuse-{}", reason.name()), Message::Verdict(Verdict::Refuse(refusal))));
+        cases.push(message_case(
+            &format!("verdict-refuse-{}", reason.name()),
+            Message::Verdict(Verdict::Refuse(refusal)),
+        ));
     }
 
     // ── malformed messages ──
@@ -352,7 +450,10 @@ pub fn cases() -> Vec<Case> {
         reject_case("reject-repeated-function", raw_hello(&repeated)),
         reject_case("reject-unknown-reason", b"CO\x02\x03\x01\x0a\x00".to_vec()),
         reject_case("reject-unknown-side", b"CO\x02\x03\x01\x04\x02".to_vec()),
-        reject_case("reject-overlong-number", b"CO\x02\x03\x01\x06\x00\x80\x00".to_vec()),
+        reject_case(
+            "reject-overlong-number",
+            b"CO\x02\x03\x01\x06\x00\x80\x00".to_vec(),
+        ),
     ]);
 
     // ── negotiation: offer, the responder ──
@@ -371,9 +472,18 @@ pub fn cases() -> Vec<Case> {
         h.protocols[0].functions.push(3);
         h.protocols[0].shape_hash = hash(0xa1);
     };
-    let package = Params { scope: Scope::Package, ..offer };
-    let strict = Params { newer_consumer: NewerConsumer::Refuse, ..offer };
-    let warn = Params { same_version_differs: SameVersionDiffers::Warn, ..offer };
+    let package = Params {
+        scope: Scope::Package,
+        ..offer
+    };
+    let strict = Params {
+        newer_consumer: NewerConsumer::Refuse,
+        ..offer
+    };
+    let warn = Params {
+        same_version_differs: SameVersionDiffers::Warn,
+        ..offer
+    };
     let same_version_differs = |h: &mut Hello| h.protocols[0].shape_hash = hash(0xa9);
     let line_moved = |h: &mut Hello| {
         h.version = PackageVersion::release(0, 4, 0);
@@ -383,23 +493,54 @@ pub fn cases() -> Vec<Case> {
         answer("offer-accept", offer, peer(&|_| {})),
         answer("offer-newer-consumer-degrade", offer, peer(&newer)),
         answer("offer-newer-consumer-refuse", strict, peer(&newer)),
-        answer("offer-newer-consumer-refuse-package", Params { scope: Scope::Package, ..strict }, peer(&newer)),
-        answer("offer-older-consumer", offer, peer(&|h| {
-            h.version = PackageVersion::release(0, 2, 5);
-            h.protocols[0].functions = vec![0, 1];
-            h.protocols[0].shape_hash = hash(0xa2);
-        })),
+        answer(
+            "offer-newer-consumer-refuse-package",
+            Params {
+                scope: Scope::Package,
+                ..strict
+            },
+            peer(&newer),
+        ),
+        answer(
+            "offer-older-consumer",
+            offer,
+            peer(&|h| {
+                h.version = PackageVersion::release(0, 2, 5);
+                h.protocols[0].functions = vec![0, 1];
+                h.protocols[0].shape_hash = hash(0xa2);
+            }),
+        ),
         answer("offer-line-mismatch", offer, peer(&line_moved)),
         answer("offer-line-mismatch-package", package, peer(&line_moved)),
-        answer("offer-same-version-differs-refuse", offer, peer(&same_version_differs)),
-        answer("offer-same-version-differs-warn", warn, peer(&same_version_differs)),
-        answer("offer-unknown-protocol", package, peer(&|h| h.protocols.push(protocol(7, (0, 3, 0), 0xc0, &[0])))),
-        answer("offer-only-unknown-protocols", offer, peer(&|h| h.protocols = vec![protocol(7, (0, 3, 0), 0xc0, &[0])])),
+        answer(
+            "offer-same-version-differs-refuse",
+            offer,
+            peer(&same_version_differs),
+        ),
+        answer(
+            "offer-same-version-differs-warn",
+            warn,
+            peer(&same_version_differs),
+        ),
+        answer(
+            "offer-unknown-protocol",
+            package,
+            peer(&|h| h.protocols.push(protocol(7, (0, 3, 0), 0xc0, &[0]))),
+        ),
+        answer(
+            "offer-only-unknown-protocols",
+            offer,
+            peer(&|h| h.protocols = vec![protocol(7, (0, 3, 0), 0xc0, &[0])]),
+        ),
         // A Hello for a subset (specification#13). The offer lists protocol 0
         // alone: protocol 1, which only this end has, is refused on its own
         // (`unknown_protocol`) and every call to it fails locally; the answer
         // names only what the offer listed.
-        answer("offer-subset-offered", offer, hello_bytes(subset(Exchange::Offer, &[0]))),
+        answer(
+            "offer-subset-offered",
+            offer,
+            hello_bytes(subset(Exchange::Offer, &[0])),
+        ),
         // This end lists protocol 1 alone, the offer both: protocol 0, which
         // only the offerer has, is refused in the answer and is not in this
         // end's result.
@@ -411,36 +552,132 @@ pub fn cases() -> Vec<Case> {
             subset(Exchange::Offer, &[1]),
             hello_bytes(base(Exchange::Offer)),
         ),
-        answer("offer-package-mismatch", offer, peer(&|h| h.package_id = hash(0xee))),
-        answer("offer-encoding-mismatch", offer, peer(&|h| h.encodings[0].param_hash = hash(0x12))),
-        answer("offer-exchange-mismatch", offer, peer(&|h| h.exchange = Exchange::Symmetric)),
+        // A client of set `admin` reaching the `public` endpoint: the set's
+        // name isn't on the wire, so the connection carries what the two
+        // Hellos share, Health. Admin, which only the offer lists, is refused
+        // in the answer; Public, which only this end lists, is refused in
+        // this end's result.
+        negotiate_case_for(
+            "offer-set-shared-only",
+            Step::AnswerOffer,
+            None,
+            offer,
+            set(Exchange::Offer, &[1, 2]),
+            hello_bytes(set(Exchange::Offer, &[0, 2])),
+        ),
+        answer(
+            "offer-package-mismatch",
+            offer,
+            peer(&|h| h.package_id = hash(0xee)),
+        ),
+        answer(
+            "offer-encoding-mismatch",
+            offer,
+            peer(&|h| h.encodings[0].param_hash = hash(0x12)),
+        ),
+        answer(
+            "offer-exchange-mismatch",
+            offer,
+            peer(&|h| h.exchange = Exchange::Symmetric),
+        ),
         answer("offer-malformed", offer, b"hello".to_vec()),
         answer("offer-handshake-version", offer, comline1),
     ]);
 
     // ── negotiation: offer, the initiator ──
     let conclude = |id: &str, params: Params, answer: Answer| {
-        negotiate_case(id, Step::ConcludeAnswer, None, params, Message::Answer(answer).to_bytes())
+        negotiate_case(
+            id,
+            Step::ConcludeAnswer,
+            None,
+            params,
+            Message::Answer(answer).to_bytes(),
+        )
     };
     let accepted = |version: PackageVersion, p0: Status| Answer::Accept {
         version,
         protocols: vec![
-            Answered { number: 0, status: p0 },
-            Answered { number: 1, status: Status::Accepted { shape_differs: false, missing: vec![] } },
+            Answered {
+                number: 0,
+                status: p0,
+            },
+            Answered {
+                number: 1,
+                status: Status::Accepted {
+                    shape_differs: false,
+                    missing: vec![],
+                },
+            },
         ],
     };
     let older = PackageVersion::release(0, 2, 1);
-    let lacks2 = Status::Accepted { shape_differs: true, missing: vec![2] };
-    let differs = Status::Accepted { shape_differs: true, missing: vec![] };
+    let lacks2 = Status::Accepted {
+        shape_differs: true,
+        missing: vec![2],
+    };
+    let differs = Status::Accepted {
+        shape_differs: true,
+        missing: vec![],
+    };
     cases.extend([
-        conclude("conclude-accept", offer, accepted(PackageVersion::release(0, 3, 0), Status::Accepted { shape_differs: false, missing: vec![] })),
-        conclude("conclude-degrade", offer, accepted(older.clone(), lacks2.clone())),
-        conclude("conclude-newer-consumer-refuse", strict, accepted(older.clone(), lacks2.clone())),
-        conclude("conclude-newer-consumer-refuse-package", Params { scope: Scope::Package, ..strict }, accepted(older, lacks2)),
-        conclude("conclude-same-version-differs-refuse", offer, accepted(PackageVersion::release(0, 3, 0), differs.clone())),
-        conclude("conclude-same-version-differs-warn", warn, accepted(PackageVersion::release(0, 3, 0), differs)),
-        conclude("conclude-protocol-refused", offer, accepted(PackageVersion::release(0, 4, 0), Status::Refused { reason: Reason::LineMismatch })),
-        conclude("conclude-refused", offer, Answer::Refuse(Refusal { reason: Reason::EncodingMismatch, side: Side::Responder, protocol: None })),
+        conclude(
+            "conclude-accept",
+            offer,
+            accepted(
+                PackageVersion::release(0, 3, 0),
+                Status::Accepted {
+                    shape_differs: false,
+                    missing: vec![],
+                },
+            ),
+        ),
+        conclude(
+            "conclude-degrade",
+            offer,
+            accepted(older.clone(), lacks2.clone()),
+        ),
+        conclude(
+            "conclude-newer-consumer-refuse",
+            strict,
+            accepted(older.clone(), lacks2.clone()),
+        ),
+        conclude(
+            "conclude-newer-consumer-refuse-package",
+            Params {
+                scope: Scope::Package,
+                ..strict
+            },
+            accepted(older, lacks2),
+        ),
+        conclude(
+            "conclude-same-version-differs-refuse",
+            offer,
+            accepted(PackageVersion::release(0, 3, 0), differs.clone()),
+        ),
+        conclude(
+            "conclude-same-version-differs-warn",
+            warn,
+            accepted(PackageVersion::release(0, 3, 0), differs),
+        ),
+        conclude(
+            "conclude-protocol-refused",
+            offer,
+            accepted(
+                PackageVersion::release(0, 4, 0),
+                Status::Refused {
+                    reason: Reason::LineMismatch,
+                },
+            ),
+        ),
+        conclude(
+            "conclude-refused",
+            offer,
+            Answer::Refuse(Refusal {
+                reason: Reason::EncodingMismatch,
+                side: Side::Responder,
+                protocol: None,
+            }),
+        ),
         // A Hello for a subset (specification#13): this end offered protocol 0
         // alone, and the answer takes it.
         negotiate_case_for(
@@ -451,19 +688,54 @@ pub fn cases() -> Vec<Case> {
             subset(Exchange::Offer, &[0]),
             Message::Answer(Answer::Accept {
                 version: PackageVersion::release(0, 3, 0),
-                protocols: vec![Answered { number: 0, status: Status::Accepted { shape_differs: false, missing: vec![] } }],
+                protocols: vec![Answered {
+                    number: 0,
+                    status: Status::Accepted {
+                        shape_differs: false,
+                        missing: vec![],
+                    },
+                }],
             })
             .to_bytes(),
         ),
         // ... and an answer that also names protocol 1, which this end never
         // listed, is not one to a Hello like this: `malformed`.
-        negotiate_case_for("conclude-answer-beyond-offer", Step::ConcludeAnswer, None, offer, subset(Exchange::Offer, &[0]), Message::Answer(accepted(PackageVersion::release(0, 3, 0), Status::Accepted { shape_differs: false, missing: vec![] })).to_bytes()),
-        negotiate_case("conclude-malformed", Step::ConcludeAnswer, None, offer, b"CO\x02".to_vec()),
-        negotiate_case("conclude-exchange-mismatch", Step::ConcludeAnswer, None, offer, hello_bytes(base(Exchange::Symmetric))),
+        negotiate_case_for(
+            "conclude-answer-beyond-offer",
+            Step::ConcludeAnswer,
+            None,
+            offer,
+            subset(Exchange::Offer, &[0]),
+            Message::Answer(accepted(
+                PackageVersion::release(0, 3, 0),
+                Status::Accepted {
+                    shape_differs: false,
+                    missing: vec![],
+                },
+            ))
+            .to_bytes(),
+        ),
+        negotiate_case(
+            "conclude-malformed",
+            Step::ConcludeAnswer,
+            None,
+            offer,
+            b"CO\x02".to_vec(),
+        ),
+        negotiate_case(
+            "conclude-exchange-mismatch",
+            Step::ConcludeAnswer,
+            None,
+            offer,
+            hello_bytes(base(Exchange::Symmetric)),
+        ),
     ]);
 
     // ── negotiation: symmetric ──
-    let symmetric = Params { exchange: Exchange::Symmetric, ..offer };
+    let symmetric = Params {
+        exchange: Exchange::Symmetric,
+        ..offer
+    };
     let sym_peer = |f: &dyn Fn(&mut Hello)| {
         let mut h = base(Exchange::Symmetric);
         f(&mut h);
@@ -473,15 +745,45 @@ pub fn cases() -> Vec<Case> {
         negotiate_case(id, Step::JudgeHello, Some(side), params, bytes)
     };
     cases.extend([
-        judge("symmetric-accept", Side::Initiator, symmetric, sym_peer(&|_| {})),
-        judge("symmetric-initiator-degrade", Side::Initiator, symmetric, sym_peer(&|h| {
-            h.version = PackageVersion::release(0, 2, 9);
-            h.protocols[0].functions = vec![0, 2];
-            h.protocols[0].shape_hash = hash(0xa3);
-        })),
-        judge("symmetric-responder-newer-consumer-refuse", Side::Responder, Params { newer_consumer: NewerConsumer::Refuse, ..symmetric }, sym_peer(&newer)),
-        judge("symmetric-line-mismatch", Side::Responder, symmetric, sym_peer(&line_moved)),
-        judge("symmetric-unknown-protocol", Side::Initiator, symmetric, sym_peer(&|h| { h.protocols.pop(); })),
+        judge(
+            "symmetric-accept",
+            Side::Initiator,
+            symmetric,
+            sym_peer(&|_| {}),
+        ),
+        judge(
+            "symmetric-initiator-degrade",
+            Side::Initiator,
+            symmetric,
+            sym_peer(&|h| {
+                h.version = PackageVersion::release(0, 2, 9);
+                h.protocols[0].functions = vec![0, 2];
+                h.protocols[0].shape_hash = hash(0xa3);
+            }),
+        ),
+        judge(
+            "symmetric-responder-newer-consumer-refuse",
+            Side::Responder,
+            Params {
+                newer_consumer: NewerConsumer::Refuse,
+                ..symmetric
+            },
+            sym_peer(&newer),
+        ),
+        judge(
+            "symmetric-line-mismatch",
+            Side::Responder,
+            symmetric,
+            sym_peer(&line_moved),
+        ),
+        judge(
+            "symmetric-unknown-protocol",
+            Side::Initiator,
+            symmetric,
+            sym_peer(&|h| {
+                h.protocols.pop();
+            }),
+        ),
         // A Hello for a subset (specification#13): this end lists protocol 0
         // alone and the peer both. The verdict refuses protocol 1, which only
         // the peer has, and this end's result has no protocol 1.
@@ -493,27 +795,68 @@ pub fn cases() -> Vec<Case> {
             subset(Exchange::Symmetric, &[0]),
             sym_peer(&|_| {}),
         ),
-        judge("symmetric-same-version-differs-warn", Side::Responder, Params { same_version_differs: SameVersionDiffers::Warn, ..symmetric }, sym_peer(&same_version_differs)),
-        judge("symmetric-exchange-mismatch", Side::Responder, symmetric, peer(&|_| {})),
-        judge("symmetric-peer-refused", Side::Initiator, symmetric, Message::Answer(Answer::Refuse(Refusal { reason: Reason::ExchangeMismatch, side: Side::Responder, protocol: None })).to_bytes()),
+        judge(
+            "symmetric-same-version-differs-warn",
+            Side::Responder,
+            Params {
+                same_version_differs: SameVersionDiffers::Warn,
+                ..symmetric
+            },
+            sym_peer(&same_version_differs),
+        ),
+        judge(
+            "symmetric-exchange-mismatch",
+            Side::Responder,
+            symmetric,
+            peer(&|_| {}),
+        ),
+        judge(
+            "symmetric-peer-refused",
+            Side::Initiator,
+            symmetric,
+            Message::Answer(Answer::Refuse(Refusal {
+                reason: Reason::ExchangeMismatch,
+                side: Side::Responder,
+                protocol: None,
+            }))
+            .to_bytes(),
+        ),
     ]);
 
     // ── finishing: the peer's verdict ──
     let pending = Negotiated {
         peer_version: PackageVersion::release(0, 3, 0),
         protocols: vec![
-            ProtocolOutcome { number: 0, state: ProtocolState::Accepted { peer_lacks: vec![2] } },
-            ProtocolOutcome { number: 1, state: ProtocolState::Accepted { peer_lacks: vec![] } },
+            ProtocolOutcome {
+                number: 0,
+                state: ProtocolState::Accepted {
+                    peer_lacks: vec![2],
+                },
+            },
+            ProtocolOutcome {
+                number: 1,
+                state: ProtocolState::Accepted { peer_lacks: vec![] },
+            },
         ],
         warnings: vec![],
     };
     cases.extend([
-        finish_case("finish-accept", Side::Responder, pending.clone(), Message::Verdict(Verdict::Accept { refused: vec![] })),
+        finish_case(
+            "finish-accept",
+            Side::Responder,
+            pending.clone(),
+            Message::Verdict(Verdict::Accept { refused: vec![] }),
+        ),
         finish_case(
             "finish-accept-refusing",
             Side::Responder,
             pending.clone(),
-            Message::Verdict(Verdict::Accept { refused: vec![RefusedProtocol { number: 0, reason: Reason::NewerConsumer }] }),
+            Message::Verdict(Verdict::Accept {
+                refused: vec![RefusedProtocol {
+                    number: 0,
+                    reason: Reason::NewerConsumer,
+                }],
+            }),
         ),
         // The peer's verdict refuses protocol 1, which this end never listed
         // (specification#13): what this end agreed doesn't change.
@@ -522,16 +865,28 @@ pub fn cases() -> Vec<Case> {
             Side::Initiator,
             Negotiated {
                 peer_version: PackageVersion::release(0, 3, 0),
-                protocols: vec![ProtocolOutcome { number: 0, state: ProtocolState::Accepted { peer_lacks: vec![] } }],
+                protocols: vec![ProtocolOutcome {
+                    number: 0,
+                    state: ProtocolState::Accepted { peer_lacks: vec![] },
+                }],
                 warnings: vec![],
             },
-            Message::Verdict(Verdict::Accept { refused: vec![RefusedProtocol { number: 1, reason: Reason::UnknownProtocol }] }),
+            Message::Verdict(Verdict::Accept {
+                refused: vec![RefusedProtocol {
+                    number: 1,
+                    reason: Reason::UnknownProtocol,
+                }],
+            }),
         ),
         finish_case(
             "finish-refused",
             Side::Initiator,
             pending,
-            Message::Verdict(Verdict::Refuse(Refusal { reason: Reason::SameVersionDiffers, side: Side::Responder, protocol: Some(0) })),
+            Message::Verdict(Verdict::Refuse(Refusal {
+                reason: Reason::SameVersionDiffers,
+                side: Side::Responder,
+                protocol: Some(0),
+            })),
         ),
     ]);
     cases
