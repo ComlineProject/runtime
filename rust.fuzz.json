@@ -2,60 +2,60 @@
   "runtime": "rust",
   "commit": "16f2f5ab23c233788e4d493de30c825005c198cb",
   "toolchain": "rustc 1.102.0-nightly (ac8310ba6 2026-11-09)",
-  "date": "2026-11-30T13:51:19Z",
-  "run": "https://github.com/ComlineProject/runtime/actions/runs/46430315828",
+  "date": "2026-12-01T21:14:46Z",
+  "run": "https://github.com/ComlineProject/runtime/actions/runs/46744056236",
   "targets": {
     "decode_no_panic": {
-      "seconds": 616,
-      "executions": 17815658,
-      "corpus": 35724,
+      "seconds": 612,
+      "executions": 17406980,
+      "corpus": 35759,
       "findings": 0
     },
     "ffi_comline2": {
-      "seconds": 615,
-      "executions": 17478939,
+      "seconds": 616,
+      "executions": 13316809,
       "corpus": 1154,
       "findings": 0
     },
     "ffi_feed": {
-      "seconds": 603,
-      "executions": 1552631,
-      "corpus": 38672,
+      "seconds": 610,
+      "executions": 949390,
+      "corpus": 38686,
       "findings": 0
     },
     "ffi_vs_core": {
-      "seconds": 612,
-      "executions": 1173416,
-      "corpus": 26533,
+      "seconds": 607,
+      "executions": 694547,
+      "corpus": 26542,
       "findings": 0
     },
     "framing_decode": {
-      "seconds": 607,
-      "executions": 29055969,
+      "seconds": 610,
+      "executions": 19471368,
       "corpus": 18370,
       "findings": 0
     },
     "packed_canonical": {
-      "seconds": 604,
-      "executions": 19061381,
-      "corpus": 4194,
+      "seconds": 603,
+      "executions": 21006336,
+      "corpus": 4219,
       "findings": 0
     },
     "seed_vs_derive": {
-      "seconds": 612,
-      "executions": 31233636,
-      "corpus": 39852,
+      "seconds": 616,
+      "executions": 20652093,
+      "corpus": 39856,
       "findings": 0
     },
     "sizes_vs_core": {
-      "seconds": 602,
-      "executions": 64922,
-      "corpus": 1276,
-      "findings": 3
+      "seconds": 610,
+      "executions": 60446,
+      "corpus": 1295,
+      "findings": 2
     },
     "stream_split": {
-      "seconds": 602,
-      "executions": 158729043,
+      "seconds": 601,
+      "executions": 207540180,
       "corpus": 50,
       "findings": 0
     }
