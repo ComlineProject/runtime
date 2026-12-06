@@ -2,60 +2,60 @@
   "runtime": "rust",
   "commit": "16f2f5ab23c233788e4d493de30c825005c198cb",
   "toolchain": "rustc 1.102.0-nightly (ac8310ba6 2026-11-09)",
-  "date": "2026-12-05T12:09:29Z",
-  "run": "https://github.com/ComlineProject/runtime/actions/runs/47516977938",
+  "date": "2026-12-06T12:06:02Z",
+  "run": "https://github.com/ComlineProject/runtime/actions/runs/47646104145",
   "targets": {
     "decode_no_panic": {
-      "seconds": 606,
-      "executions": 28082421,
-      "corpus": 35860,
+      "seconds": 618,
+      "executions": 31018448,
+      "corpus": 35902,
       "findings": 0
     },
     "ffi_comline2": {
-      "seconds": 615,
-      "executions": 24236390,
+      "seconds": 616,
+      "executions": 13225878,
       "corpus": 1155,
       "findings": 0
     },
     "ffi_feed": {
-      "seconds": 607,
-      "executions": 1127056,
-      "corpus": 38818,
+      "seconds": 615,
+      "executions": 885458,
+      "corpus": 38839,
       "findings": 0
     },
     "ffi_vs_core": {
-      "seconds": 611,
-      "executions": 998116,
-      "corpus": 26586,
+      "seconds": 614,
+      "executions": 887245,
+      "corpus": 26596,
       "findings": 0
     },
     "framing_decode": {
       "seconds": 607,
-      "executions": 28913918,
-      "corpus": 18378,
+      "executions": 29760698,
+      "corpus": 18380,
       "findings": 0
     },
     "packed_canonical": {
-      "seconds": 603,
-      "executions": 20289959,
-      "corpus": 4311,
+      "seconds": 604,
+      "executions": 20044052,
+      "corpus": 4342,
       "findings": 0
     },
     "seed_vs_derive": {
-      "seconds": 613,
-      "executions": 32055630,
-      "corpus": 39870,
+      "seconds": 617,
+      "executions": 35602257,
+      "corpus": 39881,
       "findings": 0
     },
     "sizes_vs_core": {
       "seconds": 604,
-      "executions": 41126,
-      "corpus": 1368,
-      "findings": 8
+      "executions": 40804,
+      "corpus": 1381,
+      "findings": 4
     },
     "stream_split": {
-      "seconds": 601,
-      "executions": 259471845,
+      "seconds": 602,
+      "executions": 172377335,
       "corpus": 51,
       "findings": 0
     }
