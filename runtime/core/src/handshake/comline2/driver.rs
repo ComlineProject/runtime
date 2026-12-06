@@ -10,9 +10,11 @@ use crate::transport::Transport;
 #[cfg(feature = "async")]
 use futures_util::{SinkExt, StreamExt};
 
-use super::facts::Hello;
+use super::facts::{Hello, HelloHeader};
+use crate::handshake::per_protocol::{PackageFacts, PerProtocolHandshake, ProtocolEntry};
 use super::message::{Message, Refusal};
-use super::negotiate::{Comline2, Negotiated};
+use super::negotiate::Comline2;
+use crate::handshake::per_protocol::Negotiated;
 use super::{Exchange, Params};
 
 /// `comline@2` as a [`Handshake`]: [`Comline2`] run over a transport. After
@@ -65,6 +67,27 @@ pub(super) fn send<T: Transport>(
     match message {
         Some(m) => transport.send(&m.to_bytes()),
         None => Ok(()),
+    }
+}
+
+/// `comline@2` built as any per-protocol handshake is: its parameters as
+/// written, and a [`Hello`] of the protocols this end provides and calls.
+impl PerProtocolHandshake for Comline2Handshake {
+    fn for_protocols(
+        params: &[(&str, &str)],
+        package: &PackageFacts<'_>,
+        provided: &[ProtocolEntry<'_>],
+        called: &[ProtocolEntry<'_>],
+    ) -> Result<Self, RuntimeError> {
+        let params = Params::from_written(params)?;
+        let header = HelloHeader {
+            exchange: params.exchange,
+            package_id: package.package_id,
+            version: package.version,
+            pre: package.pre,
+            encodings: package.encodings,
+        };
+        Ok(Self::new(params, Hello::build(&header, provided, called)))
     }
 }
 

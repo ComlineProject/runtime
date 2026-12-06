@@ -1,95 +1,13 @@
 use alloc::vec::Vec;
 
-use serde::{Deserialize, Serialize};
+use crate::contract::{Reason, Side};
 
-use crate::contract::{Reason, RuntimeError, Side};
-
-use super::facts::{Hello, PackageVersion, Protocol};
+use super::facts::{Hello, Protocol};
+use crate::handshake::per_protocol::{Negotiated, PackageVersion, ProtocolOutcome, ProtocolState};
 use super::message::{Answer, Answered, Message, Refusal, RefusedProtocol, Status, Verdict};
 use super::{Exchange, NewerConsumer, Params, SameVersionDiffers, Scope};
 
-/// What one of this end's protocols came to.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ProtocolState {
-    /// Usable. `peer_lacks`: this end's functions the peer doesn't have;
-    /// calls to them fail locally ([`Negotiated::check_call`]).
-    Accepted { peer_lacks: Vec<u16> },
-    /// Refused on its own (`scope = protocol`): every call to it fails
-    /// locally.
-    Refused { reason: Reason },
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ProtocolOutcome {
-    pub number: u16,
-    pub state: ProtocolState,
-}
-
-/// What a connection agreed: per protocol of this end's, whether it's
-/// usable and which of its functions the peer lacks; and the protocols that
-/// connected despite a shape differing at the same version
-/// (`same_version_differs = warn`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Negotiated {
-    pub peer_version: PackageVersion,
-    /// Ascending by number.
-    pub protocols: Vec<ProtocolOutcome>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub warnings: Vec<u16>,
-}
-
 impl Negotiated {
-    /// Whether this end may call `function` of `protocol`: `Ok` to send it,
-    /// or [`RuntimeError::Unavailable`] when the peer lacks the function or
-    /// the protocol was refused. Generated code calls this before it writes
-    /// a request, so a call the peer can't take never reaches the wire.
-    pub fn check_call(&self, protocol: u16, function: u16) -> Result<(), RuntimeError> {
-        let unavailable = RuntimeError::Unavailable;
-        let p = self
-            .protocols
-            .binary_search_by_key(&protocol, |p| p.number)
-            .map_err(|_| unavailable)?;
-        match &self.protocols[p].state {
-            ProtocolState::Accepted { peer_lacks }
-                if peer_lacks.binary_search(&function).is_err() =>
-            {
-                Ok(())
-            }
-            _ => Err(unavailable),
-        }
-    }
-
-    /// Whether the handshake accepted `protocol` on this connection: this
-    /// end's Hello listed it and neither end refused it. A protocol this
-    /// end's result doesn't hold (its Hello didn't list it, as a Hello for a
-    /// subset leaves protocols out) is not accepted, nor is one it holds as
-    /// refused. Those are the protocols whose calls fail locally
-    /// ([`check_call`](Self::check_call)) and that a connection won't
-    /// [`provide`](Self::check_provide).
-    pub fn accepts(&self, protocol: u16) -> bool {
-        self.protocols
-            .binary_search_by_key(&protocol, |p| p.number)
-            .is_ok_and(|i| matches!(self.protocols[i].state, ProtocolState::Accepted { .. }))
-    }
-
-    /// Whether this end may provide `protocol`: `Ok` when the handshake
-    /// [accepted](Self::accepts) it, or [`RuntimeError::Unavailable`] when its
-    /// Hello didn't list it or the peer refused it. A connection's `provide`
-    /// calls this on what its handshake agreed, so a handler can't be attached
-    /// to a protocol the connection doesn't carry.
-    ///
-    /// It doesn't know direction: a Hello entry says nothing about who
-    /// implements the protocol, so that a side provides only what it provides
-    /// is for the generated code, which knows `@provider`.
-    pub fn check_provide(&self, protocol: u16) -> Result<(), RuntimeError> {
-        if self.accepts(protocol) {
-            Ok(())
-        } else {
-            Err(RuntimeError::Unavailable)
-        }
-    }
-
     /// Takes in the protocols the peer's verdict refused.
     fn apply(&mut self, refused: &[RefusedProtocol]) {
         for r in refused {

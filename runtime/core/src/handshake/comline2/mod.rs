@@ -37,18 +37,23 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::contract::RuntimeError;
+
 mod driver;
 mod facts;
 mod message;
 mod negotiate;
 
 pub use driver::Comline2Handshake;
-pub use facts::{
-    Encoding, EncodingKind, Hash128, Hello, HelloHeader, PackageVersion, Protocol, ProtocolEntry,
-    Release,
+pub use facts::{Hello, HelloHeader, Protocol};
+// What every per-protocol handshake shares, under the names `comline@2` has
+// always given them.
+pub use crate::handshake::per_protocol::{
+    Encoding, EncodingKind, Hash128, Negotiated, PackageVersion, ProtocolEntry, ProtocolOutcome,
+    ProtocolState, Release,
 };
 pub use message::{Answer, Answered, Message, Refusal, RefusedProtocol, Status, Verdict};
-pub use negotiate::{Comline2, Negotiated, ProtocolOutcome, ProtocolState, Step};
+pub use negotiate::{Comline2, Step};
 
 /// `scope`: what a protocol-scope refusal refuses.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,4 +128,29 @@ pub struct Params {
     pub newer_consumer: NewerConsumer,
     pub same_version_differs: SameVersionDiffers,
     pub exchange: Exchange,
+}
+
+impl Params {
+    /// The parameters as a package writes them, `(name, value)`, each one
+    /// left out at its default: how [`PerProtocolHandshake::for_protocols`]
+    /// takes them. An unknown name or value is [`RuntimeError::Handshake`].
+    ///
+    /// [`PerProtocolHandshake::for_protocols`]: crate::handshake::per_protocol::PerProtocolHandshake::for_protocols
+    pub fn from_written(written: &[(&str, &str)]) -> Result<Self, RuntimeError> {
+        let mut params = Params::default();
+        for &(name, value) in written {
+            match (name, value) {
+                ("scope", "protocol") => params.scope = Scope::Protocol,
+                ("scope", "package") => params.scope = Scope::Package,
+                ("newer_consumer", "degrade") => params.newer_consumer = NewerConsumer::Degrade,
+                ("newer_consumer", "refuse") => params.newer_consumer = NewerConsumer::Refuse,
+                ("same_version_differs", "refuse") => params.same_version_differs = SameVersionDiffers::Refuse,
+                ("same_version_differs", "warn") => params.same_version_differs = SameVersionDiffers::Warn,
+                ("exchange", "offer") => params.exchange = Exchange::Offer,
+                ("exchange", "symmetric") => params.exchange = Exchange::Symmetric,
+                _ => return Err(RuntimeError::Handshake),
+            }
+        }
+        Ok(params)
+    }
 }
