@@ -51,17 +51,6 @@ use comline_runtime_conformance::{encode_as, encoded_len_as, Value, Wire};
 
 pub const FORMATS: [&str; 3] = [FORMAT_PACKED, FORMAT_MSGPACK, FORMAT_JSON];
 
-/// The name the pinned `comline-core` knows `format` by. It predates the
-/// envelope rename (core#341), so it still calls `comline.packed@1`
-/// `packed@1`; ask with [`core_name`] only after the new name, and drop this
-/// once the pin has the rename.
-pub fn core_name(format: &str) -> &str {
-    match format {
-        FORMAT_PACKED => "packed@1",
-        other => other,
-    }
-}
-
 /// Declarations in a schema, at most.
 pub const MAX_DECLS: usize = 6;
 /// `@max_depth`, at most.
@@ -1078,9 +1067,7 @@ pub fn check_type(
 ) -> Result<(), Disagreement> {
     let tyref = ty.to_ref(schema);
     for format in FORMATS {
-        let rules = size::rules(format)
-            .or_else(|| size::rules(core_name(format)))
-            .expect("the official format has size rules");
+        let rules = size::rules(format).expect("the official format has size rules");
         let range = size::range(&tyref, rules, schema, ());
         let Some(range) = range else {
             if inhabited == Some(true) {
