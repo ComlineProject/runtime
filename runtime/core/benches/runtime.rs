@@ -124,7 +124,7 @@ macro_rules! shape_benches {
         #[library_benchmark]
         #[bench::json(args = (Format::Json), setup = shape_encode_setup::<$ty>)]
         #[bench::msgpack(args = (Format::MsgPack), setup = shape_encode_setup::<$ty>)]
-        #[bench::packed(args = (Format::Packed), setup = shape_encode_setup::<$ty>)]
+        #[bench::comline_packed(args = (Format::Packed), setup = shape_encode_setup::<$ty>)]
         fn $encode(input: (Format, $ty, Vec<u8>)) -> ($ty, Vec<u8>) {
             let (format, value, mut out) = input;
             encode(format, &value, &mut out);
@@ -134,7 +134,7 @@ macro_rules! shape_benches {
         #[library_benchmark]
         #[bench::json(args = (Format::Json), setup = shape_decode_setup::<$ty>)]
         #[bench::msgpack(args = (Format::MsgPack), setup = shape_decode_setup::<$ty>)]
-        #[bench::packed(args = (Format::Packed), setup = shape_decode_setup::<$ty>)]
+        #[bench::comline_packed(args = (Format::Packed), setup = shape_decode_setup::<$ty>)]
         fn $decode(input: (Format, Vec<u8>)) -> ($ty, Vec<u8>) {
             let (format, bytes) = input;
             let value: $ty = decode(format, &bytes);

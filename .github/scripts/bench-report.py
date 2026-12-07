@@ -64,11 +64,22 @@ DEFINITIONS_TARGET = ("comline-runtime", "runtime")
 # The crossing-cost pairs: an ABI call's id, and its core counterpart's.
 ABI_PREFIX, CORE_PREFIX = "ffi/abi/", "ffi/core/"
 
-FORMATS = {"json": "json@1", "msgpack": "msgpack@1", "packed": "comline.packed@1"}
+FORMATS = {"json": "json@1", "msgpack": "msgpack@1", "comline_packed": "comline.packed@1"}
 ENVELOPES = {
     "call1": "comline.call@1",
     "call2": "comline.call@2",
     "call3": "comline.call@3",
+    "jsonrpc1": "jsonrpc@1",
+}
+# The names before the envelope rename (core#341), which a base from before
+# it still runs: its summaries keep the ids it had, so the ledger's
+# `[[removed]]` entries map them to the new ones. Drop these once no base
+# predates the rename.
+OLD_FORMATS = {"packed": "packed@1"}
+OLD_FRAMINGS = {
+    "datagram1": "datagram@1",
+    "datagram2": "datagram@2",
+    "datagram3": "datagram@3",
     "jsonrpc1": "jsonrpc@1",
 }
 # Each table of the ledger: its required keys, and its optional ones.
@@ -86,12 +97,16 @@ def bench_id(summary):
     op, _, rest = function.partition("_")
     if group == "formats" and case in FORMATS:
         return f"format/{op}/{rest.replace('_', '-')}/{FORMATS[case]}"
+    if group == "formats" and case in OLD_FORMATS:
+        return f"format/{op}/{rest.replace('_', '-')}/{OLD_FORMATS[case]}"
     if group == "envelopes" and rest in ENVELOPES and case.startswith("b"):
         return f"envelope/{op}/{ENVELOPES[rest]}/{case[1:]}"
+    if group == "framings" and rest in OLD_FRAMINGS and case.startswith("b"):
+        return f"framing/{op}/{OLD_FRAMINGS[rest]}/{case[1:]}"
     if group == "handshake":
         return f"handshake/{rest}"
-    if group == "handshake2":
-        return f"handshake2/{rest}"
+    if group in ("handshake2", "comline2"):
+        return f"{group}/{rest}"
     if group == "connection":
         return f"connection/{rest}"
     return "/".join(p for p in (group, function, case) if p)
@@ -113,8 +128,9 @@ def target_bench_id(bench, summary):
     call = function.removeprefix(f"{group}_")
     op, _, envelope = call.rpartition("_")
     mode, _, size = case.partition("_b")
-    if envelope in ENVELOPES and mode and size:
-        return f"{bench}/{group}/{op.replace('_', '-')}/{ENVELOPES[envelope]}/{mode}/{size}"
+    names = ENVELOPES if envelope in ENVELOPES else OLD_FRAMINGS
+    if envelope in names and mode and size:
+        return f"{bench}/{group}/{op.replace('_', '-')}/{names[envelope]}/{mode}/{size}"
     if call != function:
         return f"{bench}/{group}/{call.replace('_', '-')}"
     return "/".join(p for p in (bench, group, function, case) if p)
