@@ -6,14 +6,14 @@
 // names with every control character, quotes, backslashes and non-ASCII
 // (as strings, lone surrogates included, and as bytes), protocols and ids
 // across their ranges (reply ids up to `u64::MAX`), bodies of 0 to 70000
-// bytes, both framings, both kinds and every outcome, in message and
+// bytes, both envelopes, both kinds and every outcome, in message and
 // stream mode.
 //
 // Each encode is checked twice. Given everything the frame holds, the bound
 // must be exactly `*written`. From lengths alone (`nameLen`, no protocol,
 // ids or error id), it must be no smaller; the encode is made with that as
 // `cap`, so it must succeed the first time. The slack of the loose bound is
-// reported per framing and kind. Then the checker is run on a bound with an
+// reported per envelope and kind. Then the checker is run on a bound with an
 // off-by-one planted in it, and must catch it, so a check that can't fail
 // isn't mistaken for a proof.
 //
@@ -112,7 +112,7 @@ function bodyLenOf(r) {
 
 /** One random encode: its arguments, and the bound's two views of it. */
 function caseOf(r) {
-  const framing = r.pick(["datagram@2", "datagram@3", "jsonrpc@1"]);
+  const envelope = r.pick(["comline.call@2", "comline.call@3", "jsonrpc@1"]);
   const stream = r.int(2) === 1;
   const kind = r.pick(["request", "reply"]);
   const bodyLen = bodyLenOf(r);
@@ -121,14 +121,14 @@ function caseOf(r) {
     const string = nameOf(r);
     const name = r.int(2) ? string : new TextEncoder().encode(string);
     return {
-      framing, stream, kind, bodyLen, protocol, name,
+      envelope, stream, kind, bodyLen, protocol, name,
       callId: u16Of(r),
       expectsReply: r.int(2) === 1,
       spend: r.int(12),
     };
   }
   return {
-    framing, stream, kind, bodyLen, protocol,
+    envelope, stream, kind, bodyLen, protocol,
     outcome: r.pick([Outcome.OK, Outcome.ERR, Outcome.FAULT]),
     errorId: u16Of(r),
     requestId: idOf(r),
@@ -151,7 +151,7 @@ const bodyOf = (len) => {
  */
 function checkCase(c, bound, slack) {
   const { connection: conn } = comline.connectionNew({
-    framing: c.framing,
+    envelope: c.envelope,
     stream: c.stream,
     handshake: Handshake.NONE,
     maxWaiting: 16,
@@ -159,7 +159,7 @@ function checkCase(c, bound, slack) {
   });
   try {
     const body = c.outcome === Outcome.FAULT ? new Uint8Array(0) : bodyOf(c.bodyLen);
-    const shape = { framing: c.framing, stream: c.stream, kind: c.kind, bodyLen: body.length };
+    const shape = { envelope: c.envelope, stream: c.stream, kind: c.kind, bodyLen: body.length };
     let exact;
     let loose;
     let encode;
@@ -185,7 +185,7 @@ function checkCase(c, bound, slack) {
     }
     if (exact !== written) return `the exact bound is ${exact}, ${written} written`;
     if (loose < written) return `the loose bound ${loose} is under ${written}`;
-    const key = `${c.framing} ${c.kind}`;
+    const key = `${c.envelope} ${c.kind}`;
     const s = (slack[key] ??= { n: 0, max: 0, sum: 0, maxRel: 0 });
     s.n++;
     s.sum += loose - written;
@@ -236,7 +236,7 @@ test("a planted off-by-one fails the check", () => {
   // escapes of a name counted at 5 bytes a byte when only its length is
   // given.
   const fiveEscape = (args) =>
-    args.nameLen != null && args.framing === "jsonrpc@1"
+    args.nameLen != null && args.envelope === "jsonrpc@1"
       ? encodeBound(args) - args.nameLen
       : encodeBound(args);
   const { failures: caught } = run(fiveEscape, 2000, SEED + 2);
@@ -246,10 +246,10 @@ test("a planted off-by-one fails the check", () => {
 test("the loose bound is tight for names of `\\u00XX` escapes alone", () => {
   // A one-way request has no id, so only the name is loose; a name of
   // control characters without a short escape takes exactly 6 bytes a byte.
-  const { connection: conn } = comline.connectionNew({ framing: "jsonrpc@1", handshake: Handshake.NONE });
+  const { connection: conn } = comline.connectionNew({ envelope: "jsonrpc@1", handshake: Handshake.NONE });
   for (const len of [0, 1, 2, 17, 255]) {
     const name = "\x01".repeat(len);
-    const bound = encodeBound({ framing: "jsonrpc@1", kind: "request", nameLen: len, expectsReply: false, bodyLen: 3 });
+    const bound = encodeBound({ envelope: "jsonrpc@1", kind: "request", nameLen: len, expectsReply: false, bodyLen: 3 });
     const sent = conn.encodeRequest(0, 0, name, false, "[1]", bound);
     assert.equal(sent.status, Status.OK);
     assert.equal(sent.written, bound, `a ${len}-byte name`);
@@ -258,9 +258,9 @@ test("the loose bound is tight for names of `\\u00XX` escapes alone", () => {
 });
 
 test("encodeBound refuses what it can't size", () => {
-  assert.throws(() => encodeBound({ framing: "datagram@1", kind: "request", bodyLen: 0 }), TypeError);
-  assert.throws(() => encodeBound({ framing: "datagram@2", kind: "call", bodyLen: 0 }), TypeError);
-  assert.throws(() => encodeBound({ framing: "datagram@2", kind: "reply", bodyLen: 0 }), TypeError);
-  assert.throws(() => encodeBound({ framing: "datagram@2", kind: "request", bodyLen: -1 }), TypeError);
-  assert.throws(() => encodeBound({ framing: "jsonrpc@1", kind: "request", bodyLen: 0 }), TypeError);
+  assert.throws(() => encodeBound({ envelope: "comline.call@1", kind: "request", bodyLen: 0 }), TypeError);
+  assert.throws(() => encodeBound({ envelope: "comline.call@2", kind: "call", bodyLen: 0 }), TypeError);
+  assert.throws(() => encodeBound({ envelope: "comline.call@2", kind: "reply", bodyLen: 0 }), TypeError);
+  assert.throws(() => encodeBound({ envelope: "comline.call@2", kind: "request", bodyLen: -1 }), TypeError);
+  assert.throws(() => encodeBound({ envelope: "jsonrpc@1", kind: "request", bodyLen: 0 }), TypeError);
 });

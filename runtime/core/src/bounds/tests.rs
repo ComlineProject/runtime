@@ -162,7 +162,7 @@ fn a_single_char_on_each_format() {
         let mut utf8 = [0; 4];
         let utf8 = c.encode_utf8(&mut utf8).as_bytes();
         let packed = bytes(&|o| Packed.encode(&c, o).unwrap());
-        assert_eq!(packed, utf8, "packed@1: raw UTF-8, no prefix");
+        assert_eq!(packed, utf8, "comline.packed@1: raw UTF-8, no prefix");
         assert_eq!(Packed.decode::<char>(&packed), Ok(c));
         let msgpack = bytes(&|o| MsgPack.encode(&c, o).unwrap());
         assert_eq!(msgpack[0], 0xa0 | utf8.len() as u8, "msgpack@1: a fixstr");

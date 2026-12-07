@@ -9,8 +9,7 @@ use serde::Serialize;
 
 use crate::connection::Extensions;
 use crate::contract::{
-    Call, ConnectionFraming, ConnectionId, Datagram2Framing, ProtocolNumber, RuntimeError,
-    WireFormat,
+    Call, Call2Envelope, ConnectionEnvelope, ConnectionId, ProtocolNumber, RuntimeError, WireFormat,
 };
 
 use super::driver::{Command, Shared};
@@ -19,7 +18,7 @@ use super::peer::{AsyncPeer, OwnedOutcome};
 /// A handle to an [`AsyncConnection`](crate::connection::AsyncConnection): call the peer from any task. Cheap
 /// to clone. What a handler is given is one too, whose calls count as
 /// nested.
-pub struct AsyncHandle<W, F = Datagram2Framing> {
+pub struct AsyncHandle<W, F = Call2Envelope> {
     pub(super) shared: Arc<Shared<W, F>>,
     pub(super) from_handler: bool,
 }
@@ -36,7 +35,7 @@ impl<W, F> Clone for AsyncHandle<W, F> {
 impl<W, F> AsyncHandle<W, F>
 where
     W: WireFormat + Send + Sync + 'static,
-    F: ConnectionFraming + Send + Sync + 'static,
+    F: ConnectionEnvelope + Send + Sync + 'static,
 {
     /// End the connection: [`run`](crate::connection::AsyncConnection::run) sends what's
     /// queued, closes the transport and returns.
@@ -59,7 +58,7 @@ where
             return Err(RuntimeError::Transport);
         }
         let request_id = calls.state.encode_request(
-            &self.shared.framing,
+            &self.shared.envelope,
             protocol,
             call,
             params,
@@ -130,7 +129,7 @@ where
 impl<W, F> AsyncPeer for AsyncHandle<W, F>
 where
     W: WireFormat + Send + Sync + 'static,
-    F: ConnectionFraming + Send + Sync + 'static,
+    F: ConnectionEnvelope + Send + Sync + 'static,
 {
     type Format = W;
 

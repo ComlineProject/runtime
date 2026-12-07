@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Random sequences through a `comline_connection` and through `State` plus
-//! the framings directly, which must give identical frames, events and
+//! the envelopes directly, which must give identical frames, events and
 //! refusals; see `common/drive.rs` for what runs and what is compared. The
 //! `ffi_vs_core` fuzz target runs the same comparison on fuzzer input.
 //!
@@ -64,7 +64,7 @@ fn allocations() -> usize {
 
 // ── the generator ──────────────────────────────────────────────────────────
 
-/// A body: raw bytes under `datagram@2`, mostly a JSON text under
+/// A body: raw bytes under `comline.call@2`, mostly a JSON text under
 /// `jsonrpc@1` (and sometimes not, which it frames all the same).
 fn body(json: bool) -> BoxedStrategy<Vec<u8>> {
     let raw = prop::collection::vec(any::<u8>(), 0..12);
@@ -135,7 +135,7 @@ fn deliver() -> impl Strategy<Value = Option<Op>> {
     ]
 }
 
-/// A frame no framing reads, as `state_model.rs`'s `Malformed`, written
+/// A frame no envelope reads, as `state_model.rs`'s `Malformed`, written
 /// raw: empty, a bad first byte, or a reply with a bad outcome or no id.
 fn malformed(json: bool) -> impl Strategy<Value = Vec<u8>> {
     let bad_start =
@@ -284,7 +284,7 @@ fn opening() -> impl Strategy<Value = Vec<Op>> {
         12 => Just(Hello::Agree),
         1 => Just(Hello::IrHash),
         1 => Just(Hello::WireFormat),
-        1 => Just(Hello::Framing),
+        1 => Just(Hello::Envelope),
         1 => any::<u8>().prop_map(Hello::Short),
         1 => any::<u8>().prop_map(Hello::Trailing),
     ];
@@ -312,11 +312,11 @@ fn opening() -> impl Strategy<Value = Vec<Op>> {
 /// A config: mostly one a connection is made from, now and then one that
 /// `comline_connection_new` refuses.
 fn config() -> impl Strategy<Value = Config> {
-    let framing = prop_oneof![
-        16 => Just(b"datagram@2".to_vec()),
-        8 => Just(b"datagram@3".to_vec()),
+    let envelope = prop_oneof![
+        16 => Just(b"comline.call@2".to_vec()),
+        8 => Just(b"comline.call@3".to_vec()),
         16 => Just(b"jsonrpc@1".to_vec()),
-        1 => Just(b"datagram@1".to_vec()),
+        1 => Just(b"comline.call@1".to_vec()),
         1 => Just(vec![b'j', 0xff]),
     ];
     let max_frame = prop_oneof![
@@ -328,7 +328,7 @@ fn config() -> impl Strategy<Value = Config> {
     ];
     let max_waiting = prop_oneof![1 => 0..4u32, 2 => Just(16u32)];
     let handshake = prop_oneof![
-        12 => Just(COMLINE_HANDSHAKE_COMLINE),
+        12 => Just(COMLINE_HANDSHAKE_V1),
         8 => Just(COMLINE_HANDSHAKE_NONE),
         1 => 2..=u8::MAX,
     ];
@@ -336,7 +336,7 @@ fn config() -> impl Strategy<Value = Config> {
     // byte set.
     let odd = prop_oneof![30 => Just(None), 1 => (2..=u8::MAX).prop_map(Some)];
     (
-        framing,
+        envelope,
         prop::sample::select(&drive::WIRE_FORMATS[..]),
         any::<u64>(),
         any::<u32>(),
@@ -349,7 +349,7 @@ fn config() -> impl Strategy<Value = Config> {
     )
         .prop_map(
             |(
-                framing,
+                envelope,
                 wire_format,
                 ir_hash,
                 capabilities,
@@ -369,7 +369,7 @@ fn config() -> impl Strategy<Value = Config> {
                     None => {}
                 }
                 Config {
-                    framing,
+                    envelope,
                     wire_format: wire_format.as_bytes().to_vec(),
                     ir_hash,
                     capabilities,
@@ -387,7 +387,7 @@ fn config() -> impl Strategy<Value = Config> {
 /// A config and a sequence for it.
 fn sequence() -> impl Strategy<Value = (Config, Vec<Op>)> {
     config().prop_flat_map(|config| {
-        let json = config.framing == b"jsonrpc@1";
+        let json = config.envelope == b"jsonrpc@1";
         let steps = prop::collection::vec(step(json), 0..64);
         (Just(config), opening(), steps).prop_map(|(config, opening, steps)| {
             let mut ops = opening;
@@ -420,20 +420,20 @@ proptest! {
     }
 }
 
-/// The driver on [`drive::exchange`], under both framings and both modes,
+/// The driver on [`drive::exchange`], under both envelopes and both modes,
 /// apart from the generator.
 #[test]
 fn a_whole_exchange_runs() {
-    for framing in ["datagram@2", "datagram@3", "jsonrpc@1"] {
+    for envelope in ["comline.call@2", "comline.call@3", "jsonrpc@1"] {
         for stream in [0, 1] {
-            let config = drive::exchange_config(framing, stream);
+            let config = drive::exchange_config(envelope, stream);
             drive::run(
                 &config,
                 &drive::exchange(),
                 Mode::Differential,
                 Some(allocations),
             )
-            .unwrap_or_else(|e| panic!("{framing}, stream {stream}: {e}"));
+            .unwrap_or_else(|e| panic!("{envelope}, stream {stream}: {e}"));
         }
     }
 }

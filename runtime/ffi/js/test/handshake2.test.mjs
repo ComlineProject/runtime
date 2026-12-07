@@ -2,9 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// `comline@2` through the glue, end to end: both exchanges, a call by wire
+// `comline.handshake@2` through the glue, end to end: both exchanges, a call by wire
 // numbers over each, what the readers give, and refusals. `vectors.test.mjs`
-// proves each step against the corpus, `tests/comline2.rs` the ABI's rules.
+// proves each step against the corpus, `tests/handshake2.rs` the ABI's rules.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -34,7 +34,7 @@ const WASM =
   join(TARGET, "wasm32-unknown-unknown", "wasm", "comline_runtime_ffi.wasm");
 const comline = instantiateSync(readFileSync(WASM));
 
-/** A hello message: package id 16 × 9, the version `0.MINOR.0`, no encodings,
+/** A hello message: package id 16 × 9, the version `0.MINOR.0`, no wire entries,
  * and `protocols` as `[number, line minor, shape byte, functions]`, numbers
  * under 128. */
 function hello(exchange, minor, protocols) {
@@ -47,11 +47,11 @@ function hello(exchange, minor, protocols) {
 
 function connect(facts, side, exchange, parameters = {}) {
   const { status, connection } = comline.connectionNew({
-    framing: "datagram@3",
-    wireFormat: "packed@1",
-    handshake: Handshake.COMLINE2,
+    envelope: "comline.call@3",
+    wireFormat: "comline.packed@1",
+    handshake: Handshake.HANDSHAKE2,
     maxWaiting: 4,
-    comline2: { hello: facts, side, exchange, ...parameters },
+    handshake2: { hello: facts, side, exchange, ...parameters },
   });
   assert.equal(status, Status.OK);
   return connection;
@@ -70,17 +70,17 @@ function run(a, b) {
 }
 
 test("it's supported and checked", () => {
-  assert.equal(comline.supports("comline@2"), true);
-  assert.equal(comline.supports("datagram@3"), true);
-  assert.equal(comline.comline2MessageCheck(hello(0, 3, [])).kind, 1);
-  assert.deepEqual(comline.comline2MessageCheck(new Uint8Array(0)), {
+  assert.equal(comline.supports("comline.handshake@2"), true);
+  assert.equal(comline.supports("comline.call@3"), true);
+  assert.equal(comline.handshake2MessageCheck(hello(0, 3, [])).kind, 1);
+  assert.deepEqual(comline.handshake2MessageCheck(new Uint8Array(0)), {
     status: Status.ERR_HANDSHAKE,
     kind: 0,
     reason: Reason.MALFORMED,
   });
   const notOne = comline.connectionNew({
-    framing: "datagram@3",
-    handshake: Handshake.COMLINE2,
+    envelope: "comline.call@3",
+    handshake: Handshake.HANDSHAKE2,
   });
   assert.equal(notOne.status, Status.ERR_INVALID_ARGUMENT);
   assert.equal(notOne.connection, null);

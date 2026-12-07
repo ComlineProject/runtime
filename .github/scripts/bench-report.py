@@ -64,11 +64,11 @@ DEFINITIONS_TARGET = ("comline-runtime", "runtime")
 # The crossing-cost pairs: an ABI call's id, and its core counterpart's.
 ABI_PREFIX, CORE_PREFIX = "ffi/abi/", "ffi/core/"
 
-FORMATS = {"json": "json@1", "msgpack": "msgpack@1", "packed": "packed@1"}
-FRAMINGS = {
-    "datagram1": "datagram@1",
-    "datagram2": "datagram@2",
-    "datagram3": "datagram@3",
+FORMATS = {"json": "json@1", "msgpack": "msgpack@1", "packed": "comline.packed@1"}
+ENVELOPES = {
+    "call1": "comline.call@1",
+    "call2": "comline.call@2",
+    "call3": "comline.call@3",
     "jsonrpc1": "jsonrpc@1",
 }
 # Each table of the ledger: its required keys, and its optional ones.
@@ -86,12 +86,12 @@ def bench_id(summary):
     op, _, rest = function.partition("_")
     if group == "formats" and case in FORMATS:
         return f"format/{op}/{rest.replace('_', '-')}/{FORMATS[case]}"
-    if group == "framings" and rest in FRAMINGS and case.startswith("b"):
-        return f"framing/{op}/{FRAMINGS[rest]}/{case[1:]}"
+    if group == "envelopes" and rest in ENVELOPES and case.startswith("b"):
+        return f"envelope/{op}/{ENVELOPES[rest]}/{case[1:]}"
     if group == "handshake":
         return f"handshake/{rest}"
-    if group == "comline2":
-        return f"comline2/{rest}"
+    if group == "handshake2":
+        return f"handshake2/{rest}"
     if group == "connection":
         return f"connection/{rest}"
     return "/".join(p for p in (group, function, case) if p)
@@ -100,10 +100,10 @@ def bench_id(summary):
 def target_bench_id(bench, summary):
     """The id for one benchmark of another target, qualified by its name.
 
-    A function is named `<group>_<call>`, with the framing last when it has
+    A function is named `<group>_<call>`, with the envelope last when it has
     one (`abi_encode_request_jsonrpc1`) and then cases `<mode>_b<size>`
     (`stream_b4096`): `ffi/abi/encode-request/jsonrpc@1/stream/4096`. A call
-    without a framing has one case, which the id leaves out
+    without an envelope has one case, which the id leaves out
     (`ffi/abi/name-hash`); a second would repeat the id, which `summaries`
     refuses.
     """
@@ -111,10 +111,10 @@ def target_bench_id(bench, summary):
     function = summary["function_name"]
     case = summary.get("id") or ""
     call = function.removeprefix(f"{group}_")
-    op, _, framing = call.rpartition("_")
+    op, _, envelope = call.rpartition("_")
     mode, _, size = case.partition("_b")
-    if framing in FRAMINGS and mode and size:
-        return f"{bench}/{group}/{op.replace('_', '-')}/{FRAMINGS[framing]}/{mode}/{size}"
+    if envelope in ENVELOPES and mode and size:
+        return f"{bench}/{group}/{op.replace('_', '-')}/{ENVELOPES[envelope]}/{mode}/{size}"
     if call != function:
         return f"{bench}/{group}/{call.replace('_', '-')}"
     return "/".join(p for p in (bench, group, function, case) if p)
@@ -448,7 +448,7 @@ def crossing(rows):
         "",
         f"Each C ABI call (`{ABI_PREFIX}...`) against the same work done on the core "
         f"directly (`{CORE_PREFIX}...`), at the head: what the boundary costs (the "
-        "pointer and overlap checks, the handle, `catch_unwind`, the framing chosen "
+        "pointer and overlap checks, the handle, `catch_unwind`, the envelope chosen "
         "at run time, the event as spans). Not a gate: each side is gated on its own.",
         "",
         "| Call | Core | ABI | Crossing | |",

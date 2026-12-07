@@ -1,4 +1,4 @@
-//! Calls in both directions over one `Connection` (`datagram@2`): ordinary
+//! Calls in both directions over one `Connection` (`comline.call@2`): ordinary
 //! calls, a handler calling back the peer that called it, a call the
 //! accepting side starts on its own, one-way calls, an unprovided protocol,
 //! per-connection extensions, and a timed-out call whose reply comes late.

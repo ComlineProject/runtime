@@ -1,5 +1,5 @@
-//! The framing axis is pluggable: the exact same `Client` / `Server` / dispatch
-//! code, over `JsonRpcFraming` + `Json` instead of the datagram default. A call,
+//! The envelope axis is pluggable: the exact same `Client` / `Server` / dispatch
+//! code, over `JsonRpcEnvelope` + `Json` instead of the `comline.call` default. A call,
 //! a raised typed error, and a peek at the actual bytes (they're JSON-RPC 2.0).
 #![cfg(feature = "std")]
 
@@ -7,10 +7,10 @@ use std::thread;
 
 use comline_runtime::client::Client;
 use comline_runtime::contract::{
-    Call, CallError, Dispatch, Outcome, Fault, Framing, Kind, Reply, RuntimeError, WireFormat,
+    Call, CallError, Dispatch, Outcome, Fault, Envelope, Kind, Reply, RuntimeError, WireFormat,
 };
 use comline_runtime::format::Json;
-use comline_runtime::framing::JsonRpcFraming;
+use comline_runtime::envelope::JsonRpcEnvelope;
 use comline_runtime::serve::Server;
 use comline_runtime::transport::{duplex, Transport};
 use serde::{Deserialize, Serialize};
@@ -97,14 +97,14 @@ impl Greet for Broken {
 }
 
 /// Stand-in for the generated `GreetClient` — note it passes `Call::new(id,
-/// name)`; the name is what a name-oriented framing needs.
+/// name)`; the name is what a name-oriented envelope needs.
 struct GreetClient<T, W, F>(Client<T, W, F>);
 
 impl<T, W, F> GreetClient<T, W, F>
 where
     T: Transport,
     W: WireFormat,
-    F: comline_runtime::contract::Framing,
+    F: comline_runtime::contract::Envelope,
 {
     fn hello(&mut self, name: &str) -> Result<String, CallError<GreetHelloError>> {
         let (reply, fmt) = self.0.call(Call::new(0, "hello"), &HelloParams { name })?;
@@ -126,15 +126,15 @@ fn a_call_and_an_error_round_trip_over_json_rpc() {
 
     let provider = thread::spawn(move || {
         let mut provider_side = provider_side;
-        Server::with_framing(GreetDispatcher(Polite), Json, JsonRpcFraming)
+        Server::with_envelope(GreetDispatcher(Polite), Json, JsonRpcEnvelope)
             .serve_unverified(&mut provider_side)
             .unwrap();
     });
 
-    let mut client = GreetClient(Client::with_framing_unverified(
+    let mut client = GreetClient(Client::with_envelope_unverified(
         client_side,
         Json,
-        JsonRpcFraming,
+        JsonRpcEnvelope,
     ));
 
     assert_eq!(client.hello("world").unwrap(), "hi, world");
@@ -152,7 +152,7 @@ fn a_call_and_an_error_round_trip_over_json_rpc() {
 #[test]
 fn the_bytes_on_the_wire_are_json_rpc() {
     let (a, mut b) = duplex();
-    let mut client = Client::with_framing_unverified(a, Json, JsonRpcFraming);
+    let mut client = Client::with_envelope_unverified(a, Json, JsonRpcEnvelope);
 
     // fire a request; don't wait for a reply (nobody serving `b` yet)
     client
@@ -173,15 +173,15 @@ fn a_fault_crosses_json_rpc_as_its_own_internal_error_code() {
 
     let provider = thread::spawn(move || {
         let mut provider_side = provider_side;
-        Server::with_framing(GreetDispatcher(Broken), Json, JsonRpcFraming)
+        Server::with_envelope(GreetDispatcher(Broken), Json, JsonRpcEnvelope)
             .serve_unverified(&mut provider_side)
             .unwrap();
     });
 
-    let mut client = GreetClient(Client::with_framing_unverified(
+    let mut client = GreetClient(Client::with_envelope_unverified(
         client_side,
         Json,
-        JsonRpcFraming,
+        JsonRpcEnvelope,
     ));
     assert_eq!(
         client.hello("world").unwrap_err(),
@@ -201,14 +201,14 @@ fn the_fault_bytes_on_the_wire_are_standard_json_rpc() {
 
     let provider = thread::spawn(move || {
         let mut provider_side = provider_side;
-        Server::with_framing(GreetDispatcher(Broken), Json, JsonRpcFraming)
+        Server::with_envelope(GreetDispatcher(Broken), Json, JsonRpcEnvelope)
             .serve_one(&mut provider_side)
             .unwrap();
     });
 
     // Hand-frame a request so the response can be read as raw bytes.
     let mut request = Vec::new();
-    JsonRpcFraming
+    JsonRpcEnvelope
         .encode_request(
             Call::new(0, "hello"),
             7,
@@ -240,7 +240,7 @@ fn a_client_call_fails_when_the_peer_refuses_it() {
             .unwrap();
         peer
     });
-    let mut client = Client::with_framing_unverified(client_side, Json, JsonRpcFraming);
+    let mut client = Client::with_envelope_unverified(client_side, Json, JsonRpcEnvelope);
     let called = client.call(Call::new(0, "hello"), &()).map(|_| ());
     assert_eq!(called, Err(RuntimeError::PeerRefused));
     answer.join().unwrap();

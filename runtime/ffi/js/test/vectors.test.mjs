@@ -49,13 +49,13 @@ const WASM =
 
 const FILES = [
   "name-hash",
-  "handshake",
-  "handshake-comline2",
+  "handshake-1",
+  "handshake-2",
   "outcome",
-  "framing-datagram",
-  "framing-datagram2",
-  "framing-datagram3",
-  "framing-jsonrpc",
+  "envelope-call1",
+  "envelope-call2",
+  "envelope-call3",
+  "envelope-jsonrpc",
 ];
 
 /** How a case went through the ABI, as `tests/vectors.rs` counts it. */
@@ -126,9 +126,9 @@ function at(input, span) {
 // ── the ABI, wrapped as tests/common/mod.rs wraps it ───────────────────────
 
 /** No handshake, message mode, room for 16 waiting calls. */
-function plain(framing) {
+function plain(envelope) {
   return {
-    framing,
+    envelope,
     wireFormat: "json@1",
     irHash: 0x0102030405060708n,
     capabilities: 0,
@@ -215,13 +215,13 @@ function caseHandshake(how, f) {
   if (how === "reject") {
     check(f.length === 1, "malformed");
     const frame = bytesField(f[0]);
-    const some = comline.handshakeEncode(1n, "json@1", "datagram@2", 0, 64);
+    const some = comline.handshakeEncode(1n, "json@1", "comline.call@2", 0, 64);
     check(some.status === Status.OK, "a valid frame");
     const checked = comline.handshakeCheck(some.bytes, frame);
     check(checked.status === Status.ERR_HANDSHAKE, `check gave ${checked.status}`);
     check(checked.peer === null, "a frame that doesn't parse gave a peer");
     // And on a connection, as the first frame fed.
-    const setup = { ...plain("datagram@2"), handshake: Handshake.COMLINE };
+    const setup = { ...plain("comline.call@2"), handshake: Handshake.COMLINE };
     withConn(setup, (conn) => {
       const fed = conn.feed(frame);
       check(fed.status === Status.ERR_HANDSHAKE, `feed gave ${fed.status}`);
@@ -231,17 +231,17 @@ function caseHandshake(how, f) {
   }
   check(how === "exact" && f.length === 6, "malformed");
   const irHash = u64Field(f[0]);
-  const [wireFormat, framing] = [f[1], f[2]];
+  const [wireFormat, envelope] = [f[1], f[2]];
   const capabilities = numField(f[3], 0xffff_ffff);
   const input = bytesField(f[4]);
   const want = bytesField(f[5]);
 
   // Encode.
-  const tooSmall = comline.handshakeEncode(irHash, wireFormat, framing, capabilities, 30);
+  const tooSmall = comline.handshakeEncode(irHash, wireFormat, envelope, capabilities, 30);
   check(tooSmall.status === Status.BUFFER_TOO_SMALL && tooSmall.written === 31, () => {
     return `30 bytes of room gave ${tooSmall.status}, ${tooSmall.written}`;
   });
-  const encoded = comline.handshakeEncode(irHash, wireFormat, framing, capabilities, 64);
+  const encoded = comline.handshakeEncode(irHash, wireFormat, envelope, capabilities, 64);
   check(encoded.status === Status.OK, `encode gave ${encoded.status}`);
   sameBytes(encoded.bytes, want, "encoded");
 
@@ -251,17 +251,17 @@ function caseHandshake(how, f) {
   const wantPeer = {
     irHash,
     wireFormat: comline.nameHash(wireFormat).hash,
-    framing: comline.nameHash(framing).hash,
+    envelope: comline.nameHash(envelope).hash,
     capabilities,
   };
   check(JSON.stringify(peer, big) === JSON.stringify(wantPeer, big), () => {
     return `decodes to ${JSON.stringify(peer, big)}`;
   });
 
-  // On a connection, when the framing is a connection framing.
-  if (comline.supports(framing)) {
+  // On a connection, when the envelope is a connection envelope.
+  if (comline.supports(envelope)) {
     const setup = {
-      ...plain(framing),
+      ...plain(envelope),
       handshake: Handshake.COMLINE,
       irHash,
       wireFormat,
@@ -321,9 +321,9 @@ function intoEncode(size, encode) {
   return result;
 }
 
-/** A `datagram@2` connection waiting on request 0, freed after `body`. */
+/** A `comline.call@2` connection waiting on request 0, freed after `body`. */
 function waitingOnZero(body) {
-  return withConn(plain("datagram@2"), (conn) => {
+  return withConn(plain("comline.call@2"), (conn) => {
     const sent = conn.encodeRequest(0, 0, "", true, new Uint8Array(0), 64);
     check(sent.status === Status.OK && sent.requestId === 0n, () => {
       return `request gave ${sent.status}, id ${sent.requestId}`;
@@ -337,7 +337,7 @@ function caseOutcome(how, f) {
     check(f.length === 1, "malformed");
     const frame = bytesField(f[0]);
     const fed = waitingOnZero((conn) => conn.feed(frame));
-    check(fed.status === Status.ERR_FRAMING, () => `feed gave ${JSON.stringify(fed, big)}`);
+    check(fed.status === Status.ERR_ENVELOPE, () => `feed gave ${JSON.stringify(fed, big)}`);
     return FULL;
   }
   check(how === "exact" && f.length === 5, "malformed");
@@ -346,8 +346,8 @@ function caseOutcome(how, f) {
   const body = bytesField(f[2]);
   const frame = bytesField(f[3]);
   const want = bytesField(f[4]);
-  withConn(plain("datagram@2"), (conn) => {
-    const reply = { framing: "datagram@2", kind: "reply", outcome, bodyLen: body.length };
+  withConn(plain("comline.call@2"), (conn) => {
+    const reply = { envelope: "comline.call@2", kind: "reply", outcome, bodyLen: body.length };
     const encoded = sizedEncode(
       encodeBound({ ...reply, protocol: 0, requestId: 0n, errorId }),
       encodeBound(reply),
@@ -365,12 +365,12 @@ function caseOutcome(how, f) {
 
 /** A rejected request or response: `feed` refuses it as malformed, or reads
  * it as the other kind of frame. */
-function rejectFrame(framing, frame, isRequest) {
-  const fed = withConn(plain(framing), (conn) => conn.feed(frame));
+function rejectFrame(envelope, frame, isRequest) {
+  const fed = withConn(plain(envelope), (conn) => conn.feed(frame));
   if (fed.status !== Status.OK) {
     // A refusal is no response, and has a status of its own.
     check(
-      fed.status === Status.ERR_FRAMING || fed.status === Status.ERR_PEER_REFUSED,
+      fed.status === Status.ERR_ENVELOPE || fed.status === Status.ERR_PEER_REFUSED,
       `feed gave ${fed.status}`,
     );
     return FULL;
@@ -393,9 +393,9 @@ function caseRequest(how, f) {
   }
   const patched = how === "patched";
   check((patched || how === "exact") && f.length === 10, "malformed");
-  const framing = f[0];
-  const datagram = framing === "datagram@2" || framing === "datagram@3";
-  check(datagram || framing === "jsonrpc@1", `framing ${framing}`);
+  const envelope = f[0];
+  const isCall = envelope === "comline.call@2" || envelope === "comline.call@3";
+  check(isCall || envelope === "jsonrpc@1", `envelope ${envelope}`);
   const protocol = numField(f[1], 0xffff);
   const callId = numField(f[2], 0xffff);
   const method = bytesField(f[3]);
@@ -408,12 +408,12 @@ function caseRequest(how, f) {
 
   // Encode, at the vector's id when the connection can be driven to it,
   // else at 0, for which the export's bytes are.
-  withConn(plain(framing), (conn) => {
+  withConn(plain(envelope), (conn) => {
     spendIds(conn, drive);
     // `null` params are left out, which `encodeBound` can't see from a length:
     // it's exact when told there are none.
     const none = new TextDecoder().decode(params) === "null";
-    const request = { framing, kind: "request", bodyLen: none ? 0 : params.length };
+    const request = { envelope, kind: "request", bodyLen: none ? 0 : params.length };
     const encoded = sizedEncode(
       encodeBound({
         ...request, protocol, callId, name: method, expectsReply: !oneWay, requestId: drive,
@@ -431,7 +431,7 @@ function caseRequest(how, f) {
   });
 
   // The same encode into a caller's array: the same bytes, the same id.
-  withConn(plain(framing), (conn) => {
+  withConn(plain(envelope), (conn) => {
     spendIds(conn, drive);
     const into = intoEncode(want.length, (dest) =>
       conn.encodeRequestInto(dest, protocol, callId, method, !oneWay, params),
@@ -441,7 +441,7 @@ function caseRequest(how, f) {
   });
 
   // Decode, on a fresh connection.
-  const fed = withConn(plain(framing), (conn) => conn.feed(input));
+  const fed = withConn(plain(envelope), (conn) => conn.feed(input));
   const ev = fed.event;
   check(
     fed.status === Status.OK &&
@@ -461,7 +461,7 @@ function caseRequest(how, f) {
   } else {
     sameBytes(at(input, ev.body), params, "params");
   }
-  if (datagram) {
+  if (isCall) {
     check(
       (ev.flags & EventFlag.HAS_PROTOCOL) !== 0 &&
         (ev.flags & EventFlag.CALL_BY_NAME) === 0 &&
@@ -485,8 +485,8 @@ function caseResponse(how, f) {
     return rejectFrame(f[0], bytesField(f[1]), false);
   }
   check(how === "exact" && f.length === 8, "malformed");
-  const framing = f[0];
-  check(comline.supports(framing), `framing ${framing}`);
+  const envelope = f[0];
+  check(comline.supports(envelope), `envelope ${envelope}`);
   const protocol = numField(f[1], 0xffff);
   // A reply id too large to wait on isn't exported.
   const requestId = u64Field(f[2], 1000n);
@@ -497,8 +497,8 @@ function caseResponse(how, f) {
   const want = bytesField(f[7]);
 
   // Encode: a reply carries the peer's request id, so nothing to drive.
-  withConn(plain(framing), (conn) => {
-    const reply = { framing, kind: "reply", outcome, bodyLen: body.length };
+  withConn(plain(envelope), (conn) => {
+    const reply = { envelope, kind: "reply", outcome, bodyLen: body.length };
     const encoded = sizedEncode(
       encodeBound({ ...reply, protocol, requestId, errorId }),
       encodeBound(reply),
@@ -511,7 +511,7 @@ function caseResponse(how, f) {
   });
 
   // Decode, on a connection waiting on the vector's request id.
-  withConn(plain(framing), (caller) => {
+  withConn(plain(envelope), (caller) => {
     spendIds(caller, requestId);
     const sent = caller.encodeRequest(protocol, 0, "call", true, "null", 256);
     check(sent.status === Status.OK && sent.requestId === requestId, () => {
@@ -526,21 +526,21 @@ function caseResponse(how, f) {
   return FULL;
 }
 
-/** A `comline@2` connection with `hello` as its facts, on `datagram@3`. */
-function comline2Setup(hello, side, scope, newerConsumer, sameVersionDiffers, exchange) {
+/** A `comline.handshake@2` connection with `hello` as its facts, on `comline.call@3`. */
+function handshake2Setup(hello, side, scope, newerConsumer, sameVersionDiffers, exchange) {
   return {
-    framing: "datagram@3",
-    wireFormat: "packed@1",
-    handshake: Handshake.COMLINE2,
+    envelope: "comline.call@3",
+    wireFormat: "comline.packed@1",
+    handshake: Handshake.HANDSHAKE2,
     maxWaiting: 16,
-    comline2: { hello, side, scope, newerConsumer, sameVersionDiffers, exchange },
+    handshake2: { hello, side, scope, newerConsumer, sameVersionDiffers, exchange },
   };
 }
 
-function caseComline2Message(how, f) {
+function caseHandshake2Message(how, f) {
   if (how === "reject") {
     check(f.length === 1, "malformed");
-    const { status, kind, reason } = comline.comline2MessageCheck(bytesField(f[0]));
+    const { status, kind, reason } = comline.handshake2MessageCheck(bytesField(f[0]));
     check(status === Status.ERR_HANDSHAKE && kind === 0 && reason !== 0, `check gave ${status}`);
     return FULL;
   }
@@ -548,11 +548,11 @@ function caseComline2Message(how, f) {
   const type = numField(f[0], 3);
   const exchange = numField(f[1], 1);
   const frame = bytesField(f[2]);
-  const { status, kind, reason } = comline.comline2MessageCheck(frame);
+  const { status, kind, reason } = comline.handshake2MessageCheck(frame);
   check(status === Status.OK && kind === type && reason === 0, `check gave ${status}, kind ${kind}`);
   if (type === 1) {
     // A hello is what a connection given it writes.
-    withConn(comline2Setup(frame, Side.INITIATOR, 0, 0, 0, exchange), (conn) => {
+    withConn(handshake2Setup(frame, Side.INITIATOR, 0, 0, 0, exchange), (conn) => {
       const hello = conn.start(4096);
       check(hello.status === Status.OK, `start gave ${hello.status}`);
       sameBytes(hello.bytes, frame, "hello");
@@ -590,7 +590,7 @@ function outcomeOf(conn) {
   );
 }
 
-function caseComline2Negotiate(how, f) {
+function caseHandshake2Negotiate(how, f) {
   check(how === "exact" && f.length === 10, "malformed");
   const [side, scope, newer, svd, exchange] = f.slice(0, 5).map((v) => numField(v, 1));
   const local = bytesField(f[5]);
@@ -599,7 +599,7 @@ function caseComline2Negotiate(how, f) {
   const want = bytesField(f[8]);
   const outcome = f[9];
   const refused = outcome.startsWith("refused");
-  withConn(comline2Setup(local, side, scope, newer, svd, exchange), (conn) => {
+  withConn(handshake2Setup(local, side, scope, newer, svd, exchange), (conn) => {
     check(conn.start(4096).status === Status.OK, "start");
     if (first.length) {
       const fed = conn.feed(first);
@@ -625,13 +625,13 @@ function caseComline2Negotiate(how, f) {
   return FULL;
 }
 
-/** `datagram@1`: no ABI operation does it, and the ABI refuses it. */
+/** `comline.call@1`: no ABI operation does it, and the ABI refuses it. */
 function caseUnmapped(how, f) {
   check(how === "refused" && f.length === 1, "malformed");
   check(!comline.supports(f[0]), `${f[0]} is supported`);
   const { status, connection } = comline.connectionNew(plain(f[0]));
   connection?.free();
-  check(status === Status.ERR_UNKNOWN_FRAMING && connection === null, `new gave ${status}`);
+  check(status === Status.ERR_UNKNOWN_ENVELOPE && connection === null, `new gave ${status}`);
   return NOT_MAPPED;
 }
 
@@ -639,8 +639,8 @@ const OPS = {
   name_hash: caseNameHash,
   handshake: caseHandshake,
   handshake_check: caseHandshakeCheck,
-  comline2_message: caseComline2Message,
-  comline2_negotiate: caseComline2Negotiate,
+  handshake2_message: caseHandshake2Message,
+  handshake2_negotiate: caseHandshake2Negotiate,
   outcome: caseOutcome,
   request: caseRequest,
   response: caseResponse,

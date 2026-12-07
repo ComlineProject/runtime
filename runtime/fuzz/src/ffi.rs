@@ -15,8 +15,8 @@
 //!
 //! | field | bytes | reads as |
 //! |---|---|---|
-//! | framing | 1 (+) | `% 8`: 0–1 `datagram@2`, 2 `datagram@3`, 3–5 `jsonrpc@1`, 6 `datagram@1`, 7 a length byte (`% 32`) and that many raw bytes |
-//! | wire format | 1 (+) | `% 4`: `packed@1`, `json@1`, `msgpack@1`, or raw as above |
+//! | envelope | 1 (+) | `% 8`: 0–1 `comline.call@2`, 2 `comline.call@3`, 3–5 `jsonrpc@1`, 6 `comline.call@1`, 7 a length byte (`% 32`) and that many raw bytes |
+//! | wire format | 1 (+) | `% 4`: `comline.packed@1`, `json@1`, `msgpack@1`, or raw as above |
 //! | flags | 1 (+4) | bit 0 handshake `none`, bit 1 stream, bit 2 unordered; bit 3: four raw bytes follow for `handshake`, `stream`, `unordered`, `_reserved` |
 //! | `max_frame` | 1 (+) | `% 8`: 0 (the default), a `u16`, the ceiling, the ceiling + 1, a `u64`, 31, 30, a `u8` |
 //! | `max_waiting` | 1 | `% 17` |
@@ -32,7 +32,7 @@
 //! | 3 | `Answer` | protocol `u16`, theirs, outcome (a byte `% 16`: below 12 that `% 3`, else the next byte as it is), error id `u16`, a body, a cap |
 //! | 4 | `Abandon` | ours |
 //! | 5 | `IsWaiting` | |
-//! | 6 | `PeerHello` | a byte `% 6` (agree, ir hash, wire format, framing, short + a byte, trailing + a byte), capabilities `u32` |
+//! | 6 | `PeerHello` | a byte `% 6` (agree, ir hash, wire format, envelope, short + a byte, trailing + a byte), capabilities `u32` |
 //! | 7, 8 | `PeerRequest` | protocol `u16`, call id `u16`, a name, request id `u64`, one-way (bit 0), a body |
 //! | 9, 10 | `PeerReply` | ours, protocol `u16`, a byte `% 3` (ok, err + `u16`, fault), a body |
 //! | 11 | `PeerRaw` | framed (bit 0), a length byte, that many bytes |
@@ -92,7 +92,7 @@ pub fn allocations() -> usize {
     ALLOCATIONS.with(Cell::get)
 }
 
-const FRAMINGS: [&str; 3] = ["datagram@2", "jsonrpc@1", "datagram@1"];
+const ENVELOPES: [&str; 3] = ["comline.call@2", "jsonrpc@1", "comline.call@1"];
 
 /// A cursor over the input; past its end every byte is 0.
 struct Reader<'a> {
@@ -187,11 +187,11 @@ impl Reader<'_> {
     }
 
     fn config(&mut self) -> Config {
-        let framing = match self.u8() % 8 {
-            0..=1 => FRAMINGS[0].as_bytes().to_vec(),
-            2 => b"datagram@3".to_vec(),
-            3..=5 => FRAMINGS[1].as_bytes().to_vec(),
-            6 => FRAMINGS[2].as_bytes().to_vec(),
+        let envelope = match self.u8() % 8 {
+            0..=1 => ENVELOPES[0].as_bytes().to_vec(),
+            2 => b"comline.call@3".to_vec(),
+            3..=5 => ENVELOPES[1].as_bytes().to_vec(),
+            6 => ENVELOPES[2].as_bytes().to_vec(),
             _ => {
                 let len = self.u8() as usize % 32;
                 self.take(len)
@@ -221,7 +221,7 @@ impl Reader<'_> {
             _ => u64::from(self.u8()),
         };
         Config {
-            framing,
+            envelope,
             wire_format,
             max_waiting: u32::from(self.u8() % 17),
             capabilities: self.u32(),
@@ -267,7 +267,7 @@ impl Reader<'_> {
                     0 => Hello::Agree,
                     1 => Hello::IrHash,
                     2 => Hello::WireFormat,
-                    3 => Hello::Framing,
+                    3 => Hello::Envelope,
                     4 => Hello::Short(self.u8()),
                     _ => Hello::Trailing(self.u8()),
                 },
@@ -385,12 +385,12 @@ fn write_ours(to: Ours, out: &mut Vec<u8>) {
 /// and indices past a byte are capped.
 pub fn write(config: &Config, ops: &[Op]) -> Vec<u8> {
     let mut out = Vec::new();
-    match index_of(&FRAMINGS, &config.framing) {
+    match index_of(&ENVELOPES, &config.envelope) {
         Some(i) => out.push(i * 3),
-        None if config.framing == b"datagram@3" => out.push(2),
+        None if config.envelope == b"comline.call@3" => out.push(2),
         None => {
             out.push(7);
-            write_raw(&config.framing, 32, &mut out);
+            write_raw(&config.envelope, 32, &mut out);
         }
     }
     match index_of(&WIRE_FORMATS, &config.wire_format) {
@@ -493,7 +493,7 @@ pub fn write(config: &Config, ops: &[Op]) -> Vec<u8> {
                     Hello::Agree => out.push(0),
                     Hello::IrHash => out.push(1),
                     Hello::WireFormat => out.push(2),
-                    Hello::Framing => out.push(3),
+                    Hello::Envelope => out.push(3),
                     Hello::Short(n) => out.extend([4, *n]),
                     Hello::Trailing(n) => out.extend([5, *n]),
                 }

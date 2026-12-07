@@ -5,10 +5,10 @@ use super::reference::{Fr, Reference};
 use super::status::{bit, statuses};
 use super::{Cap, Config, Hello, Op, Ours, PeerOutcome, Theirs, PLENTY};
 use comline_runtime::contract::{
-    ConnectionFraming, Datagram2Framing, Datagram3Framing, Outcome, HandshakeFrame,
-    FRAMING_DATAGRAM2, FRAMING_DATAGRAM3, FRAMING_JSONRPC,
+    Call2Envelope, Call3Envelope, ConnectionEnvelope, HandshakeFrame, Outcome, ENVELOPE_CALL2,
+    ENVELOPE_CALL3, ENVELOPE_JSONRPC,
 };
-use comline_runtime::framing::JsonRpcFraming;
+use comline_runtime::envelope::JsonRpcEnvelope;
 use comline_runtime_ffi::*;
 
 /// One of this side's encodes, its arguments resolved.
@@ -43,7 +43,7 @@ pub(super) struct Run {
     /// What the peer's handshake names when it agrees.
     ir_hash: u64,
     wire_format: String,
-    framing: String,
+    envelope: String,
 
     /// Stream mode: bytes the peer sent that aren't delivered yet.
     inbound: Vec<u8>,
@@ -67,15 +67,15 @@ pub(super) struct Run {
 impl Run {
     /// A run on a handle `config` made, so `config` is valid.
     pub(super) fn new(config: &Config, ffi: Ffi, reference: Option<Reference>) -> Self {
-        let framing = String::from_utf8_lossy(&config.framing).into_owned();
-        let handshake = config.handshake == COMLINE_HANDSHAKE_COMLINE;
+        let envelope = String::from_utf8_lossy(&config.envelope).into_owned();
+        let handshake = config.handshake == COMLINE_HANDSHAKE_V1;
         Self {
             ffi,
             reference,
-            fr: match framing.as_str() {
-                FRAMING_JSONRPC => Fr::JsonRpc,
-                FRAMING_DATAGRAM3 => Fr::Datagram3,
-                _ => Fr::Datagram2,
+            fr: match envelope.as_str() {
+                ENVELOPE_JSONRPC => Fr::JsonRpc,
+                ENVELOPE_CALL3 => Fr::Call3,
+                _ => Fr::Call2,
             },
             stream: config.stream == 1,
             unordered: config.unordered == 1,
@@ -87,7 +87,7 @@ impl Run {
             max_waiting: config.max_waiting as usize,
             ir_hash: config.ir_hash,
             wire_format: String::from_utf8_lossy(&config.wire_format).into_owned(),
-            framing,
+            envelope,
             inbound: Vec::new(),
             messages: VecDeque::new(),
             read: Vec::new(),
@@ -203,26 +203,29 @@ impl Run {
                 hello,
                 capabilities,
             } => {
-                let (ir_hash, mut wire_format, mut framing) =
-                    (self.ir_hash, self.wire_format.clone(), self.framing.clone());
+                let (ir_hash, mut wire_format, mut envelope) = (
+                    self.ir_hash,
+                    self.wire_format.clone(),
+                    self.envelope.clone(),
+                );
                 let ir_hash = match hello {
                     Hello::IrHash => ir_hash ^ 1,
                     _ => ir_hash,
                 };
                 match hello {
                     Hello::WireFormat => wire_format.push('x'),
-                    Hello::Framing => {
-                        framing = if self.fr == Fr::JsonRpc {
-                            FRAMING_DATAGRAM2
+                    Hello::Envelope => {
+                        envelope = if self.fr == Fr::JsonRpc {
+                            ENVELOPE_CALL2
                         } else {
-                            FRAMING_JSONRPC
+                            ENVELOPE_JSONRPC
                         }
                         .into()
                     }
                     _ => {}
                 }
                 let mut frame = Vec::new();
-                HandshakeFrame::new(ir_hash, &wire_format, &framing, *capabilities)
+                HandshakeFrame::new(ir_hash, &wire_format, &envelope, *capabilities)
                     .encode(&mut frame);
                 match hello {
                     Hello::Short(n) => frame.truncate(*n as usize % frame.len()),
@@ -541,7 +544,7 @@ impl Run {
             let fed = fed?;
             let consumed = match fed.status {
                 COMLINE_OK
-                | COMLINE_ERR_FRAMING
+                | COMLINE_ERR_ENVELOPE
                 | COMLINE_ERR_PEER_REFUSED
                 | COMLINE_ERR_HANDSHAKE => fed.consumed,
                 _ => 0,
@@ -684,8 +687,8 @@ impl Run {
             COMLINE_ERR_HANDSHAKE => {
                 ensure!(!self.received, "a handshake error after the handshake")
             }
-            COMLINE_ERR_FRAMING | COMLINE_ERR_PEER_REFUSED => {
-                ensure!(self.received, "a framing error in the handshake")
+            COMLINE_ERR_ENVELOPE | COMLINE_ERR_PEER_REFUSED => {
+                ensure!(self.received, "an envelope error in the handshake")
             }
             _ => return Err("a whole frame within max_frame, refused".into()),
         }
@@ -745,7 +748,7 @@ fn check_event(ev: &comline_event, fr: Fr) -> Result<(), String> {
             } else {
                 ensure!(
                     ev.flags == COMLINE_EVENT_HAS_PROTOCOL,
-                    "a datagram request's flags {:#x}",
+                    "a comline.call request's flags {:#x}",
                     ev.flags
                 );
             }

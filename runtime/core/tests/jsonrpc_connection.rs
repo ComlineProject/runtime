@@ -10,17 +10,17 @@ use std::thread;
 use comline_runtime::connection::Connection;
 use comline_runtime::contract::{Call, Dispatch, Outcome, Kind, Peer, Reply, RuntimeError, WireFormat};
 use comline_runtime::format::Json;
-use comline_runtime::framing::JsonRpcFraming;
-use comline_runtime::handshake::ComlineHandshake;
+use comline_runtime::envelope::JsonRpcEnvelope;
+use comline_runtime::handshake::Handshake1;
 use comline_runtime::transport::{duplex, InMemory, Transport};
 use serde::{Deserialize, Serialize};
 
-// @framing = { name = "jsonrpc", method_names = qualified }
+// @envelope = { name = "jsonrpc", method_names = qualified }
 // protocol Chat {                        // provided by the accepting side, #0
 //     function send(text: str) -> u64;  // calls Events::message back
 //     function count() -> u64;
 // }
-// @framing = { name = "jsonrpc", method_names = qualified }
+// @envelope = { name = "jsonrpc", method_names = qualified }
 // @provider = Client
 // protocol Events {                      // provided by the dialling side, #1
 //     function message(text: str) -> bool;
@@ -118,7 +118,7 @@ impl Dispatch for EventsDispatcher {
     }
 }
 
-type JsonRpcConnection = Connection<InMemory, Json, JsonRpcFraming>;
+type JsonRpcConnection = Connection<InMemory, Json, JsonRpcEnvelope>;
 
 #[test]
 fn calls_go_both_ways_named_by_protocol() {
@@ -128,7 +128,7 @@ fn calls_go_both_ways_named_by_protocol() {
         let chat = chat.clone();
         thread::spawn(move || {
             let mut conn: JsonRpcConnection =
-                Connection::accept_with(acceptor, Json, JsonRpcFraming, &mut ComlineHandshake, IR_HASH).unwrap();
+                Connection::accept_with(acceptor, Json, JsonRpcEnvelope, &mut Handshake1, IR_HASH).unwrap();
             conn.provide(CHAT, chat).unwrap();
             // A call of its own, then a notification, then serve.
             let shown: bool = decode_ok(
@@ -142,7 +142,7 @@ fn calls_go_both_ways_named_by_protocol() {
         })
     };
     let mut client: JsonRpcConnection =
-        Connection::connect_with(dialler, Json, JsonRpcFraming, &mut ComlineHandshake, IR_HASH).unwrap();
+        Connection::connect_with(dialler, Json, JsonRpcEnvelope, &mut Handshake1, IR_HASH).unwrap();
     let events = EventsDispatcher::default();
     client.provide(EVENTS, events.clone()).unwrap();
     // The push and the ping first: a blocking side's calls can't cross.
@@ -172,7 +172,7 @@ fn text(frame: &[u8]) -> &str {
 fn a_notification_gets_no_reply() {
     let (mut raw, conn_side) = duplex();
     let server = thread::spawn(move || {
-        let mut conn: JsonRpcConnection = Connection::with_framing_unverified(conn_side, Json, JsonRpcFraming);
+        let mut conn: JsonRpcConnection = Connection::with_envelope_unverified(conn_side, Json, JsonRpcEnvelope);
         conn.provide(CHAT, ChatDispatcher::default()).unwrap();
         conn.notify(EVENTS, Call::new(1, EVENTS_CALLS[1]), &()).unwrap();
         conn.serve().unwrap();
@@ -221,7 +221,7 @@ async fn the_async_driver_finds_protocols_by_method_and_skips_notifications() {
     }
 
     let (mut raw, conn_side) = async_duplex();
-    let mut conn = AsyncConnection::with_framing_unverified(conn_side, Json, JsonRpcFraming);
+    let mut conn = AsyncConnection::with_envelope_unverified(conn_side, Json, JsonRpcEnvelope);
     conn.provide(CHAT, Count).unwrap();
     tokio::spawn(conn.run());
 
@@ -245,7 +245,7 @@ fn a_call_fails_when_the_peer_refuses_it() {
         raw.send(REFUSAL).unwrap();
         raw
     });
-    let mut conn: JsonRpcConnection = Connection::with_framing_unverified(dialler, Json, JsonRpcFraming);
+    let mut conn: JsonRpcConnection = Connection::with_envelope_unverified(dialler, Json, JsonRpcEnvelope);
     let called = conn.call(CHAT, Call::new(1, CHAT_CALLS[1]), &()).map(|_| ());
     assert_eq!(called, Err(RuntimeError::PeerRefused));
     peer.join().unwrap();
@@ -259,7 +259,7 @@ async fn an_async_connection_ends_when_the_peer_refuses() {
     use futures_util::SinkExt;
 
     let (mut raw, conn_side) = async_duplex();
-    let conn = AsyncConnection::with_framing_unverified(conn_side, Json, JsonRpcFraming);
+    let conn = AsyncConnection::with_envelope_unverified(conn_side, Json, JsonRpcEnvelope);
     let driver = tokio::spawn(conn.run());
     raw.send(REFUSAL.to_vec()).await.unwrap();
     assert_eq!(driver.await.unwrap(), Err(RuntimeError::PeerRefused));

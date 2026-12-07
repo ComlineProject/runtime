@@ -13,7 +13,7 @@
 //
 //     import { instantiate, Status } from "./comline.mjs";
 //     const comline = await instantiate(await readFile("comline_runtime_ffi.wasm"));
-//     const { status, connection } = comline.connectionNew({ framing: "datagram@2", handshake: Handshake.NONE, maxWaiting: 16 });
+//     const { status, connection } = comline.connectionNew({ envelope: "comline.call@2", handshake: Handshake.NONE, maxWaiting: 16 });
 //
 // Loading: `instantiate` (bytes or a compiled module), `instantiateSync`
 // (the same, synchronously, for Node and workers) and
@@ -59,7 +59,7 @@
 // that can't grow, which leaves the module as it was.
 //
 // Numbers: a `u64` is a BigInt both ways; everything else is a Number.
-// Names (framings, wire formats, methods) are a string, encoded as UTF-8,
+// Names (envelopes, wire formats, methods) are a string, encoded as UTF-8,
 // or a Uint8Array of the bytes as they are.
 //
 // Where a call's out-pointer is written only on some outcomes, the result
@@ -71,7 +71,7 @@
 /** The ABI version this glue is written against. Before 1.0 a minor counts
  * as a major, so `instantiate` accepts exactly this. */
 export const ABI_MAJOR = 0;
-export const ABI_MINOR = 2;
+export const ABI_MINOR = 3;
 
 /** `comline_status`. Below 16 is an outcome, 16 and up an error. A number
  * not here is a code from a newer library. */
@@ -79,10 +79,10 @@ export const Status = Object.freeze({
   OK: 0,
   NEED_MORE: 1,
   BUFFER_TOO_SMALL: 2,
-  ERR_FRAMING: 16,
+  ERR_ENVELOPE: 16,
   ERR_HANDSHAKE: 17,
   ERR_FRAME_TOO_LARGE: 18,
-  ERR_UNKNOWN_FRAMING: 19,
+  ERR_UNKNOWN_ENVELOPE: 19,
   ERR_INVALID_ARGUMENT: 20,
   ERR_STATE: 21,
   ERR_POISONED: 22,
@@ -93,32 +93,32 @@ export const Status = Object.freeze({
 });
 
 /** `comline_config.handshake`. */
-export const Handshake = Object.freeze({ COMLINE: 0, NONE: 1, COMLINE2: 2 });
+export const Handshake = Object.freeze({ COMLINE: 0, NONE: 1, HANDSHAKE2: 2 });
 
-/** `comline_comline2_config.side` and a refusal's `side`. */
+/** `comline_handshake2_config.side` and a refusal's `side`. */
 export const Side = Object.freeze({ INITIATOR: 0, RESPONDER: 1 });
 
-/** `comline_comline2_config`'s parameters. Each one's default is 0. */
+/** `comline_handshake2_config`'s parameters. Each one's default is 0. */
 export const Scope = Object.freeze({ PROTOCOL: 0, PACKAGE: 1 });
 export const NewerConsumer = Object.freeze({ DEGRADE: 0, REFUSE: 1 });
 export const SameVersionDiffers = Object.freeze({ REFUSE: 0, WARN: 1 });
 export const Exchange = Object.freeze({ OFFER: 0, SYMMETRIC: 1 });
 
-/** A `comline@2` refusal's `reason`, and a refused protocol's. */
+/** A `comline.handshake@2` refusal's `reason`, and a refused protocol's. */
 export const Reason = Object.freeze({
   MALFORMED: 1,
   HANDSHAKE_VERSION: 2,
   EXCHANGE_MISMATCH: 3,
   PACKAGE_MISMATCH: 4,
-  ENCODING_MISMATCH: 5,
+  WIRE_MISMATCH: 5,
   LINE_MISMATCH: 6,
   SAME_VERSION_DIFFERS: 7,
   NEWER_CONSUMER: 8,
   UNKNOWN_PROTOCOL: 9,
 });
 
-/** `comline2MessageCheck`'s `kind`. */
-export const Comline2Message = Object.freeze({ HELLO: 1, ANSWER: 2, VERDICT: 3 });
+/** `handshake2MessageCheck`'s `kind`. */
+export const Handshake2Message = Object.freeze({ HELLO: 1, ANSWER: 2, VERDICT: 3 });
 
 /** `comline_event.kind`. */
 export const EventKind = Object.freeze({
@@ -156,13 +156,13 @@ const EVENT = {
 };
 const CONFIG_SIZE = 48;
 const CONFIG = {
-  irHash: 0, wireFormat: 8, wireFormatLen: 12, framing: 16, framingLen: 20,
+  irHash: 0, wireFormat: 8, wireFormatLen: 12, envelope: 16, envelopeLen: 20,
   maxFrame: 24, capabilities: 32, maxWaiting: 36, handshake: 40, stream: 41,
   unordered: 42, reserved: 43,
 };
 const HANDSHAKE_SIZE = 32;
-const COMLINE2_CONFIG_SIZE = 16;
-const COMLINE2_CONFIG = {
+const HANDSHAKE2_CONFIG_SIZE = 16;
+const HANDSHAKE2_CONFIG = {
   hello: 0, helloLen: 4, side: 8, scope: 9, newerConsumer: 10, sameVersionDiffers: 11, exchange: 12,
 };
 
@@ -183,7 +183,7 @@ function bytesOf(value) {
 }
 
 /** Names as UTF-8, by string: a binding sends the same few names (a
- * method, a framing) on every call. The bytes only ever cross into `in`, so
+ * method, an envelope) on every call. The bytes only ever cross into `in`, so
  * sharing them is safe. Bounded: emptied when it fills. */
 const NAMES_MAX = 256;
 const names = new Map();
@@ -274,7 +274,7 @@ function isWasm(response) {
 
 // ── sizing ─────────────────────────────────────────────────────────────────
 
-// `jsonrpc@1`'s fixed text, as `src/framing.rs` in `comline-runtime`
+// `jsonrpc@1`'s fixed text, as `src/envelope.rs` in `comline-runtime`
 // writes it.
 const JSONRPC_REQUEST_HEAD = '{"jsonrpc":"2.0","method":"'.length;
 const JSONRPC_REQUEST_PARAMS = '","params":'.length;
@@ -293,7 +293,7 @@ const U64_DIGITS = 20;
 const U16_DIGITS = 5;
 /** The most bytes `jsonrpc@1` writes for one byte of a name: `\u00XX`. */
 const ESCAPE_MAX = 6;
-/** The most bytes `datagram@2`'s protocol varint takes (`u16::MAX`). */
+/** The most bytes `comline.call@2`'s protocol varint takes (`u16::MAX`). */
 const VARINT_MAX = 3;
 
 const isU16 = (n) => Number.isInteger(n) && n >= 0 && n <= 0xffff;
@@ -311,7 +311,7 @@ function lengthOf(value, what) {
 
 /** The bytes a name takes in a `jsonrpc@1` frame, between its quotes: its
  * UTF-8, with `"`, `\` and the control characters escaped as serde_json
- * escapes them (`put_method` in `comline-runtime`'s `src/framing.rs`). */
+ * escapes them (`put_method` in `comline-runtime`'s `src/envelope.rs`). */
 function escapedLen(name) {
   if (name instanceof Uint8Array) {
     let len = name.length;
@@ -365,10 +365,10 @@ const idDigits = (id) => (id == null ? U64_DIGITS : u64(id).toString().length);
  *
  * It is never smaller than what the ABI writes, and it is exactly that when
  * everything the frame holds is given (but for params that are `null`, which
- * the framing leaves out and this counts):
+ * the envelope leaves out and this counts):
  *
- * - `datagram@2`: `protocol`. Without it, the varint's most (3 bytes).
- * - `jsonrpc@1`: `name` (escaped exactly as the framing escapes it), a
+ * - `comline.call@2`: `protocol`. Without it, the varint's most (3 bytes).
+ * - `jsonrpc@1`: `name` (escaped exactly as the envelope escapes it), a
  *   request's `expectsReply` and `requestId` (the id it will be given, when
  *   the binding knows it), a reply's `requestId`, and an error's `errorId`.
  *   Without them: `nameLen` bytes at the most a byte can take escaped
@@ -382,7 +382,7 @@ const idDigits = (id) => (id == null ? U64_DIGITS : u64(id).toString().length);
  * @param {import("./comline.d.mts").EncodeBoundArgs} args
  */
 export function encodeBound(args) {
-  const { framing, kind, outcome } = args;
+  const { envelope, kind, outcome } = args;
   const bodyLen = lengthOf(args.bodyLen, "bodyLen");
   const prefix = args.stream ? PREFIX_LEN : 0;
   if (kind !== "request" && kind !== "reply") {
@@ -395,9 +395,9 @@ export function encodeBound(args) {
     throw new TypeError("comline: a reply's outcome must be an Outcome");
   }
 
-  if (framing === "datagram@3") {
+  if (envelope === "comline.call@3") {
     // Request: [0][protocol varint][function varint][request_id u64][params]
-    // Reply:   as `datagram@2`.
+    // Reply:   as `comline.call@2`.
     const protocol = isU16(args.protocol) ? varintLen(args.protocol) : VARINT_MAX;
     if (kind === "request") {
       const call = isU16(args.callId) ? varintLen(args.callId) : VARINT_MAX;
@@ -408,7 +408,7 @@ export function encodeBound(args) {
     return prefix + 1 + protocol + 8 + sealed;
   }
 
-  if (framing === "datagram@2") {
+  if (envelope === "comline.call@2") {
     // Request: [0][protocol varint][call_id u16][request_id u64][params]
     // Reply:   [1][protocol varint][request_id u64][outcome]
     // Outcome: [0][payload] | [1][error id u16][body] | [2]
@@ -419,7 +419,7 @@ export function encodeBound(args) {
     return prefix + 1 + varint + 8 + sealed;
   }
 
-  if (framing === "jsonrpc@1") {
+  if (envelope === "jsonrpc@1") {
     // An empty body is written as `null`, but for a request's params, which
     // are left out then (and when they are `null`, which this can't see).
     const body = bodyLen === 0 ? JSONRPC_NULL : bodyLen;
@@ -448,7 +448,7 @@ export function encodeBound(args) {
     return prefix + JSONRPC_FAULT_HEAD + id + JSONRPC_CLOSE;
   }
 
-  throw new TypeError(`comline: no encode bound for framing ${String(framing)}`);
+  throw new TypeError(`comline: no encode bound for envelope ${String(envelope)}`);
 }
 
 // ── the library ────────────────────────────────────────────────────────────
@@ -507,13 +507,13 @@ export class Comline {
   }
 
   /**
-   * The layouts above, proven against the module: a `datagram@2` request
+   * The layouts above, proven against the module: a `comline.call@2` request
    * fed through a connection (which proves `comline_config` too) must read
    * back field by field, and `feed` must write nothing past 48 bytes.
    */
   #checkLayout() {
     const { status, connection } = this.connectionNew({
-      framing: "datagram@2",
+      envelope: "comline.call@2",
       handshake: Handshake.NONE,
     });
     if (status !== Status.OK) {
@@ -628,7 +628,7 @@ export class Comline {
     return this.#version;
   }
 
-  /** `comline_supports`: whether the named framing or handshake works on a
+  /** `comline_supports`: whether the named envelope or handshake works on a
    * connection. False on a poisoned instance. */
   supports(name) {
     if (this.#dead) return false;
@@ -663,10 +663,10 @@ export class Comline {
    * `comline_handshake_encode`: `{ status, written, bytes }`. `written` is
    * the size needed on `BUFFER_TOO_SMALL`; `bytes` is there on `OK`.
    */
-  handshakeEncode(irHash, wireFormat, framing, capabilities, cap) {
+  handshakeEncode(irHash, wireFormat, envelope, capabilities, cap) {
     if (this.#dead) return { status: POISONED, written: 0 };
     const w = nameOf(wireFormat);
-    const f = nameOf(framing);
+    const f = nameOf(envelope);
     const ir = u64(irHash);
     try {
       this.#room(Comline.#size([w, f]), 8 + cap);
@@ -708,7 +708,7 @@ export class Comline {
           ? {
               irHash: dv.getBigUint64(outPtr, true),
               wireFormat: dv.getBigUint64(outPtr + 8, true),
-              framing: dv.getBigUint64(outPtr + 16, true),
+              envelope: dv.getBigUint64(outPtr + 16, true),
               capabilities: dv.getUint32(outPtr + 24, true),
             }
           : null,
@@ -743,21 +743,21 @@ export class Comline {
    * `comline_connection_new`: `{ status, connection }`, `connection` a
    * `Connection` on `OK` and null otherwise. Fields left out are 0, as in a
    * zeroed `comline_config` (so `handshake` defaults to `COMLINE`). With
-   * `Handshake.COMLINE2`, `config.comline2` holds its facts and parameters,
-   * and this is `comline_connection_new_comline2`.
+   * `Handshake.HANDSHAKE2`, `config.handshake2` holds its facts and parameters,
+   * and this is `comline_connection_new_handshake2`.
    *
    * @param {import("./comline.d.mts").Config} config
    */
   connectionNew(config) {
     if (this.#dead) return { status: POISONED, connection: null };
     const w = bytesOf(config.wireFormat ?? "");
-    const f = bytesOf(config.framing ?? "");
+    const f = bytesOf(config.envelope ?? "");
     const irHash = u64(config.irHash ?? 0);
     const maxFrame = u64(config.maxFrame ?? 0);
-    const comline2 = config.comline2;
-    const hello = bytesOf(comline2?.hello ?? new Uint8Array(0));
+    const handshake2 = config.handshake2;
+    const hello = bytesOf(handshake2?.hello ?? new Uint8Array(0));
     try {
-      const fixed = CONFIG_SIZE + COMLINE2_CONFIG_SIZE;
+      const fixed = CONFIG_SIZE + HANDSHAKE2_CONFIG_SIZE;
       this.#room(fixed + Comline.#size([w, f, hello]), 4);
       const c = this.#inPtr;
       const outPtr = this.#outPtr;
@@ -768,8 +768,8 @@ export class Comline {
       dv.setBigUint64(c + CONFIG.irHash, irHash, true);
       dv.setUint32(c + CONFIG.wireFormat, wPtr, true);
       dv.setUint32(c + CONFIG.wireFormatLen, w.length, true);
-      dv.setUint32(c + CONFIG.framing, fPtr, true);
-      dv.setUint32(c + CONFIG.framingLen, f.length, true);
+      dv.setUint32(c + CONFIG.envelope, fPtr, true);
+      dv.setUint32(c + CONFIG.envelopeLen, f.length, true);
       dv.setBigUint64(c + CONFIG.maxFrame, maxFrame, true);
       dv.setUint32(c + CONFIG.capabilities, (config.capabilities ?? 0) >>> 0, true);
       dv.setUint32(c + CONFIG.maxWaiting, (config.maxWaiting ?? 0) >>> 0, true);
@@ -778,17 +778,17 @@ export class Comline {
       dv.setUint8(c + CONFIG.unordered, config.unordered ? 1 : 0);
       dv.setUint32(outPtr, 0, true);
       let status;
-      if (comline2) {
+      if (handshake2) {
         const c2 = c + CONFIG_SIZE;
-        u8.fill(0, c2, c2 + COMLINE2_CONFIG_SIZE);
-        dv.setUint32(c2 + COMLINE2_CONFIG.hello, helloPtr, true);
-        dv.setUint32(c2 + COMLINE2_CONFIG.helloLen, hello.length, true);
-        dv.setUint8(c2 + COMLINE2_CONFIG.side, comline2.side ?? 0);
-        dv.setUint8(c2 + COMLINE2_CONFIG.scope, comline2.scope ?? 0);
-        dv.setUint8(c2 + COMLINE2_CONFIG.newerConsumer, comline2.newerConsumer ?? 0);
-        dv.setUint8(c2 + COMLINE2_CONFIG.sameVersionDiffers, comline2.sameVersionDiffers ?? 0);
-        dv.setUint8(c2 + COMLINE2_CONFIG.exchange, comline2.exchange ?? 0);
-        status = this.#x.comline_connection_new_comline2(c, c2, outPtr);
+        u8.fill(0, c2, c2 + HANDSHAKE2_CONFIG_SIZE);
+        dv.setUint32(c2 + HANDSHAKE2_CONFIG.hello, helloPtr, true);
+        dv.setUint32(c2 + HANDSHAKE2_CONFIG.helloLen, hello.length, true);
+        dv.setUint8(c2 + HANDSHAKE2_CONFIG.side, handshake2.side ?? 0);
+        dv.setUint8(c2 + HANDSHAKE2_CONFIG.scope, handshake2.scope ?? 0);
+        dv.setUint8(c2 + HANDSHAKE2_CONFIG.newerConsumer, handshake2.newerConsumer ?? 0);
+        dv.setUint8(c2 + HANDSHAKE2_CONFIG.sameVersionDiffers, handshake2.sameVersionDiffers ?? 0);
+        dv.setUint8(c2 + HANDSHAKE2_CONFIG.exchange, handshake2.exchange ?? 0);
+        status = this.#x.comline_connection_new_handshake2(c, c2, outPtr);
       } else {
         status = this.#x.comline_connection_new(c, outPtr);
       }
@@ -805,18 +805,18 @@ export class Comline {
   }
 
   /**
-   * `comline_comline2_message_check`: `{ status, kind, reason }`, `kind` a
-   * `Comline2Message` on `OK`, `reason` a `Reason` on `ERR_HANDSHAKE`, the
+   * `comline_handshake2_message_check`: `{ status, kind, reason }`, `kind` a
+   * `Handshake2Message` on `OK`, `reason` a `Reason` on `ERR_HANDSHAKE`, the
    * other 0.
    */
-  comline2MessageCheck(message) {
+  handshake2MessageCheck(message) {
     if (this.#dead) return { status: POISONED, kind: 0, reason: 0 };
     const m = bytesOf(message);
     try {
       this.#room(m.length, 2);
       const outPtr = this.#outPtr;
       this.#u8.set(m, this.#inPtr);
-      const status = this.#x.comline_comline2_message_check(this.#inPtr, m.length, outPtr, outPtr + 1);
+      const status = this.#x.comline_handshake2_message_check(this.#inPtr, m.length, outPtr, outPtr + 1);
       this.#sync();
       return { status, kind: this.#u8[outPtr], reason: this.#u8[outPtr + 1] };
     } catch (e) {

@@ -180,7 +180,7 @@ pub(crate) unsafe fn text<'a>(ptr: *const u8, len: usize) -> Option<&'a str> {
 }
 
 /// Where `part` lies in `base`, or `None` when it isn't inside it (a
-/// JSON-RPC body that was absent, which the framing gives as a static
+/// JSON-RPC body that was absent, which the envelope gives as a static
 /// `null`).
 pub(crate) fn span_in(base: &[u8], part: &[u8]) -> Option<comline_span> {
     let start = (part.as_ptr() as usize).checked_sub(base.as_ptr() as usize)?;

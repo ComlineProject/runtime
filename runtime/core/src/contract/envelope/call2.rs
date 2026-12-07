@@ -1,12 +1,12 @@
 use serde::Serialize;
 
-use super::{put_varint, take_varint, ConnectionFraming, Frame, ProtocolNumber};
+use super::{put_varint, take_varint, ConnectionEnvelope, Frame, ProtocolNumber};
 use crate::contract::{BufMut, Call, Outcome, Request, RequestCall, RuntimeError, WireFormat};
 
 pub(super) const KIND_REQUEST: u8 = 0;
 pub(super) const KIND_REPLY: u8 = 1;
 
-/// The Comline datagram framing, version 2: `datagram@1` plus a kind byte and
+/// the `comline.call` envelope, version 2: `comline.call@1` plus a kind byte and
 /// the protocol number, so both ends can start calls and several protocols
 /// share a connection. `no_std`, allocation-free.
 ///
@@ -17,11 +17,11 @@ pub(super) const KIND_REPLY: u8 = 1;
 /// Request ids are per direction: a reply's id is one the receiving side
 /// handed out.
 #[derive(Debug, Default, Clone, Copy)]
-pub struct Datagram2Framing;
+pub struct Call2Envelope;
 
-impl ConnectionFraming for Datagram2Framing {
+impl ConnectionEnvelope for Call2Envelope {
     fn name(&self) -> &'static str {
-        crate::contract::FRAMING_DATAGRAM2
+        crate::contract::ENVELOPE_CALL2
     }
 
     fn encode_request<W, P>(

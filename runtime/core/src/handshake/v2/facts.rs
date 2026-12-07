@@ -88,32 +88,32 @@ impl PackageVersion {
     }
 }
 
-/// What an encoding is: a format, a framing, or the handshake itself.
+/// What a wire entry is: a format, an envelope, or the handshake itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum EncodingKind {
+pub enum WireKind {
     Format = 0,
-    Framing = 1,
+    Envelope = 1,
     Handshake = 2,
 }
 
-impl EncodingKind {
+impl WireKind {
     pub(super) fn from_code(code: u8) -> Option<Self> {
         match code {
-            0 => Some(EncodingKind::Format),
-            1 => Some(EncodingKind::Framing),
-            2 => Some(EncodingKind::Handshake),
+            0 => Some(WireKind::Format),
+            1 => Some(WireKind::Envelope),
+            2 => Some(WireKind::Handshake),
             _ => None,
         }
     }
 }
 
-/// An encoding in play: its kind and core's parameter hash, which covers
-/// its name and parameters (`EncodingFacts.param_hash`). The handshake's
+/// A wire entry in play: its kind and core's parameter hash, which covers
+/// its name and parameters (`WireFacts.param_hash`). The handshake's
 /// own entry covers `exchange`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub struct Encoding {
-    pub kind: EncodingKind,
+pub struct WireEntry {
+    pub kind: WireKind,
     pub param_hash: Hash128,
 }
 
@@ -128,7 +128,7 @@ pub struct Protocol {
 }
 
 /// What an end declares: its parameters' wire part, the package id and
-/// version, the encodings, and the protocols.
+/// version, the wire entries, and the protocols.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Hello {
     pub exchange: Exchange,
@@ -136,13 +136,13 @@ pub struct Hello {
     pub package_id: Hash128,
     pub version: PackageVersion,
     /// Ascending by kind, then hash.
-    pub encodings: Vec<Encoding>,
+    pub wire: Vec<WireEntry>,
     /// Ascending by number.
     pub protocols: Vec<Protocol>,
 }
 
 /// What a [`Hello`] holds whichever protocols it lists: the exchange, the
-/// package's id and version, and the connection's encodings. A generator
+/// package's id and version, and the connection's wire entries. A generator
 /// emits it once for the package, beside one [`ProtocolEntry`] per protocol,
 /// and [`Hello::build`] puts them together at runtime, so an end lists only
 /// the protocols it provides and calls. Every field is a constant a generator
@@ -156,9 +156,9 @@ pub struct HelloHeader<'a> {
     pub version: Release,
     /// The package version's pre-release (`dev.2`), empty for a release.
     pub pre: &'a str,
-    /// The encodings the connection uses, in any order: [`Hello::build`]
-    /// puts them in the wire's.
-    pub encodings: &'a [Encoding],
+    /// The wire entries the connection uses, in any order: [`Hello::build`]
+    /// puts them in the wire's order.
+    pub wire: &'a [WireEntry],
 }
 
 /// One protocol's entry for a [`Hello`]: [`Protocol`], borrowing its function
@@ -189,7 +189,7 @@ impl ProtocolEntry<'_> {
 
 impl Hello {
     /// The Hello of one end that provides `provided` and calls `called`: the
-    /// header's package and encodings, and exactly those protocols' entries,
+    /// header's package and wire entries, and exactly those protocols' entries,
     /// in [`canonical`](Self::canonical) order.
     ///
     /// - **Union.** The two sets are listed together, as the wire has one
@@ -203,7 +203,7 @@ impl Hello {
     ///   the two, the result is the Hello a generator used to embed whole,
     ///   byte for byte.
     ///
-    /// The `exchange` is the header's, and [`Comline2::new`](super::Comline2::new)
+    /// The `exchange` is the header's, and [`V2::new`](super::V2::new)
     /// sets it from its parameters anyway.
     pub fn build(
         header: &HelloHeader<'_>,
@@ -223,17 +223,17 @@ impl Hello {
                 release: header.version,
                 pre: String::from(header.pre),
             },
-            encodings: header.encodings.to_vec(),
+            wire: header.wire.to_vec(),
             protocols,
         }
         .canonical()
     }
 
-    /// Sorts encodings, protocols and functions into the order the wire
+    /// Sorts wire entries, protocols and functions into the order the wire
     /// requires.
     pub fn canonical(mut self) -> Self {
-        self.encodings.sort();
-        self.encodings.dedup();
+        self.wire.sort();
+        self.wire.dedup();
         self.protocols.sort_by_key(|p| p.number);
         for p in &mut self.protocols {
             p.functions.sort_unstable();

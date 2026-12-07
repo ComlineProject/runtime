@@ -1,6 +1,6 @@
 //! [`WireFormat`](crate::contract::WireFormat) implementations.
 //!
-//! [`Packed`] (`packed@1`, the default) needs neither `std` nor `alloc`.
+//! [`Packed`] (`comline.packed@1`, the default) needs neither `std` nor `alloc`.
 //! [`Json`] and [`MsgPack`] are `std`-gated: `serde_json` / `rmp-serde` want
 //! `std::io`.
 

@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use serde_json::value::RawValue;
 
-use crate::contract::{Outcome, MethodName};
+use crate::contract::{MethodName, Outcome};
 
 #[derive(Deserialize)]
 pub(super) struct ErrIn<'a> {
@@ -62,7 +62,7 @@ pub(super) fn request_id<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Optio
 }
 
 /// A request's params, which JSON-RPC 2.0 has be an array or an object
-/// when given at all. `null` isn't that, and this framing leaves `params` out
+/// when given at all. `null` isn't that, and this envelope leaves `params` out
 /// for none, but it's read as none: it wrote `null` before spec 0.8, and other
 /// peers do.
 pub(super) fn params_of<'f>(params: Option<&'f RawValue>) -> Option<&'f [u8]> {

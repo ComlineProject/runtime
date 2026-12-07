@@ -1,14 +1,14 @@
 use serde::Serialize;
 
-use super::datagram2::{Datagram2Framing, KIND_REQUEST};
-use super::{put_varint, take_varint, ConnectionFraming, Frame, ProtocolNumber};
+use super::call2::{Call2Envelope, KIND_REQUEST};
+use super::{put_varint, take_varint, ConnectionEnvelope, Frame, ProtocolNumber};
 use crate::contract::{BufMut, Call, Outcome, Request, RequestCall, RuntimeError, WireFormat};
 
-/// The Comline datagram framing, version 3: `datagram@2` with a call
+/// the `comline.call` envelope, version 3: `comline.call@2` with a call
 /// addressed by wire numbers (`calls = by_id`, runtime#15). A request names
 /// its protocol and its function by the numbers core assigns them
 /// (core#127), both as varints, so reordering or inserting functions no
-/// longer moves what a call addresses. Replies are `datagram@2`'s.
+/// longer moves what a call addresses. Replies are `comline.call@2`'s.
 /// `no_std`, allocation-free.
 ///
 /// - Request: `[0][protocol varint][function varint][request_id u64 LE][params…]`
@@ -18,11 +18,11 @@ use crate::contract::{BufMut, Call, Outcome, Request, RequestCall, RuntimeError,
 /// form: one byte below 128, at most three. The [`Call`]'s `id` is the
 /// function's wire number.
 #[derive(Debug, Default, Clone, Copy)]
-pub struct Datagram3Framing;
+pub struct Call3Envelope;
 
-impl ConnectionFraming for Datagram3Framing {
+impl ConnectionEnvelope for Call3Envelope {
     fn name(&self) -> &'static str {
-        crate::contract::FRAMING_DATAGRAM3
+        crate::contract::ENVELOPE_CALL3
     }
 
     fn encode_request<W, P>(
@@ -70,13 +70,13 @@ impl ConnectionFraming for Datagram3Framing {
         reply: &Outcome<'_>,
         out: &mut dyn BufMut,
     ) {
-        Datagram2Framing.encode_reply(protocol, request_id, reply, out)
+        Call2Envelope.encode_reply(protocol, request_id, reply, out)
     }
 
     fn decode<'f>(&self, frame: &'f [u8]) -> Option<Frame<'f>> {
         let (&kind, rest) = frame.split_first()?;
         if kind != KIND_REQUEST {
-            return Datagram2Framing.decode(frame);
+            return Call2Envelope.decode(frame);
         }
         let (protocol, rest) = take_varint(rest)?;
         let (function, rest) = take_varint(rest)?;

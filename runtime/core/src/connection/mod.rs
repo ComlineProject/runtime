@@ -5,9 +5,9 @@
 //! either end can call the other, a side waiting for a reply keeps serving
 //! the peer's requests (so calls nest: a handler can call back the peer that
 //! called it), and several protocols share the connection, each under its
-//! [`ProtocolNumber`]. It needs a [`ConnectionFraming`], whose frames say
-//! whether they're a request or a reply: [`Datagram2Framing`] (`datagram@2`),
-//! or [`JsonRpcFraming`](crate::framing::JsonRpcFraming), whose requests name
+//! [`ProtocolNumber`]. It needs a [`ConnectionEnvelope`], whose frames say
+//! whether they're a request or a reply: [`Call2Envelope`] (`comline.call@2`),
+//! or [`JsonRpcEnvelope`](crate::envelope::JsonRpcEnvelope), whose requests name
 //! only their method, so the protocol is the one this side provides with a
 //! call by that name.
 //!
@@ -26,8 +26,8 @@
 //! the same.
 //!
 //! [`ProtocolNumber`]: crate::contract::ProtocolNumber
-//! [`ConnectionFraming`]: crate::contract::ConnectionFraming
-//! [`Datagram2Framing`]: crate::contract::Datagram2Framing
+//! [`ConnectionEnvelope`]: crate::contract::ConnectionEnvelope
+//! [`Call2Envelope`]: crate::contract::Call2Envelope
 #![cfg_attr(
     feature = "async",
     doc = r#"
@@ -46,7 +46,7 @@ future, not as spawned tasks.
   for them ([`AsyncTransport`]). [`async_duplex`] is in-memory; the
   `tokio` feature adds TCP (`transport::tokio::Tcp`).
 - **Handshake:** [`connect`](AsyncConnection::connect) /
-  [`accept`](AsyncConnection::accept) run `comline@1`;
+  [`accept`](AsyncConnection::accept) run `comline.handshake@1`;
   [`connect_with`](AsyncConnection::connect_with) /
   [`accept_with`](AsyncConnection::accept_with) run any
   [`AsyncHandshake`], a custom one included, as the blocking

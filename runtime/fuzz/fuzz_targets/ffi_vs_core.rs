@@ -4,7 +4,7 @@
 
 //! The C ABI against the core it wraps. The same input as `ffi_feed`, each
 //! call made through the `extern "C"` functions and again through
-//! `comline-runtime`'s public API (`State`, the connection framings,
+//! `comline-runtime`'s public API (`State`, the connection envelopes,
 //! `HandshakeFrame`), as a Rust host would. Both must give the same status,
 //! bytes, `*written`, request id, `*consumed` and event: kind, flags, ids,
 //! outcome, and spans at the same offsets. `ffi_feed`'s checks run too.

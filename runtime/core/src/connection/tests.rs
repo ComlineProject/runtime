@@ -3,115 +3,113 @@ use alloc::vec::Vec;
 
 use serde::Serialize;
 
-use crate::contract::{
-    Call, ConnectionFraming, Datagram2Framing, Outcome, RuntimeError, WireFormat,
-};
+use crate::contract::{Call, Call2Envelope, ConnectionEnvelope, Outcome, RuntimeError, WireFormat};
 
 #[test]
 fn a_reply_must_answer_the_innermost_waiting_call() {
-    let framing = Datagram2Framing;
+    let envelope = Call2Envelope;
     let mut state = State::default();
     let mut out = Vec::new();
     let outer = state
-        .encode_request(&framing, 0, Call::from(0), &(), &Unit, true, &mut out)
+        .encode_request(&envelope, 0, Call::from(0), &(), &Unit, true, &mut out)
         .unwrap();
     let inner = state
-        .encode_request(&framing, 0, Call::from(0), &(), &Unit, true, &mut out)
+        .encode_request(&envelope, 0, Call::from(0), &(), &Unit, true, &mut out)
         .unwrap();
 
     let reply = |id| {
         let mut frame = Vec::new();
-        framing.encode_reply(0, id, &Outcome::Ok(b""), &mut frame);
+        envelope.encode_reply(0, id, &Outcome::Ok(b""), &mut frame);
         frame
     };
     assert_eq!(
-        state.receive(&framing, &reply(outer)),
-        Err(RuntimeError::Framing)
+        state.receive(&envelope, &reply(outer)),
+        Err(RuntimeError::Envelope)
     );
     assert!(matches!(
-        state.receive(&framing, &reply(inner)),
+        state.receive(&envelope, &reply(inner)),
         Ok(Event::Reply { .. })
     ));
     assert!(matches!(
-        state.receive(&framing, &reply(outer)),
+        state.receive(&envelope, &reply(outer)),
         Ok(Event::Reply { .. })
     ));
     assert!(!state.is_waiting());
-    assert_eq!(state.receive(&framing, &reply(99)), Ok(Event::Stale));
+    assert_eq!(state.receive(&envelope, &reply(99)), Ok(Event::Stale));
 }
 
 #[test]
 fn an_unordered_state_takes_replies_in_any_order() {
-    let framing = Datagram2Framing;
+    let envelope = Call2Envelope;
     let mut state = State::unordered();
     let mut out = Vec::new();
     let first = state
-        .encode_request(&framing, 0, Call::from(0), &(), &Unit, true, &mut out)
+        .encode_request(&envelope, 0, Call::from(0), &(), &Unit, true, &mut out)
         .unwrap();
     let second = state
-        .encode_request(&framing, 0, Call::from(0), &(), &Unit, true, &mut out)
+        .encode_request(&envelope, 0, Call::from(0), &(), &Unit, true, &mut out)
         .unwrap();
     let reply = |id| {
         let mut frame = Vec::new();
-        framing.encode_reply(0, id, &Outcome::Ok(b""), &mut frame);
+        envelope.encode_reply(0, id, &Outcome::Ok(b""), &mut frame);
         frame
     };
     assert!(
-        matches!(state.receive(&framing, &reply(first)), Ok(Event::Reply { request_id, .. }) if request_id == first)
+        matches!(state.receive(&envelope, &reply(first)), Ok(Event::Reply { request_id, .. }) if request_id == first)
     );
     assert!(matches!(
-        state.receive(&framing, &reply(second)),
+        state.receive(&envelope, &reply(second)),
         Ok(Event::Reply { .. })
     ));
-    assert_eq!(state.receive(&framing, &reply(first)), Ok(Event::Stale));
+    assert_eq!(state.receive(&envelope, &reply(first)), Ok(Event::Stale));
     assert!(!state.is_waiting());
 }
 
 #[test]
 fn an_abandoned_call_s_late_reply_is_stale() {
-    let framing = Datagram2Framing;
+    let envelope = Call2Envelope;
     let mut state = State::default();
     let mut out = Vec::new();
     let id = state
-        .encode_request(&framing, 0, Call::from(0), &(), &Unit, true, &mut out)
+        .encode_request(&envelope, 0, Call::from(0), &(), &Unit, true, &mut out)
         .unwrap();
     state.abandon(id);
     let mut frame = Vec::new();
-    framing.encode_reply(0, id, &Outcome::Fault, &mut frame);
-    assert_eq!(state.receive(&framing, &frame), Ok(Event::Stale));
+    envelope.encode_reply(0, id, &Outcome::Fault, &mut frame);
+    assert_eq!(state.receive(&envelope, &frame), Ok(Event::Stale));
 }
 
 #[test]
 fn a_retracted_call_spends_nothing() {
-    let framing = Datagram2Framing;
+    let envelope = Call2Envelope;
     let mut state = State::default();
     let mut out = Vec::new();
     let id = state
-        .encode_request(&framing, 0, Call::from(0), &(), &Unit, true, &mut out)
+        .encode_request(&envelope, 0, Call::from(0), &(), &Unit, true, &mut out)
         .unwrap();
     state.retract(id);
     assert!(!state.is_waiting());
     let again = state
-        .encode_request(&framing, 0, Call::from(0), &(), &Unit, true, &mut out)
+        .encode_request(&envelope, 0, Call::from(0), &(), &Unit, true, &mut out)
         .unwrap();
     assert_eq!(again, id, "the id is handed out again");
 }
 
 #[test]
 fn retract_after_a_later_call_does_not_rewind_the_ids() {
-    let framing = Datagram2Framing;
+    let envelope = Call2Envelope;
     let mut state = State::default();
     let mut out = Vec::new();
     let first = state
-        .encode_request(&framing, 0, Call::from(0), &(), &Unit, true, &mut out)
+        .encode_request(&envelope, 0, Call::from(0), &(), &Unit, true, &mut out)
         .unwrap();
     let later = state
-        .encode_request(&framing, 0, Call::from(0), &(), &Unit, false, &mut out)
+        .encode_request(&envelope, 0, Call::from(0), &(), &Unit, false, &mut out)
         .unwrap();
     state.retract(first);
     assert!(!state.is_waiting());
     let next = state
-        .encode_request(&framing, 0, Call::from(0), &(), &Unit, false, &mut out)
+        .encode_request(&envelope, 0, Call::from(0), &(), &Unit, false, &mut out)
         .unwrap();
     assert_eq!(next, later + 1, "neither id is handed out again");
 }
@@ -128,7 +126,7 @@ fn extensions_hold_one_value_per_type() {
     assert!(extensions.get::<Session>().is_none());
 }
 
-/// A format that writes nothing, for framing-only tests.
+/// A format that writes nothing, for envelope-only tests.
 struct Unit;
 
 impl WireFormat for Unit {

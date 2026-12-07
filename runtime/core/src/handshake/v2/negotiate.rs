@@ -117,14 +117,14 @@ fn difference(a: &[u16], b: &[u16]) -> Vec<u16> {
         .collect()
 }
 
-/// `comline@2` for one end, sans-IO: its parameters and its [`Hello`].
+/// `comline.handshake@2` for one end, sans-IO: its parameters and its [`Hello`].
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Comline2 {
+pub struct V2 {
     pub params: Params,
     pub hello: Hello,
 }
 
-impl Comline2 {
+impl V2 {
     /// `hello` is put in canonical order, and its `exchange` set from
     /// `params`.
     pub fn new(params: Params, hello: Hello) -> Self {
@@ -147,7 +147,7 @@ impl Comline2 {
     }
 
     /// The checks before any protocol: the exchange, the package, the
-    /// encodings.
+    /// wire.
     fn check_connection(&self, peer: &Hello, me: Side) -> Result<(), Refusal> {
         let refuse = |reason| Err(self.refusal(reason, me, None));
         if peer.exchange != self.params.exchange {
@@ -156,8 +156,8 @@ impl Comline2 {
         if peer.package_id != self.hello.package_id {
             return refuse(Reason::PackageMismatch);
         }
-        if peer.encodings != self.hello.encodings {
-            return refuse(Reason::EncodingMismatch);
+        if peer.wire != self.hello.wire {
+            return refuse(Reason::WireMismatch);
         }
         Ok(())
     }

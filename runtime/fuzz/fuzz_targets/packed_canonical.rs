@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A type and bytes: if the bytes decode as the type in `packed@1`,
+//! A type and bytes: if the bytes decode as the type in `comline.packed@1`,
 //! encoding what they decoded to gives the same bytes. The format promises
 //! one encoding per value.
 

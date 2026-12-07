@@ -8,13 +8,13 @@ use crate::contract::BufMut;
 /// Wire layout: `[tag] payload` for `Ok`, `[tag] id_le:u16 body` for `Err`,
 /// a bare `[tag]` for `Fault`.
 ///
-/// This is the framing-neutral shape. A [`Framing`] is free to render the three
-/// cases however its wire does — `DatagramFraming` writes the tag byte,
-/// `JsonRpcFraming` writes a JSON-RPC `error` object — but every framing has to
+/// This is the envelope-neutral shape. A [`Envelope`] is free to render the three
+/// cases however its wire does — `Call1Envelope` writes the tag byte,
+/// `JsonRpcEnvelope` writes a JSON-RPC `error` object — but every envelope has to
 /// carry all three.
 ///
 /// [`Fault`]: crate::contract::Fault
-/// [`Framing`]: crate::contract::Framing
+/// [`Envelope`]: crate::contract::Envelope
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome<'a> {
     Ok(&'a [u8]),

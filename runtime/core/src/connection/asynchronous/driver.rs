@@ -12,7 +12,7 @@ use futures_util::StreamExt;
 use crate::connection::blocking::call_index;
 use crate::connection::{Event, Extensions, State};
 use crate::contract::{
-    ConnectionFraming, ConnectionId, Outcome, Kind, ProtocolNumber, RuntimeError, WireFormat,
+    ConnectionEnvelope, ConnectionId, Kind, Outcome, ProtocolNumber, RuntimeError, WireFormat,
 };
 
 use crate::transport::AsyncTransport;
@@ -23,7 +23,7 @@ use super::peer::{Answer, AsyncDispatch, BoxFuture, OwnedOutcome, Timer};
 /// What the driver and every handle share.
 pub(super) struct Shared<W, F> {
     pub(super) format: W,
-    pub(super) framing: F,
+    pub(super) envelope: F,
     pub(super) id: ConnectionId,
     pub(super) calls: Mutex<Calls>,
     pub(super) commands: mpsc::UnboundedSender<Command>,
@@ -68,7 +68,7 @@ impl<D, W, F> Provider<W, F> for D
 where
     D: AsyncDispatch,
     W: WireFormat + Send + Sync + 'static,
-    F: ConnectionFraming + Send + Sync + 'static,
+    F: ConnectionEnvelope + Send + Sync + 'static,
 {
     fn calls(&self) -> &'static [&'static str] {
         AsyncDispatch::calls(self)
@@ -114,7 +114,7 @@ impl<T, W, F> Driver<T, W, F>
 where
     T: AsyncTransport,
     W: WireFormat + Send + Sync + 'static,
-    F: ConnectionFraming + Send + Sync + 'static,
+    F: ConnectionEnvelope + Send + Sync + 'static,
 {
     pub(super) fn poll(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), RuntimeError>> {
         loop {
@@ -176,7 +176,7 @@ where
     /// the queue.
     fn receive(&mut self, frame: &[u8]) -> Result<(), RuntimeError> {
         let mut calls = self.shared.calls.lock().unwrap();
-        match calls.state.receive(&self.shared.framing, frame)? {
+        match calls.state.receive(&self.shared.envelope, frame)? {
             Event::Reply {
                 request_id,
                 outcome,
@@ -192,7 +192,7 @@ where
                 request,
                 one_way,
             } => {
-                // By number, or, when the framing names only the call, the
+                // By number, or, when the envelope names only the call, the
                 // protocol that has a call by that name.
                 let numbers = match protocol {
                     Some(number) => usize::from(number)..usize::from(number) + 1,
@@ -261,9 +261,9 @@ where
             if incoming.one_way {
                 return None;
             }
-            let outcome = answer.outcome()?;
+            let outcome = answer.to_outcome()?;
             let mut frame = Vec::new();
-            shared.framing.encode_reply(
+            shared.envelope.encode_reply(
                 incoming.protocol,
                 incoming.request_id,
                 &outcome,
@@ -272,7 +272,7 @@ where
             if frame.len() > shared.max_frame() {
                 // Too large to send: the caller hears a fault, not silence.
                 frame.clear();
-                shared.framing.encode_reply(
+                shared.envelope.encode_reply(
                     incoming.protocol,
                     incoming.request_id,
                     &Outcome::Fault,

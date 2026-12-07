@@ -2,24 +2,24 @@ use serde::Serialize;
 
 use crate::contract::{BufMut, Call, Outcome, Request, RuntimeError, WireFormat};
 
-/// A protocol's number on one connection. Under `comline@1` it's the
+/// A protocol's number on one connection. Under `comline.handshake@1` it's the
 /// protocol's position in the schema, which both ends share because their
-/// IR is identical; `comline@2` will hand numbers out at the handshake.
+/// IR is identical; `comline.handshake@2` will hand numbers out at the handshake.
 pub type ProtocolNumber = u16;
 
 /// How a [`Connection`](crate::connection::Connection) puts calls on the wire
-/// when either end may start one. Unlike [`Framing`](crate::contract::Framing),
+/// when either end may start one. Unlike [`Envelope`](crate::contract::Envelope),
 /// whose frames only make sense in lockstep, every frame here says whether
 /// it's a request or a reply. A request names its protocol by number
-/// ([`Datagram2Framing`](crate::contract::Datagram2Framing)), or only by its call's name, which the receiver
+/// ([`Call2Envelope`](crate::contract::Call2Envelope)), or only by its call's name, which the receiver
 /// looks up among the protocols it provides
-/// ([`JsonRpcFraming`](crate::framing::JsonRpcFraming)).
-pub trait ConnectionFraming: Default {
+/// ([`JsonRpcEnvelope`](crate::envelope::JsonRpcEnvelope)).
+pub trait ConnectionEnvelope: Default {
     /// A stable name, folded into the handshake.
     fn name(&self) -> &'static str;
 
     /// Frame a request to `protocol`: the call, its id, and its params
-    /// (serialised with `fmt`). A `one_way` call gets no reply; a framing
+    /// (serialised with `fmt`). A `one_way` call gets no reply; an envelope
     /// that can say so on the wire does.
     #[allow(clippy::too_many_arguments)]
     fn encode_request<W, P>(
@@ -40,8 +40,8 @@ pub trait ConnectionFraming: Default {
     /// the connection's wire format, for a caller that encodes them itself.
     /// It writes exactly what [`encode_request`](Self::encode_request) writes
     /// when the format serialises the params to `params`. `name` is for a
-    /// name-oriented framing; the others ignore it. Required, for the reason
-    /// [`Framing::encode_request_body`](crate::contract::Framing::encode_request_body)
+    /// name-oriented envelope; the others ignore it. Required, for the reason
+    /// [`Envelope::encode_request_body`](crate::contract::Envelope::encode_request_body)
     /// gives.
     #[allow(clippy::too_many_arguments)]
     fn encode_request_body(
@@ -76,22 +76,22 @@ pub trait ConnectionFraming: Default {
     }
 }
 
-/// A decoded [`ConnectionFraming`] frame.
+/// A decoded [`ConnectionEnvelope`] frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Frame<'f> {
     /// The peer calls one of this side's protocols: `protocol`, or, when the
-    /// framing names only the call, whichever of them has a call by that
+    /// envelope names only the call, whichever of them has a call by that
     /// name.
     Request {
         protocol: Option<ProtocolNumber>,
         request: Request<'f>,
         /// The frame says the caller wants no reply (a JSON-RPC
-        /// notification). A framing with no way to say so leaves it
+        /// notification). An envelope with no way to say so leaves it
         /// `false`; a one-way call then simply writes no reply.
         one_way: bool,
     },
     /// The peer answers a call this side made. Matched by `request_id`
-    /// alone; `protocol` is there when the framing carries it.
+    /// alone; `protocol` is there when the envelope carries it.
     Reply {
         protocol: Option<ProtocolNumber>,
         request_id: u64,
@@ -100,7 +100,7 @@ pub enum Frame<'f> {
 }
 
 /// Write `value` as an unsigned LEB128 varint, in its shortest form: how
-/// `datagram@2`/`@3` and `comline@2` write a wire number.
+/// `comline.call@2`/`@3` and `comline.handshake@2` write a wire number.
 pub fn put_varint(mut value: ProtocolNumber, out: &mut dyn BufMut) {
     while value >= 0x80 {
         out.put_u8((value as u8 & 0x7f) | 0x80);

@@ -1,33 +1,33 @@
 use serde::Serialize;
 
-use crate::contract::{BufMut, Outcome, MethodName, RuntimeError, WireFormat};
+use crate::contract::{BufMut, MethodName, Outcome, RuntimeError, WireFormat};
 
+mod call1;
+mod call2;
+mod call3;
 mod connection;
-mod datagram;
-mod datagram2;
-mod datagram3;
 #[cfg(all(test, feature = "alloc"))]
 mod tests;
 
-pub use connection::{put_varint, take_varint, ConnectionFraming, Frame, ProtocolNumber};
-pub use datagram::DatagramFraming;
-pub use datagram2::Datagram2Framing;
-pub use datagram3::Datagram3Framing;
+pub use call1::Call1Envelope;
+pub use call2::Call2Envelope;
+pub use call3::Call3Envelope;
+pub use connection::{put_varint, take_varint, ConnectionEnvelope, Frame, ProtocolNumber};
 
 /// How a call is turned into bytes on the wire and back — the axis orthogonal
-/// to [`WireFormat`] (which serialises the *parts*). The Comline datagram
-/// framing ([`DatagramFraming`]) is one; JSON-RPC
-/// (`comline_runtime::framing::JsonRpcFraming`) is another.
+/// to [`WireFormat`] (which serialises the *parts*). The `comline.call`
+/// envelope ([`Call1Envelope`]) is one; JSON-RPC
+/// (`comline_runtime::envelope::JsonRpcEnvelope`) is another.
 ///
 /// [`Client`](crate::client::Client) and [`Server`](crate::serve::Server) are
 /// generic over one, chosen at setup; the pair must agree (the connection
 /// [`HandshakeFrame`](crate::contract::HandshakeFrame) carries `name()`, hashed).
-pub trait Framing: Default {
+pub trait Envelope: Default {
     /// A stable name, folded into the handshake.
     fn name(&self) -> &'static str;
 
     /// Frame a request: the call, its id, and its params (serialised with
-    /// `fmt`, or wrapped by the framing — JSON-RPC nests them).
+    /// `fmt`, or wrapped by the envelope — JSON-RPC nests them).
     fn encode_request<W, P>(
         &self,
         call: Call,
@@ -45,13 +45,13 @@ pub trait Framing: Default {
     /// binding in another language, or anything schema-driven. It writes
     /// exactly what [`encode_request`](Self::encode_request) writes when the
     /// format serialises the params to `params`. `name` is for a
-    /// name-oriented framing; the others ignore it.
+    /// name-oriented envelope; the others ignore it.
     ///
     /// Deliberately **required**, like
     /// [`encode_response_fault`](Self::encode_response_fault): a default
     /// would have to route the bytes through `encode_request` with a format
-    /// that ignores its value, which only works for a framing that writes
-    /// the params once and as they are. Each framing writes its own.
+    /// that ignores its value, which only works for an envelope that writes
+    /// the params once and as they are. Each envelope writes its own.
     fn encode_request_body(
         &self,
         call_id: u16,
@@ -84,11 +84,11 @@ pub trait Framing: Default {
     /// ([`Outcome::Fault`]). There is no body and no ordinal.
     ///
     /// Deliberately **required**, with no default. A default would have to pick
-    /// some wire shape — a reserved ordinal, say — and every framing written
+    /// some wire shape — a reserved ordinal, say — and every envelope written
     /// afterwards would silently inherit it, including ones whose wire has a
-    /// perfectly good native way to say "internal error". Each framing decides
-    /// for itself; the datagram framing spends a tag byte,
-    /// [`JsonRpcFraming`](crate::framing::JsonRpcFraming) uses JSON-RPC's own
+    /// perfectly good native way to say "internal error". Each envelope decides
+    /// for itself; the `comline.call` envelope spends a tag byte,
+    /// [`JsonRpcEnvelope`](crate::envelope::JsonRpcEnvelope) uses JSON-RPC's own
     /// `-32603`.
     ///
     /// Whatever it writes, [`decode_response`](Self::decode_response) must read
@@ -100,10 +100,10 @@ pub trait Framing: Default {
     fn decode_response<'f>(&self, frame: &'f [u8]) -> Option<(u64, Outcome<'f>)>;
 }
 
-/// A call to make, carrying *both* addresses so the framing picks: the
-/// append-only ordinal for [`DatagramFraming`], the name for a name-oriented
-/// framing. Generated stubs emit both; `From<u16>` covers hand-written
-/// datagram-only callers (`name` is then `""`).
+/// A call to make, carrying *both* addresses so the envelope picks: the
+/// append-only ordinal for [`Call1Envelope`], the name for a name-oriented
+/// envelope. Generated stubs emit both; `From<u16>` covers hand-written
+/// `comline.call`-only callers (`name` is then `""`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Call {
     pub id: u16,
@@ -122,7 +122,7 @@ impl From<u16> for Call {
     }
 }
 
-/// A decoded request. `call` is whichever address the framing put on the wire;
+/// A decoded request. `call` is whichever address the envelope put on the wire;
 /// [`Server`](crate::serve::Server) resolves it to an index via
 /// [`Dispatch::calls`](crate::contract::Dispatch::calls).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

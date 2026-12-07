@@ -21,7 +21,7 @@ use comline_runtime::client::Client;
 use comline_runtime::connection::Connection;
 use comline_runtime::contract::stream::DEFAULT_MAX_FRAME;
 use comline_runtime::contract::{
-    Call, Dispatch, Outcome, Kind, Peer, Reply, RuntimeError, WireFormat,
+    Call, Dispatch, Kind, Outcome, Peer, Reply, RuntimeError, WireFormat,
 };
 use comline_runtime::format::MsgPack;
 use comline_runtime::serve::Server;

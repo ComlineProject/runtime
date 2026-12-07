@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! `comline@2` on a connection, through the `extern "C"` functions: both
+//! `comline.handshake@2` on a connection, through the `extern "C"` functions: both
 //! exchanges from one end to the other, refusals reaching both ends, what the
 //! readers give and when, calls by wire numbers over it, and the ABI's rules on
 //! the new functions. `tests/vectors.rs` proves each step against the corpus.
@@ -11,7 +11,7 @@ mod common;
 
 use std::ptr;
 
-use comline_runtime::handshake::comline2::{
+use comline_runtime::handshake::v2::{
     Exchange, Hash128, Hello, Message, PackageVersion, Protocol, Release,
 };
 use comline_runtime_ffi::*;
@@ -28,7 +28,7 @@ fn facts(
         exchange,
         package_id: Hash128([9; 16]),
         version: PackageVersion::release(version.0, version.1, version.2),
-        encodings: Vec::new(),
+        wire: Vec::new(),
         protocols: protocols
             .iter()
             .map(|(number, line, shape, functions)| Protocol {
@@ -53,15 +53,15 @@ fn ends(
     exchange: Exchange,
     initiator: &[u8],
     responder: &[u8],
-    tweak: impl Fn(&mut comline_comline2_config),
+    tweak: impl Fn(&mut comline_handshake2_config),
 ) -> (Conn, Conn) {
-    let mut a = comline2_config(initiator, COMLINE_SIDE_INITIATOR, exchange_code(exchange));
-    let mut b = comline2_config(responder, COMLINE_SIDE_RESPONDER, exchange_code(exchange));
+    let mut a = handshake2_config(initiator, COMLINE_SIDE_INITIATOR, exchange_code(exchange));
+    let mut b = handshake2_config(responder, COMLINE_SIDE_RESPONDER, exchange_code(exchange));
     tweak(&mut a);
     tweak(&mut b);
     (
-        Conn::comline2("datagram@3", &a).unwrap(),
-        Conn::comline2("datagram@3", &b).unwrap(),
+        Conn::handshake2("comline.call@3", &a).unwrap(),
+        Conn::handshake2("comline.call@3", &b).unwrap(),
     )
 }
 
@@ -98,7 +98,7 @@ fn both_exchanges_connect_and_carry_calls_by_number() {
             "{exchange:?}"
         );
 
-        // Two-byte numbers, each way, by datagram@3.
+        // Two-byte numbers, each way, by comline.call@3.
         assert_eq!(a.check_call(300, 0), COMLINE_OK);
         let call = a.request(300, 0, b"", true, b"args", 256);
         assert_eq!(call.status, COMLINE_OK);
@@ -120,15 +120,15 @@ fn both_exchanges_connect_and_carry_calls_by_number() {
 fn it_runs_in_stream_mode_behind_length_prefixes() {
     let hello = facts(Exchange::Offer, (0, 3, 0), BOTH);
     let setup = |side| {
-        let config = comline2_config(&hello, side, COMLINE_EXCHANGE_OFFER);
+        let config = handshake2_config(&hello, side, COMLINE_EXCHANGE_OFFER);
         let s = Setup {
-            handshake: COMLINE_HANDSHAKE_COMLINE2,
+            handshake: COMLINE_HANDSHAKE_V2,
             stream: true,
-            ..Setup::plain("datagram@2")
+            ..Setup::plain("comline.call@2")
         };
         let mut conn = ptr::null_mut();
         assert_eq!(
-            unsafe { comline_connection_new_comline2(&s.config(), &config, &mut conn) },
+            unsafe { comline_connection_new_handshake2(&s.config(), &config, &mut conn) },
             COMLINE_OK
         );
         Conn(conn)
@@ -223,7 +223,7 @@ fn a_newer_consumer_degrades_and_the_call_fails_locally() {
 fn a_refusal_reaches_both_ends_with_its_reason_and_side() {
     let one = facts(Exchange::Offer, (0, 4, 0), &[(0, 1, 3, &[0])]);
     let other = facts(Exchange::Offer, (0, 5, 0), &[(0, 2, 4, &[0])]);
-    let package = |c: &mut comline_comline2_config| c.scope = COMLINE_SCOPE_PACKAGE;
+    let package = |c: &mut comline_handshake2_config| c.scope = COMLINE_SCOPE_PACKAGE;
     let (mut a, mut b) = ends(Exchange::Offer, &one, &other, package);
 
     let offer = a.start(4096);
@@ -317,7 +317,7 @@ fn a_shape_differing_at_the_same_version_refuses_or_warns() {
         COMLINE_REASON_SAME_VERSION_DIFFERS
     );
 
-    let warn = |c: &mut comline_comline2_config| {
+    let warn = |c: &mut comline_handshake2_config| {
         c.same_version_differs = COMLINE_SAME_VERSION_DIFFERS_WARN
     };
     let (mut a, mut b) = ends(Exchange::Symmetric, &one, &other, warn);
@@ -331,7 +331,7 @@ fn a_shape_differing_at_the_same_version_refuses_or_warns() {
 fn another_handshakes_frame_is_refused_as_another_version() {
     let hello = facts(Exchange::Offer, (0, 3, 0), BOTH);
     let (_, mut b) = ends(Exchange::Offer, &hello, &hello, |_| {});
-    let frame = handshake_encode(1, "json@1", "datagram@2", 0, 64);
+    let frame = handshake_encode(1, "json@1", "comline.call@2", 0, 64);
     assert_eq!(b.feed(&frame.bytes).status, COMLINE_ERR_REFUSED);
     assert_eq!(
         b.refusal().unwrap().reason,
@@ -351,7 +351,7 @@ fn the_readers_wait_for_a_conclusion() {
     assert_eq!(a.refusal(), Err(COMLINE_ERR_STATE));
 
     // Other handshakes have nothing to read, and no call is unavailable.
-    let mut plain = Conn::new(&Setup::plain("datagram@3")).unwrap();
+    let mut plain = Conn::new(&Setup::plain("comline.call@3")).unwrap();
     assert_eq!(plain.check_call(0, 0), COMLINE_OK);
     assert_eq!(plain.warnings(), Err(COMLINE_ERR_STATE));
     assert_eq!(plain.refusal(), Err(COMLINE_ERR_STATE));
@@ -391,15 +391,15 @@ fn buffer_too_small_reports_the_size_and_changes_nothing() {
 #[test]
 fn a_frame_over_the_limit_is_refused_when_written() {
     let hello = facts(Exchange::Offer, (0, 3, 0), BOTH);
-    let config = comline2_config(&hello, COMLINE_SIDE_INITIATOR, COMLINE_EXCHANGE_OFFER);
+    let config = handshake2_config(&hello, COMLINE_SIDE_INITIATOR, COMLINE_EXCHANGE_OFFER);
     let s = Setup {
-        handshake: COMLINE_HANDSHAKE_COMLINE2,
+        handshake: COMLINE_HANDSHAKE_V2,
         max_frame: 8,
-        ..Setup::plain("datagram@3")
+        ..Setup::plain("comline.call@3")
     };
     let mut conn = ptr::null_mut();
     assert_eq!(
-        unsafe { comline_connection_new_comline2(&s.config(), &config, &mut conn) },
+        unsafe { comline_connection_new_handshake2(&s.config(), &config, &mut conn) },
         COMLINE_OK
     );
     let mut conn = Conn(conn);
@@ -410,10 +410,10 @@ fn a_frame_over_the_limit_is_refused_when_written() {
 fn bad_arguments_are_refused() {
     let invalid = COMLINE_ERR_INVALID_ARGUMENT;
     let hello = facts(Exchange::Offer, (0, 3, 0), BOTH);
-    let good = comline2_config(&hello, COMLINE_SIDE_INITIATOR, COMLINE_EXCHANGE_OFFER);
+    let good = handshake2_config(&hello, COMLINE_SIDE_INITIATOR, COMLINE_EXCHANGE_OFFER);
 
     // A field outside its values, and a hello that isn't one.
-    let bad: [fn(&mut comline_comline2_config); 6] = [
+    let bad: [fn(&mut comline_handshake2_config); 6] = [
         |c| c.side = 2,
         |c| c.scope = 2,
         |c| c.newer_consumer = 2,
@@ -424,41 +424,47 @@ fn bad_arguments_are_refused() {
     for tweak in bad {
         let mut config = good;
         tweak(&mut config);
-        assert_eq!(Conn::comline2("datagram@3", &config).err(), Some(invalid));
+        assert_eq!(
+            Conn::handshake2("comline.call@3", &config).err(),
+            Some(invalid)
+        );
     }
     for not in [&b"CO"[..], &[], &[0x43, 0x4f, 0x02, 0x03, 0x00, 0x00]] {
-        let config = comline2_config(not, COMLINE_SIDE_INITIATOR, COMLINE_EXCHANGE_OFFER);
-        assert_eq!(Conn::comline2("datagram@3", &config).err(), Some(invalid));
+        let config = handshake2_config(not, COMLINE_SIDE_INITIATOR, COMLINE_EXCHANGE_OFFER);
+        assert_eq!(
+            Conn::handshake2("comline.call@3", &config).err(),
+            Some(invalid)
+        );
     }
     assert_eq!(
-        Conn::comline2("datagram@1", &good).err(),
-        Some(COMLINE_ERR_UNKNOWN_FRAMING)
+        Conn::handshake2("comline.call@1", &good).err(),
+        Some(COMLINE_ERR_UNKNOWN_ENVELOPE)
     );
 
     // Each constructor takes its own handshakes only.
-    let comline2 = Setup {
-        handshake: COMLINE_HANDSHAKE_COMLINE2,
-        ..Setup::plain("datagram@3")
+    let handshake2 = Setup {
+        handshake: COMLINE_HANDSHAKE_V2,
+        ..Setup::plain("comline.call@3")
     };
-    assert_eq!(Conn::new(&comline2).err(), Some(invalid));
+    assert_eq!(Conn::new(&handshake2).err(), Some(invalid));
     let mut out = ptr::null_mut();
-    let none = Setup::plain("datagram@3");
+    let none = Setup::plain("comline.call@3");
     assert_eq!(
-        unsafe { comline_connection_new_comline2(&none.config(), &good, &mut out) },
+        unsafe { comline_connection_new_handshake2(&none.config(), &good, &mut out) },
         invalid
     );
     assert!(out.is_null());
     assert_eq!(
-        unsafe { comline_connection_new_comline2(&comline2.config(), ptr::null(), &mut out) },
+        unsafe { comline_connection_new_handshake2(&handshake2.config(), ptr::null(), &mut out) },
         invalid
     );
     assert!(out.is_null());
     assert_eq!(
-        unsafe { comline_connection_new_comline2(&comline2.config(), &good, ptr::null_mut()) },
+        unsafe { comline_connection_new_handshake2(&handshake2.config(), &good, ptr::null_mut()) },
         invalid
     );
     assert_eq!(
-        unsafe { comline_connection_new_comline2(ptr::null(), &good, &mut out) },
+        unsafe { comline_connection_new_handshake2(ptr::null(), &good, &mut out) },
         invalid
     );
 
@@ -527,11 +533,11 @@ fn bad_arguments_are_refused() {
     let (mut kind, mut reason) = (0, 0);
     unsafe {
         assert_eq!(
-            comline_comline2_message_check(ptr::null(), 1, &mut kind, &mut reason),
+            comline_handshake2_message_check(ptr::null(), 1, &mut kind, &mut reason),
             invalid
         );
         assert_eq!(
-            comline_comline2_message_check(
+            comline_handshake2_message_check(
                 hello.as_ptr(),
                 hello.len(),
                 ptr::null_mut(),
@@ -540,7 +546,12 @@ fn bad_arguments_are_refused() {
             invalid
         );
         assert_eq!(
-            comline_comline2_message_check(hello.as_ptr(), hello.len(), &mut kind, ptr::null_mut()),
+            comline_handshake2_message_check(
+                hello.as_ptr(),
+                hello.len(),
+                &mut kind,
+                ptr::null_mut()
+            ),
             invalid
         );
     }
@@ -580,15 +591,15 @@ fn overlapping_inputs_and_outputs_are_refused() {
             invalid
         );
         // The struct the handshake is read from, and the handle out over it.
-        let config = comline2_config(&hello, COMLINE_SIDE_INITIATOR, COMLINE_EXCHANGE_OFFER);
+        let config = handshake2_config(&hello, COMLINE_SIDE_INITIATOR, COMLINE_EXCHANGE_OFFER);
         let s = Setup {
-            handshake: COMLINE_HANDSHAKE_COMLINE2,
-            ..Setup::plain("datagram@3")
+            handshake: COMLINE_HANDSHAKE_V2,
+            ..Setup::plain("comline.call@3")
         };
         let mut overlaid = config;
-        let out = (&mut overlaid as *mut comline_comline2_config).cast();
+        let out = (&mut overlaid as *mut comline_handshake2_config).cast();
         assert_eq!(
-            comline_connection_new_comline2(&s.config(), &overlaid, out),
+            comline_connection_new_handshake2(&s.config(), &overlaid, out),
             invalid
         );
     }
@@ -599,15 +610,15 @@ fn a_message_is_checked_alone() {
     let hello = facts(Exchange::Offer, (0, 3, 0), BOTH);
     let (mut kind, mut reason) = (9, 9);
     let status = unsafe {
-        comline_comline2_message_check(hello.as_ptr(), hello.len(), &mut kind, &mut reason)
+        comline_handshake2_message_check(hello.as_ptr(), hello.len(), &mut kind, &mut reason)
     };
     assert_eq!(
         (status, kind, reason),
-        (COMLINE_OK, COMLINE_COMLINE2_HELLO, 0)
+        (COMLINE_OK, COMLINE_HANDSHAKE2_HELLO, 0)
     );
-    let frame = handshake_encode(1, "json@1", "datagram@2", 0, 64);
+    let frame = handshake_encode(1, "json@1", "comline.call@2", 0, 64);
     let status = unsafe {
-        comline_comline2_message_check(
+        comline_handshake2_message_check(
             frame.bytes.as_ptr(),
             frame.bytes.len(),
             &mut kind,
@@ -618,7 +629,8 @@ fn a_message_is_checked_alone() {
         (status, kind, reason),
         (COMLINE_ERR_HANDSHAKE, 0, COMLINE_REASON_HANDSHAKE_VERSION)
     );
-    let status = unsafe { comline_comline2_message_check(ptr::null(), 0, &mut kind, &mut reason) };
+    let status =
+        unsafe { comline_handshake2_message_check(ptr::null(), 0, &mut kind, &mut reason) };
     assert_eq!(
         (status, kind, reason),
         (COMLINE_ERR_HANDSHAKE, 0, COMLINE_REASON_MALFORMED)
@@ -633,8 +645,8 @@ fn any_bytes_during_the_handshake_are_refused_cleanly() {
     let hello = facts(Exchange::Symmetric, (0, 3, 0), BOTH);
     for side in [COMLINE_SIDE_INITIATOR, COMLINE_SIDE_RESPONDER] {
         for flip in (0..hello.len()).step_by(if cfg!(miri) { 17 } else { 1 }) {
-            let config = comline2_config(&hello, side, COMLINE_EXCHANGE_SYMMETRIC);
-            let mut conn = Conn::comline2("datagram@3", &config).unwrap();
+            let config = handshake2_config(&hello, side, COMLINE_EXCHANGE_SYMMETRIC);
+            let mut conn = Conn::handshake2("comline.call@3", &config).unwrap();
             conn.start(4096);
             let mut bad = hello.clone();
             bad[flip] ^= 0xff;
@@ -650,8 +662,8 @@ fn any_bytes_during_the_handshake_are_refused_cleanly() {
             ));
             let mut truncated = hello.clone();
             truncated.truncate(flip);
-            let config = comline2_config(&hello, side, COMLINE_EXCHANGE_SYMMETRIC);
-            let mut conn = Conn::comline2("datagram@3", &config).unwrap();
+            let config = handshake2_config(&hello, side, COMLINE_EXCHANGE_SYMMETRIC);
+            let mut conn = Conn::handshake2("comline.call@3", &config).unwrap();
             conn.start(4096);
             assert_eq!(
                 conn.feed(&truncated).status,

@@ -8,7 +8,7 @@ use std::thread;
 use std::time::Duration;
 
 use comline_runtime::client::Client;
-use comline_runtime::contract::{Dispatch, Outcome, Kind, Reply, RuntimeError, WireFormat};
+use comline_runtime::contract::{Dispatch, Kind, Outcome, Reply, RuntimeError, WireFormat};
 use comline_runtime::format::MsgPack;
 use comline_runtime::serve::Server;
 use comline_runtime::transport::duplex;

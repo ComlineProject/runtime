@@ -1,7 +1,7 @@
 # comline-runtime-ffi
 
-The C ABI over `comline-runtime`: the `comline@1` and `comline@2` handshakes,
-the outcomes, the connection framings (`datagram@2`, `datagram@3`,
+The C ABI over `comline-runtime`: the `comline.handshake@1` and `comline.handshake@2` handshakes,
+the outcomes, the connection envelopes (`comline.call@2`, `comline.call@3`,
 `jsonrpc@1`), connection state and frame limits, for every language that isn't Rust. Codecs, transports, async
 and dispatch stay in each host.
 
@@ -66,16 +66,16 @@ elsewhere, and `VECTORS` does the same for `make`.
 **Against the core, on random sequences.** Beyond the vectors, the ABI is
 run against `comline-runtime` itself: random configs and sequences (calls,
 replies, abandons, peer frames, chunked deliveries, flipped bytes) go
-through a `comline_connection` and through `State` and the framings
+through a `comline_connection` and through `State` and the envelopes
 directly, which must give the same frames, events and refusals, while every
 call is held to the ABI's rules (documented statuses, spans inside the
 input, retry sizes, no request id spent on a refusal, no allocation after
 `comline_connection_new`, except `jsonrpc@1`'s decode, runtime#58). The driver is `tests/common/drive.rs`; it runs on
 proptest's sequences in `tests/differential.rs`, and on fuzzer input in the
 `ffi_feed` (rules only) and `ffi_vs_core` targets in
-[`runtime/fuzz`](../fuzz/README.md). `comline@2` isn't in that driver: its steps
-are proven by the vectors, its whole exchanges and rules by `tests/comline2.rs`
-and `js/test/comline2.test.mjs`, and what a peer may send by the `ffi_comline2`
+[`runtime/fuzz`](../fuzz/README.md). `comline.handshake@2` isn't in that driver: its steps
+are proven by the vectors, its whole exchanges and rules by `tests/handshake2.rs`
+and `js/test/handshake2.test.mjs`, and what a peer may send by the `ffi_handshake2`
 fuzz target.
 
 ```sh
@@ -86,11 +86,11 @@ cargo +nightly fuzz run --fuzz-dir runtime/fuzz ffi_vs_core
 ## What crossing costs
 
 `runtime/ffi/bench` counts instructions (Callgrind, through
-`iai-callgrind`) of `feed`, `encode_request` and `encode_reply` per framing
-(`datagram@2`, `jsonrpc@1`), in message and stream mode, at the runtime
+`iai-callgrind`) of `feed`, `encode_request` and `encode_reply` per envelope
+(`comline.call@2`, `jsonrpc@1`), in message and stream mode, at the runtime
 benches' payload sizes, and of `name_hash`, `handshake_encode` and
 `handshake_check`. Each is measured twice: through its `extern "C"`
-function (`ffi/abi/...`), and as the same work on `State` and the framings
+function (`ffi/abi/...`), and as the same work on `State` and the envelopes
 directly (`ffi/core/...`). CI gates both like the runtime's benches (see
 `CONTRIBUTING.md` at the repository's root), and its job summary pairs them
 in a crossing-cost table. The benches are a package of their own so the ABI
@@ -100,9 +100,9 @@ is built as a host links it, without this crate's `test-hooks`.
 cargo bench -p comline-runtime-ffi-bench   # needs Valgrind and iai-callgrind-runner
 ```
 
-## `comline@2`
+## `comline.handshake@2`
 
-A connection made with `comline_connection_new_comline2` takes this end's facts
+A connection made with `comline_connection_new_handshake2` takes this end's facts
 as an encoded hello message, and its side and parameters. A generator can write the
 hello out as a constant. It then runs like any handshake on a connection:
 
@@ -157,11 +157,11 @@ engine has no `WebAssembly.instantiateStreaming` or the response isn't
 `application/wasm`. Each checks the ABI version and the layouts the same
 way.
 
-**Sizing an encode.** `encodeBound({ framing, stream, kind, bodyLen, ... })`
+**Sizing an encode.** `encodeBound({ envelope, stream, kind, bodyLen, ... })`
 is the most bytes an encode can write, so `cap` never needs a retry. Given
-everything the frame holds (`datagram@2`: `protocol`; `datagram@3`: `protocol` and `callId`; `jsonrpc@1`: the
-`name`, ids and error id) it is exact, from the framings' writers in
-`comline-runtime`: `datagram@2`'s fixed header with its protocol varint,
+everything the frame holds (`comline.call@2`: `protocol`; `comline.call@3`: `protocol` and `callId`; `jsonrpc@1`: the
+`name`, ids and error id) it is exact, from the envelopes' writers in
+`comline-runtime`: `comline.call@2`'s fixed header with its protocol varint,
 and `jsonrpc@1`'s fixed members, its name escaped as serde_json escapes it,
 and decimal ids. Given only lengths it is never smaller: a name byte
 counted at 6 (`\u00XX`), an id at 20 digits, an error id at 5, a varint at
@@ -178,7 +178,7 @@ behaviour, so the trap test holds unchanged). Measured on the glue's
 round trip (two encodes and two feeds, a 230-byte body, Node 20; wall time
 on a loaded machine, so only differences of 10% or more mean anything):
 
-| build | `.wasm` | gzip -9 | `datagram@2` | `jsonrpc@1` |
+| build | `.wasm` | gzip -9 | `comline.call@2` | `jsonrpc@1` |
 |---|---|---|---|---|
 | `release` (opt 2, 16 units, no fat LTO) | 208,930 | 77,971 | 4.7–5.5 µs | 5.9–6.4 µs |
 | `wasm`, opt 2 (the default) | 197,771 | 76,325 | 4.6–5.5 µs | 6.1–7.2 µs |

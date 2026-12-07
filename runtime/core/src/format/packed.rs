@@ -1,4 +1,4 @@
-//! `packed@1`: a value is its fields back to back, like a packed C struct.
+//! `comline.packed@1`: a value is its fields back to back, like a packed C struct.
 //!
 //! - Integers and floats are fixed-width little-endian; `bool` is one byte,
 //!   `00` or `01`.
@@ -28,7 +28,7 @@ use serde::Deserialize;
 use crate::bounds::{Measure, MessageHead};
 use crate::contract::{BufMut, RuntimeError, WireFormat};
 
-/// [`WireFormat`] for `packed@1`: the smallest and fastest of the formats,
+/// [`WireFormat`] for `comline.packed@1`: the smallest and fastest of the formats,
 /// for peers that share the schema. Positional, like
 /// [`MsgPack`](super::MsgPack): fields are told apart by their order.
 #[derive(Debug, Default, Clone, Copy)]
@@ -89,7 +89,7 @@ enum Error {
     TooLong,
     /// A string that isn't UTF-8.
     BadUtf8,
-    /// Something `packed@1` can't say: a sequence of unknown length, a
+    /// Something `comline.packed@1` can't say: a sequence of unknown length, a
     /// skipped field, a self-describing read.
     Unsupported,
     /// A message from the value's own `Serialize` or `Deserialize`.
@@ -121,7 +121,7 @@ impl fmt::Display for Error {
             Error::BadVarint => "a varint not in its shortest form",
             Error::TooLong => "a length larger than the bytes left",
             Error::BadUtf8 => "a string that isn't UTF-8",
-            Error::Unsupported => "a shape packed@1 can't encode",
+            Error::Unsupported => "a shape comline.packed@1 can't encode",
             Error::Custom => "the value refused itself",
             Error::Bound(Measure::Chars) => "more characters than the type allows",
             Error::Bound(Measure::Items) => "more items than the type allows",

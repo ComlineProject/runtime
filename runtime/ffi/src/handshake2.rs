@@ -3,10 +3,10 @@ use core::ptr;
 use crate::{
     comline_connection, comline_protocol_outcome, comline_refusal, comline_status, comline_version,
     guarded, input, status_of, with_closed_too, with_conn, COMLINE_BUFFER_TOO_SMALL,
-    COMLINE_COMLINE2_ANSWER, COMLINE_COMLINE2_HELLO, COMLINE_COMLINE2_VERDICT,
-    COMLINE_ERR_HANDSHAKE, COMLINE_ERR_INVALID_ARGUMENT, COMLINE_ERR_STATE, COMLINE_OK,
+    COMLINE_ERR_HANDSHAKE, COMLINE_ERR_INVALID_ARGUMENT, COMLINE_ERR_STATE,
+    COMLINE_HANDSHAKE2_ANSWER, COMLINE_HANDSHAKE2_HELLO, COMLINE_HANDSHAKE2_VERDICT, COMLINE_OK,
 };
-use comline_runtime::handshake::comline2::{Message, Negotiated, ProtocolState};
+use comline_runtime::handshake::v2::{Message, Negotiated, ProtocolState};
 
 /// Writes `items` to the `cap` values at `out`: `*written` is how many there
 /// are, and `COMLINE_BUFFER_TOO_SMALL` when they don't fit, with nothing
@@ -44,7 +44,7 @@ unsafe fn list_out<T: Copy>(
 
 /// What the handshake has concluded, for a function that reads it.
 pub(crate) fn negotiated(conn: &comline_connection) -> Option<&Negotiated> {
-    conn.comline2.as_ref()?.negotiated.as_ref()
+    conn.handshake2.as_ref()?.negotiated.as_ref()
 }
 
 /// Whether this end may call `function` of `protocol`, both wire numbers:
@@ -52,7 +52,7 @@ pub(crate) fn negotiated(conn: &comline_connection) -> Option<&Negotiated> {
 /// function or the protocol was refused. Call it before encoding a request,
 /// so a call the peer can't take never reaches the wire.
 ///
-/// On a connection without `comline@2` it's always `COMLINE_OK`: there nothing
+/// On a connection without `comline.handshake@2` it's always `COMLINE_OK`: there nothing
 /// is negotiated per function. Before the handshake concluded, or after it
 /// refused, it's `COMLINE_ERR_STATE`.
 ///
@@ -67,7 +67,7 @@ pub unsafe extern "C" fn comline_connection_check_call(
     // SAFETY: the caller's contract.
     unsafe {
         with_conn(conn, |conn| {
-            if conn.comline2.is_none() {
+            if conn.handshake2.is_none() {
                 return COMLINE_OK;
             }
             match negotiated(conn) {
@@ -81,7 +81,7 @@ pub unsafe extern "C" fn comline_connection_check_call(
     }
 }
 
-/// Why `comline@2` refused this connection, into `*refusal`, after
+/// Why `comline.handshake@2` refused this connection, into `*refusal`, after
 /// `COMLINE_ERR_REFUSED`. It works on the closed handle a refusal leaves.
 ///
 /// Errors: `COMLINE_ERR_STATE` when nothing was refused.
@@ -103,7 +103,7 @@ pub unsafe extern "C" fn comline_connection_refusal(
                 return COMLINE_ERR_INVALID_ARGUMENT;
             };
             *refusal = comline_refusal::default();
-            let Some(r) = conn.comline2.as_ref().and_then(|h| h.refusal) else {
+            let Some(r) = conn.handshake2.as_ref().and_then(|h| h.refusal) else {
                 return COMLINE_ERR_STATE;
             };
             refusal.reason = r.reason.code();
@@ -124,7 +124,7 @@ pub unsafe extern "C" fn comline_connection_refusal(
 ///
 /// Errors: `COMLINE_BUFFER_TOO_SMALL` (`*written` is how many there are),
 /// `COMLINE_ERR_STATE` before the handshake concluded, after it refused, or
-/// without `comline@2`.
+/// without `comline.handshake@2`.
 ///
 /// # Safety
 /// `conn` is null or a live handle; `out` is null or `cap` writable numbers;
@@ -286,8 +286,8 @@ pub unsafe extern "C" fn comline_connection_peer_version(
     }
 }
 
-/// Read one `comline@2` message: `COMLINE_OK` and its type in `*kind`
-/// (`COMLINE_COMLINE2_*`), or `COMLINE_ERR_HANDSHAKE` and why it can't be read
+/// Read one `comline.handshake@2` message: `COMLINE_OK` and its type in `*kind`
+/// (`COMLINE_HANDSHAKE2_*`), or `COMLINE_ERR_HANDSHAKE` and why it can't be read
 /// in `*reason` (`COMLINE_REASON_MALFORMED`, or
 /// `COMLINE_REASON_HANDSHAKE_VERSION` for another version's frame). The other
 /// is 0. For a tool or a test: a connection reads its messages itself.
@@ -295,7 +295,7 @@ pub unsafe extern "C" fn comline_connection_peer_version(
 /// # Safety
 /// `in` is null or readable for `len`; `kind` and `reason` are null or writable.
 #[no_mangle]
-pub unsafe extern "C" fn comline_comline2_message_check(
+pub unsafe extern "C" fn comline_handshake2_message_check(
     in_: *const u8,
     len: usize,
     kind: *mut u8,
@@ -315,9 +315,9 @@ pub unsafe extern "C" fn comline_comline2_message_check(
         match Message::decode(bytes) {
             Ok(message) => {
                 *kind = match message {
-                    Message::Hello(_) => COMLINE_COMLINE2_HELLO,
-                    Message::Answer(_) => COMLINE_COMLINE2_ANSWER,
-                    Message::Verdict(_) => COMLINE_COMLINE2_VERDICT,
+                    Message::Hello(_) => COMLINE_HANDSHAKE2_HELLO,
+                    Message::Answer(_) => COMLINE_HANDSHAKE2_ANSWER,
+                    Message::Verdict(_) => COMLINE_HANDSHAKE2_VERDICT,
                 };
                 COMLINE_OK
             }

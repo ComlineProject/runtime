@@ -9,15 +9,15 @@ use std::thread;
 
 use comline_runtime::connection::Connection;
 use comline_runtime::contract::{
-    Call, Datagram2Framing, Dispatch, Kind, Peer, Reason, Reply, RuntimeError, WireFormat,
+    Call, Call2Envelope, Dispatch, Kind, Peer, Reason, Reply, RuntimeError, WireFormat,
 };
 use comline_runtime::format::MsgPack;
-use comline_runtime::handshake::comline2::*;
+use comline_runtime::handshake::v2::*;
 use comline_runtime::transport::{duplex, InMemory, Transport};
 
 const IR_HASH: u64 = 0x1234;
 
-/// The `hello` case of the specification's `handshake-comline2` vectors:
+/// The `hello` case of the specification's `handshake-2` vectors:
 /// protocols 0 and 1 of the package.
 const HELLO: &str = "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001";
 
@@ -36,19 +36,19 @@ fn hash(b: u8) -> Hash128 {
     Hash128([b; 16])
 }
 
-const ENCODINGS: [Encoding; 3] = [
-    Encoding { kind: EncodingKind::Format, param_hash: Hash128([0x11; 16]) },
-    Encoding { kind: EncodingKind::Framing, param_hash: Hash128([0x22; 16]) },
-    Encoding { kind: EncodingKind::Handshake, param_hash: Hash128([0x33; 16]) },
+const WIRE: [WireEntry; 3] = [
+    WireEntry { kind: WireKind::Format, param_hash: Hash128([0x11; 16]) },
+    WireEntry { kind: WireKind::Envelope, param_hash: Hash128([0x22; 16]) },
+    WireEntry { kind: WireKind::Handshake, param_hash: Hash128([0x33; 16]) },
 ];
 
-fn header(encodings: &[Encoding]) -> HelloHeader<'_> {
+fn header(wire: &[WireEntry]) -> HelloHeader<'_> {
     HelloHeader {
         exchange: Exchange::Offer,
         package_id: Hash128::from_hex("0123456789abcdef0123456789abcdef").unwrap(),
         version: Release::new(0, 3, 0),
         pre: "",
-        encodings,
+        wire,
     }
 }
 
@@ -73,7 +73,7 @@ fn encoded(hello: Hello) -> Vec<u8> {
 
 #[test]
 fn every_protocol_builds_the_whole_hello_byte_for_byte() {
-    let header = header(&ENCODINGS);
+    let header = header(&WIRE);
     let whole = bytes(HELLO);
     // However the protocols are split between provided and called, in
     // whatever order, listed twice or not.
@@ -99,7 +99,7 @@ fn every_protocol_builds_the_whole_hello_byte_for_byte() {
 
 #[test]
 fn a_subset_builds_a_hello_of_those_protocols_alone() {
-    let header = header(&ENCODINGS);
+    let header = header(&WIRE);
     let subset = bytes(HELLO_SUBSET);
     // Protocol 1 alone, provided, called, or both.
     let splits: [(&[ProtocolEntry], &[ProtocolEntry]); 3] =
@@ -118,12 +118,12 @@ fn a_subset_builds_a_hello_of_those_protocols_alone() {
     assert_eq!(hello.protocols.iter().map(|p| p.number).collect::<Vec<_>>(), [0, 1]);
     let none = Hello::build(&header, &[], &[]);
     assert!(none.protocols.is_empty());
-    assert_eq!(none.encodings, ENCODINGS);
+    assert_eq!(none.wire, WIRE);
 }
 
 #[test]
 fn the_headers_encodings_are_put_in_wire_order() {
-    let reversed = [ENCODINGS[2], ENCODINGS[0], ENCODINGS[1], ENCODINGS[0]];
+    let reversed = [WIRE[2], WIRE[0], WIRE[1], WIRE[0]];
     let hello = Hello::build(&header(&reversed), &[zero(), one()], &[]);
     assert_eq!(encoded(hello), bytes(HELLO));
 }
@@ -133,7 +133,7 @@ fn the_headers_version_and_exchange_are_the_hellos() {
     let header = HelloHeader {
         exchange: Exchange::Symmetric,
         pre: "dev.2",
-        ..header(&ENCODINGS)
+        ..header(&WIRE)
     };
     let hello = Hello::build(&header, &[one()], &[]);
     assert_eq!(hello.exchange, Exchange::Symmetric);
@@ -141,9 +141,9 @@ fn the_headers_version_and_exchange_are_the_hellos() {
         hello.version,
         PackageVersion { release: Release::new(0, 3, 0), pre: "dev.2".into() }
     );
-    // `Comline2` sets the exchange from its parameters, as for any Hello.
+    // `V2` sets the exchange from its parameters, as for any Hello.
     let params = Params { exchange: Exchange::Offer, ..Params::default() };
-    assert_eq!(Comline2::new(params, hello).hello.exchange, Exchange::Offer);
+    assert_eq!(V2::new(params, hello).hello.exchange, Exchange::Offer);
 }
 
 // ── what a connection that ran a Hello lets its end provide ────────────────
@@ -173,24 +173,24 @@ const NUMBERS: [u16; 4] = [0, 1, 2, 7];
 
 type Provided = Vec<Result<(), RuntimeError>>;
 
-fn provide_all<T: Transport, F: comline_runtime::contract::ConnectionFraming>(
+fn provide_all<T: Transport, F: comline_runtime::contract::ConnectionEnvelope>(
     conn: &mut Connection<T, MsgPack, F>,
 ) -> Provided {
     NUMBERS.iter().map(|n| conn.provide(*n, Nop)).collect()
 }
 
-/// Runs `comline@2` between `client` (which dials) and `server` over a
+/// Runs `comline.handshake@2` between `client` (which dials) and `server` over a
 /// connection each, and tries to provide every one of [`NUMBERS`] on each:
 /// what the dialling and the accepting end got.
 fn provided_after(params: Params, client: Hello, server: Hello) -> (Provided, Provided) {
     let (dialler, acceptor) = duplex();
     let accepting = thread::spawn(move || {
-        let mut handshake = Comline2Handshake::new(params, server);
-        let mut conn = Connection::accept_with(acceptor, MsgPack, Datagram2Framing, &mut handshake, IR_HASH).unwrap();
+        let mut handshake = Handshake2::new(params, server);
+        let mut conn = Connection::accept_with(acceptor, MsgPack, Call2Envelope, &mut handshake, IR_HASH).unwrap();
         provide_all(&mut conn)
     });
-    let mut handshake = Comline2Handshake::new(params, client);
-    let mut conn = Connection::connect_with(dialler, MsgPack, Datagram2Framing, &mut handshake, IR_HASH).unwrap();
+    let mut handshake = Handshake2::new(params, client);
+    let mut conn = Connection::connect_with(dialler, MsgPack, Call2Envelope, &mut handshake, IR_HASH).unwrap();
     let dialling = provide_all(&mut conn);
     (dialling, accepting.join().unwrap())
 }
@@ -200,7 +200,7 @@ const NO: Result<(), RuntimeError> = Err(RuntimeError::Unavailable);
 
 #[test]
 fn providing_a_protocol_the_hello_didnt_list_or_the_peer_refused_is_refused() {
-    let header = header(&ENCODINGS);
+    let header = header(&WIRE);
     for exchange in [Exchange::Offer, Exchange::Symmetric] {
         let params = Params { exchange, ..Params::default() };
 
@@ -242,7 +242,7 @@ fn without_a_hello_nothing_is_checked() {
     let mut conn = Connection::new_unverified(a, MsgPack);
     assert_eq!(provide_all(&mut conn), [OK, OK, OK, OK]);
 
-    // `comline@1` has no Hello: it checks the schema's hash, not protocols.
+    // `comline.handshake@1` has no Hello: it checks the schema's hash, not protocols.
     let (dialler, acceptor) = duplex();
     let accepting = thread::spawn(move || {
         let mut conn = Connection::accept(acceptor, MsgPack, IR_HASH).unwrap();
@@ -274,7 +274,7 @@ impl Transport for Counting {
 
 #[test]
 fn a_call_outside_the_negotiated_result_fails_locally_and_sends_nothing() {
-    let header = header(&ENCODINGS);
+    let header = header(&WIRE);
     for exchange in [Exchange::Offer, Exchange::Symmetric] {
         let params = Params { exchange, ..Params::default() };
         // The dialling end lists protocol 0 alone: it provides it, and
@@ -285,14 +285,14 @@ fn a_call_outside_the_negotiated_result_fails_locally_and_sends_nothing() {
         let (dialler, acceptor) = duplex();
         // The accepting end's result, and its transport, kept open here.
         let accepting = thread::spawn(move || {
-            let mut handshake = Comline2Handshake::new(params, server);
-            let conn = Connection::accept_with(acceptor, MsgPack, Datagram2Framing, &mut handshake, IR_HASH).unwrap();
+            let mut handshake = Handshake2::new(params, server);
+            let conn = Connection::accept_with(acceptor, MsgPack, Call2Envelope, &mut handshake, IR_HASH).unwrap();
             (handshake.negotiated().cloned().unwrap(), conn.into_transport())
         });
         let sent = Arc::new(AtomicUsize::new(0));
         let transport = Counting { inner: dialler, sent: Arc::clone(&sent) };
-        let mut handshake = Comline2Handshake::new(params, client);
-        let mut conn = Connection::connect_with(transport, MsgPack, Datagram2Framing, &mut handshake, IR_HASH).unwrap();
+        let mut handshake = Handshake2::new(params, client);
+        let mut conn = Connection::connect_with(transport, MsgPack, Call2Envelope, &mut handshake, IR_HASH).unwrap();
         let (accepted, _accepting_end) = accepting.join().unwrap();
         let negotiated = handshake.negotiated().unwrap();
 
@@ -356,22 +356,22 @@ mod asynchronous {
     fn provide_all<T, F>(conn: &mut AsyncConnection<T, MsgPack, F>) -> Provided
     where
         T: comline_runtime::transport::AsyncTransport,
-        F: comline_runtime::contract::ConnectionFraming + Send + Sync + 'static,
+        F: comline_runtime::contract::ConnectionEnvelope + Send + Sync + 'static,
     {
         NUMBERS.iter().map(|n| conn.provide(*n, AsyncNop)).collect()
     }
 
     #[tokio::test]
     async fn providing_a_protocol_the_hello_didnt_list_or_the_peer_refused_is_refused() {
-        let header = header(&ENCODINGS);
+        let header = header(&WIRE);
         for exchange in [Exchange::Offer, Exchange::Symmetric] {
             let params = Params { exchange, ..Params::default() };
             let (dialler, acceptor) = async_duplex();
-            let mut ours = Comline2Handshake::new(params, Hello::build(&header, &[zero()], &[one()]));
-            let mut theirs = Comline2Handshake::new(params, Hello::build(&header, &[zero(), one(), two()], &[]));
+            let mut ours = Handshake2::new(params, Hello::build(&header, &[zero()], &[one()]));
+            let mut theirs = Handshake2::new(params, Hello::build(&header, &[zero(), one(), two()], &[]));
             let (client, server) = tokio::join!(
-                AsyncConnection::connect_with(dialler, MsgPack, Datagram2Framing, &mut ours, IR_HASH),
-                AsyncConnection::accept_with(acceptor, MsgPack, Datagram2Framing, &mut theirs, IR_HASH),
+                AsyncConnection::connect_with(dialler, MsgPack, Call2Envelope, &mut ours, IR_HASH),
+                AsyncConnection::accept_with(acceptor, MsgPack, Call2Envelope, &mut theirs, IR_HASH),
             );
             let (mut client, mut server) = (client.unwrap(), server.unwrap());
             assert_eq!(provide_all(&mut client), [OK, OK, NO, NO], "dialling, {exchange:?}");

@@ -2,7 +2,7 @@ use alloc::vec::Vec;
 
 #[cfg(feature = "async")]
 use crate::transport::AsyncTransport;
-use crate::contract::{RuntimeError, Side, HANDSHAKE_COMLINE2};
+use crate::contract::{RuntimeError, Side, HANDSHAKE_2};
 #[cfg(feature = "async")]
 use crate::handshake::AsyncHandshake;
 use crate::handshake::{Facts, Handshake};
@@ -12,24 +12,24 @@ use futures_util::{SinkExt, StreamExt};
 
 use super::facts::Hello;
 use super::message::{Message, Refusal};
-use super::negotiate::{Comline2, Negotiated};
+use super::negotiate::{V2, Negotiated};
 use super::{Exchange, Params};
 
-/// `comline@2` as a [`Handshake`]: [`Comline2`] run over a transport. After
+/// `comline.handshake@2` as a [`Handshake`]: [`V2`] run over a transport. After
 /// it succeeds, [`negotiated`](Self::negotiated) holds what the connection
 /// agreed; after it refuses, [`refusal`](Self::refusal) says why, and the
 /// error is [`RuntimeError::Refused`].
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Comline2Handshake {
-    pub local: Comline2,
+pub struct Handshake2 {
+    pub local: V2,
     negotiated: Option<Negotiated>,
     refusal: Option<Refusal>,
 }
 
-impl Comline2Handshake {
+impl Handshake2 {
     pub fn new(params: Params, hello: Hello) -> Self {
         Self {
-            local: Comline2::new(params, hello),
+            local: V2::new(params, hello),
             negotiated: None,
             refusal: None,
         }
@@ -68,9 +68,9 @@ pub(super) fn send<T: Transport>(
     }
 }
 
-impl Handshake for Comline2Handshake {
+impl Handshake for Handshake2 {
     fn name(&self) -> &str {
-        HANDSHAKE_COMLINE2
+        HANDSHAKE_2
     }
 
     fn agreed(&self) -> Option<&Negotiated> {
@@ -100,7 +100,7 @@ impl Handshake for Comline2Handshake {
                 transport
                     .recv(&mut buf)
                     .map_err(|e| sent.err().unwrap_or(e))?;
-                Comline2::finish(me, n, &buf)
+                V2::finish(me, n, &buf)
             }
             (_, Ok(n)) => {
                 sent?;
@@ -136,7 +136,7 @@ impl Handshake for Comline2Handshake {
                 transport
                     .recv(&mut buf)
                     .map_err(|e| sent.err().unwrap_or(e))?;
-                Comline2::finish(me, n, &buf)
+                V2::finish(me, n, &buf)
             }
             Err(r) => Err(r),
         };
@@ -161,9 +161,9 @@ async fn recv_async<T: AsyncTransport>(transport: &mut T) -> Result<Vec<u8>, Run
 }
 
 #[cfg(feature = "async")]
-impl AsyncHandshake for Comline2Handshake {
+impl AsyncHandshake for Handshake2 {
     fn name(&self) -> &str {
-        HANDSHAKE_COMLINE2
+        HANDSHAKE_2
     }
 
     fn agreed(&self) -> Option<&Negotiated> {
@@ -190,7 +190,7 @@ impl AsyncHandshake for Comline2Handshake {
                 let buf = recv_async(transport)
                     .await
                     .map_err(|e| sent.err().unwrap_or(e))?;
-                Comline2::finish(me, n, &buf)
+                V2::finish(me, n, &buf)
             }
             (_, Ok(n)) => {
                 sent?;
@@ -222,7 +222,7 @@ impl AsyncHandshake for Comline2Handshake {
                 let buf = recv_async(transport)
                     .await
                     .map_err(|e| sent.err().unwrap_or(e))?;
-                Comline2::finish(me, n, &buf)
+                V2::finish(me, n, &buf)
             }
             Err(r) => Err(r),
         };

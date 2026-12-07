@@ -1,6 +1,6 @@
 use core::fmt;
 
-/// Why a `comline@2` handshake refused a connection, or one protocol on it
+/// Why a `comline.handshake@2` handshake refused a connection, or one protocol on it
 /// (runtime#15). The codes are stable: a code is never renumbered or
 /// reused, and a new reason takes the next free one.
 ///
@@ -10,7 +10,7 @@ use core::fmt;
 /// | 2 | `handshake_version` | connection |
 /// | 3 | `exchange_mismatch` | connection |
 /// | 4 | `package_mismatch` | connection |
-/// | 5 | `encoding_mismatch` | connection |
+/// | 5 | `wire_mismatch` | connection |
 /// | 6 | `line_mismatch` | protocol |
 /// | 7 | `same_version_differs` | protocol |
 /// | 8 | `newer_consumer` | protocol |
@@ -26,7 +26,7 @@ use core::fmt;
 pub enum Reason {
     /// The peer's handshake message didn't parse.
     Malformed = 1,
-    /// The peer speaks another version of the handshake (a `comline@1`
+    /// The peer speaks another version of the handshake (a `comline.handshake@1`
     /// frame, say).
     HandshakeVersion = 2,
     /// The two ends declare different `exchange` parameters.
@@ -34,9 +34,9 @@ pub enum Reason {
     /// The two ends were built from different packages (their package ids
     /// differ).
     PackageMismatch = 4,
-    /// The two ends' encodings (format, framing, handshake, each by its name
+    /// The two ends' wire entries (format, envelope, handshake, each by its name
     /// and parameter hash) differ.
-    EncodingMismatch = 5,
+    WireMismatch = 5,
     /// The protocol broke between the two ends' versions: its lines differ.
     LineMismatch = 6,
     /// Both ends claim the same package version, but the protocol's wire
@@ -56,7 +56,7 @@ impl Reason {
         Reason::HandshakeVersion,
         Reason::ExchangeMismatch,
         Reason::PackageMismatch,
-        Reason::EncodingMismatch,
+        Reason::WireMismatch,
         Reason::LineMismatch,
         Reason::SameVersionDiffers,
         Reason::NewerConsumer,
@@ -90,7 +90,7 @@ impl Reason {
             Reason::HandshakeVersion => "handshake_version",
             Reason::ExchangeMismatch => "exchange_mismatch",
             Reason::PackageMismatch => "package_mismatch",
-            Reason::EncodingMismatch => "encoding_mismatch",
+            Reason::WireMismatch => "wire_mismatch",
             Reason::LineMismatch => "line_mismatch",
             Reason::SameVersionDiffers => "same_version_differs",
             Reason::NewerConsumer => "newer_consumer",

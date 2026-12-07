@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use crate::connection::Extensions;
 use crate::contract::{
-    Call, ConnectionId, Outcome, Kind, OutcomeKind, ProtocolNumber, RuntimeError, WireFormat,
+    Call, ConnectionId, Kind, Outcome, OutcomeKind, ProtocolNumber, RuntimeError, WireFormat,
 };
 
 /// A boxed, `Send` future.
@@ -96,7 +96,7 @@ impl Answer {
         self.outcome
     }
 
-    pub(super) fn outcome(&self) -> Option<Outcome<'_>> {
+    pub(super) fn to_outcome(&self) -> Option<Outcome<'_>> {
         match self.outcome {
             OutcomeKind::None => None,
             OutcomeKind::Ok => Some(Outcome::Ok(&self.body)),

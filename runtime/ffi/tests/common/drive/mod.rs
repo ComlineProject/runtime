@@ -14,7 +14,7 @@
 //! **What a sequence is.** A [`Config`] for `comline_connection_new`, then
 //! [`Op`]s: this side's calls (`start`, `encode_request`, `encode_reply`,
 //! `abandon`, `is_waiting`), frames the peer sends (written by the core's
-//! framings, or raw bytes), byte flips in what the peer sent, and
+//! envelopes, or raw bytes), byte flips in what the peer sent, and
 //! deliveries, which hand queued bytes to `feed` in chunks (stream mode) or
 //! one message at a time (message mode).
 //!
@@ -42,7 +42,7 @@
 //!   `COMLINE_ERR_STATE`.
 //!
 //! **The reference** ([`Mode::Differential`]) does what the ABI promises
-//! from `State`, the connection framings and `HandshakeFrame` directly, the
+//! from `State`, the connection envelopes and `HandshakeFrame` directly, the
 //! way a Rust host would: sizes from encoding into a `Vec`, the stream
 //! prefix read by hand. Each call must give the same status, bytes,
 //! `*written`, request id, `*consumed` and event (kind, flags, ids,
@@ -84,7 +84,7 @@ pub(super) const SENTINEL_BYTE: u8 = 0xa5;
 /// The settings `comline_connection_new` reads, any value allowed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
-    pub framing: Vec<u8>,
+    pub envelope: Vec<u8>,
     pub wire_format: Vec<u8>,
     pub ir_hash: u64,
     pub capabilities: u32,
@@ -133,7 +133,7 @@ pub enum Theirs {
     Raw(u64),
 }
 
-/// The peer's `comline@1` frame.
+/// The peer's `comline.handshake@1` frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hello {
     /// The names and schema this side has.
@@ -142,8 +142,8 @@ pub enum Hello {
     IrHash,
     /// Another wire format.
     WireFormat,
-    /// Another framing.
-    Framing,
+    /// Another envelope.
+    Envelope,
     /// An agreeing frame cut to `n % 31` bytes.
     Short(u8),
     /// An agreeing frame with `n` bytes after it, which are ignored.
@@ -290,18 +290,18 @@ pub const METHODS: [&str; 7] = [
 /// JSON texts, as `state_model.rs` has them, for bodies under `jsonrpc@1`.
 pub const JSON_TEXTS: [&str; 6] = ["null", "1", "\"x\"", "[1,2]", "{\"a\":true}", "-3.5"];
 
-pub const WIRE_FORMATS: [&str; 3] = ["packed@1", "json@1", "msgpack@1"];
+pub const WIRE_FORMATS: [&str; 3] = ["comline.packed@1", "json@1", "msgpack@1"];
 
 /// A connection for [`exchange`]: a handshake, room for two waiting calls.
-pub fn exchange_config(framing: &str, stream: u8) -> Config {
+pub fn exchange_config(envelope: &str, stream: u8) -> Config {
     Config {
-        framing: framing.as_bytes().to_vec(),
+        envelope: envelope.as_bytes().to_vec(),
         wire_format: b"json@1".to_vec(),
         ir_hash: 7,
         capabilities: 3,
         max_frame: 0,
         max_waiting: 2,
-        handshake: COMLINE_HANDSHAKE_COMLINE,
+        handshake: COMLINE_HANDSHAKE_V1,
         stream,
         unordered: 0,
         reserved: 0,

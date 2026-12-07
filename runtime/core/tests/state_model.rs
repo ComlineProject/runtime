@@ -11,7 +11,7 @@
 //!
 //! The documented rules, pinned beside the model:
 //! - in ordered mode, a reply that skips the innermost waiting call is
-//!   `Err(Framing)`, and leaves every call waiting;
+//!   `Err(Envelope)`, and leaves every call waiting;
 //! - a reply to an id nobody waits on (never issued, already answered,
 //!   abandoned, or one-way) is `Stale`;
 //! - a one-way call is never waited on;
@@ -21,12 +21,12 @@
 //! - `encode_request_body` writes the frame `encode_request` writes, and a
 //!   frame too big for its fixed buffer is `Err(BufferTooSmall)` and changes
 //!   nothing;
-//! - a malformed frame is `Err(Framing)` and changes nothing.
+//! - a malformed frame is `Err(Envelope)` and changes nothing.
 //!
 //! Request-id wrap at `u64::MAX` isn't covered: `State` starts at id 0 and
 //! has no way to start elsewhere, and the test adds no API for it.
 //!
-//! Both connection framings run: `datagram@2` and `jsonrpc@1`.
+//! Both connection envelopes run: `comline.call@2` and `jsonrpc@1`.
 //! `PROPTEST_CASES` raises the number of sequences per property.
 #![cfg(feature = "std")]
 
@@ -34,10 +34,10 @@ use std::collections::BTreeSet;
 
 use comline_runtime::connection::{Event, State};
 use comline_runtime::contract::{
-    BufMut, Call, ConnectionFraming, Datagram2Framing, Outcome, Frame, ProtocolNumber, Request,
+    BufMut, Call, Call2Envelope, ConnectionEnvelope, Frame, Outcome, ProtocolNumber, Request,
     RequestCall, RuntimeError, SliceBuf, WireFormat,
 };
-use comline_runtime::framing::JsonRpcFraming;
+use comline_runtime::envelope::JsonRpcEnvelope;
 use proptest::prelude::*;
 use proptest::sample::Index;
 use serde::{Deserialize, Serialize};
@@ -86,7 +86,7 @@ const METHODS: [&str; 4] = ["ping", "send", "chat.Chat/send", "a"];
 /// them inline. Each is written as `serde_json` reads it back: no spaces.
 const JSON_TEXTS: [&str; 6] = ["null", "1", "\"x\"", "[1,2]", "{\"a\":true}", "-3.5"];
 
-/// A body: raw bytes under `datagram@2`, a JSON text under `jsonrpc@1`.
+/// A body: raw bytes under `comline.call@2`, a JSON text under `jsonrpc@1`.
 #[derive(Debug, Clone)]
 struct Body {
     raw: Vec<u8>,
@@ -94,7 +94,7 @@ struct Body {
 }
 
 /// JSON-RPC params: an array or an object, as JSON-RPC 2.0 has them, or
-/// `null`, which the framing writes for none (runtime#75).
+/// `null`, which the envelope writes for none (runtime#75).
 const JSON_PARAMS: [&str; 4] = ["null", "[1,2]", "{\"a\":true}", "[]"];
 
 impl Body {
@@ -180,16 +180,16 @@ enum Step {
     Malformed(Malformed),
 }
 
-/// A frame no framing reads, chosen per framing.
+/// A frame no envelope reads, chosen per envelope.
 #[derive(Debug, Clone)]
 enum Malformed {
     Empty,
-    /// `datagram@2`: a kind byte other than request (0) or reply (1).
+    /// `comline.call@2`: a kind byte other than request (0) or reply (1).
     /// `jsonrpc@1`: text that isn't JSON.
     BadStart(u8, Vec<u8>),
     /// A valid reply frame cut short by at least one byte.
     Truncated(Index),
-    /// `datagram@2`: a reply whose outcome tag is unknown. `jsonrpc@1`: a
+    /// `comline.call@2`: a reply whose outcome tag is unknown. `jsonrpc@1`: a
     /// reply with no `id`.
     BadReply(u64),
 }
@@ -276,7 +276,7 @@ struct Model {
 enum Expected {
     Reply,
     Stale,
-    Framing,
+    Envelope,
 }
 
 impl Model {
@@ -308,7 +308,7 @@ impl Model {
         let at = self.waiting.iter().position(|&w| w == id);
         match at {
             None => Expected::Stale,
-            Some(at) if self.ordered && at + 1 != self.waiting.len() => Expected::Framing,
+            Some(at) if self.ordered && at + 1 != self.waiting.len() => Expected::Envelope,
             Some(at) => {
                 self.waiting.remove(at);
                 self.spent.insert(id);
@@ -359,13 +359,13 @@ fn outcome_of<'a>(kind: &OutcomeKind, bytes: &'a [u8]) -> Outcome<'a> {
     }
 }
 
-fn run<F: ConnectionFraming>(
+fn run<F: ConnectionEnvelope>(
     ordered: bool,
     capacity: Option<usize>,
     steps: &[Step],
 ) -> Result<(), TestCaseError> {
-    let framing = F::default();
-    let json = framing.name() == comline_runtime::contract::FRAMING_JSONRPC;
+    let envelope = F::default();
+    let json = envelope.name() == comline_runtime::contract::ENVELOPE_JSONRPC;
     let mut state = match (ordered, capacity) {
         (true, None) => State::default(),
         (false, None) => State::unordered(),
@@ -397,7 +397,7 @@ fn run<F: ConnectionFraming>(
                 let call = Call::new(*call_id, method.get(&METHODS));
                 let got = match how {
                     How::Serialized => state.encode_request(
-                        &framing,
+                        &envelope,
                         *protocol,
                         call,
                         &(),
@@ -406,7 +406,7 @@ fn run<F: ConnectionFraming>(
                         &mut out,
                     ),
                     How::Failing => state.encode_request(
-                        &framing,
+                        &envelope,
                         *protocol,
                         call,
                         &(),
@@ -418,7 +418,7 @@ fn run<F: ConnectionFraming>(
                         // The frame's size, so the fixed buffer can be cut
                         // short of it: the id it would get is the model's next.
                         let mut whole = Vec::new();
-                        framing.encode_request_body(
+                        envelope.encode_request_body(
                             *protocol,
                             *call_id,
                             call.name,
@@ -434,12 +434,13 @@ fn run<F: ConnectionFraming>(
                         let mut buf = vec![0u8; room];
                         let mut fixed = SliceBuf::new(&mut buf);
                         let got = state.encode_request_body(
-                            &framing, *protocol, *call_id, call.name, &params, !one_way, &mut fixed,
+                            &envelope, *protocol, *call_id, call.name, &params, !one_way,
+                            &mut fixed,
                         );
                         if let Ok(id) = got {
                             // Byte for byte what `encode_request` writes.
                             let mut serialized = Vec::new();
-                            framing
+                            envelope
                                 .encode_request(
                                     *protocol,
                                     call,
@@ -460,7 +461,7 @@ fn run<F: ConnectionFraming>(
                 let expected = model.call(!one_way, how);
                 prop_assert_eq!(got, expected, "step {}: {:?}", n, how);
                 if let Ok(id) = expected {
-                    // The frame is the framing's request, with that id.
+                    // The frame is the envelope's request, with that id.
                     let (expect_protocol, expect_call, expect_id, expect_one_way) = if json {
                         (
                             None,
@@ -472,7 +473,7 @@ fn run<F: ConnectionFraming>(
                         (Some(*protocol), RequestCall::Id(*call_id), id, false)
                     };
                     prop_assert_eq!(
-                        framing.decode(&out),
+                        envelope.decode(&out),
                         Some(Frame::Request {
                             protocol: expect_protocol,
                             request: Request {
@@ -498,7 +499,7 @@ fn run<F: ConnectionFraming>(
                 let params = params.params(json);
                 let call = Call::new(*call_id, method.get(&METHODS));
                 let mut frame = Vec::new();
-                framing
+                envelope
                     .encode_request(
                         *protocol,
                         call,
@@ -530,7 +531,7 @@ fn run<F: ConnectionFraming>(
                         one_way: false,
                     }
                 };
-                prop_assert_eq!(state.receive(&framing, &frame), Ok(expected), "step {}", n);
+                prop_assert_eq!(state.receive(&envelope, &frame), Ok(expected), "step {}", n);
             }
             Step::Reply {
                 to,
@@ -544,12 +545,12 @@ fn run<F: ConnectionFraming>(
                 };
                 let sent = outcome_of(outcome, &body);
                 let mut frame = Vec::new();
-                framing.encode_reply(*protocol, id, &sent, &mut frame);
-                let got = state.receive(&framing, &frame);
+                envelope.encode_reply(*protocol, id, &sent, &mut frame);
+                let got = state.receive(&envelope, &frame);
                 let expected = model.receive_reply(id);
                 if deeper {
                     // The rule itself, not only the model's word for it.
-                    prop_assert_eq!(&expected, &Expected::Framing);
+                    prop_assert_eq!(&expected, &Expected::Envelope);
                 }
                 match expected {
                     Expected::Reply => {
@@ -566,8 +567,8 @@ fn run<F: ConnectionFraming>(
                     Expected::Stale => {
                         prop_assert_eq!(got, Ok(Event::Stale), "step {}: reply to {}", n, id)
                     }
-                    Expected::Framing => {
-                        prop_assert_eq!(got, Err(RuntimeError::Framing), "step {}", n)
+                    Expected::Envelope => {
+                        prop_assert_eq!(got, Err(RuntimeError::Envelope), "step {}", n)
                     }
                 }
                 replies.push(frame);
@@ -580,15 +581,15 @@ fn run<F: ConnectionFraming>(
             Step::Malformed(what) => {
                 let frame = malformed(json, what, &replies);
                 prop_assert_eq!(
-                    framing.decode(&frame),
+                    envelope.decode(&frame),
                     None,
                     "step {}: {:?} decodes",
                     n,
                     frame
                 );
                 prop_assert_eq!(
-                    state.receive(&framing, &frame),
-                    Err(RuntimeError::Framing),
+                    state.receive(&envelope, &frame),
+                    Err(RuntimeError::Envelope),
                     "step {}",
                     n
                 );
@@ -606,9 +607,9 @@ fn run<F: ConnectionFraming>(
     // nothing is.
     while let Some(&id) = model.waiting.last() {
         let mut frame = Vec::new();
-        framing.encode_reply(0, id, &Outcome::Fault, &mut frame);
+        envelope.encode_reply(0, id, &Outcome::Fault, &mut frame);
         prop_assert_eq!(
-            state.receive(&framing, &frame),
+            state.receive(&envelope, &frame),
             Ok(Event::Reply {
                 request_id: id,
                 outcome: Outcome::Fault
@@ -639,7 +640,7 @@ fn malformed(json: bool, what: &Malformed, replies: &[Vec<u8>]) -> Vec<u8> {
         Malformed::Truncated(index) => match replies {
             [] => Vec::new(),
             _ => {
-                // Under `datagram@2` a reply's outcome ends wherever the
+                // Under `comline.call@2` a reply's outcome ends wherever the
                 // frame does, so only a cut inside the header (at least 10
                 // bytes: kind, protocol, request id) is sure to be malformed.
                 // Any cut of a JSON object is.
@@ -666,23 +667,23 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
 
 proptest! {
     #[test]
-    fn ordered_datagram2_agrees_with_the_model(capacity in capacity(), steps in steps()) {
-        run::<Datagram2Framing>(true, capacity, &steps)?;
+    fn ordered_call2_agrees_with_the_model(capacity in capacity(), steps in steps()) {
+        run::<Call2Envelope>(true, capacity, &steps)?;
     }
 
     #[test]
-    fn unordered_datagram2_agrees_with_the_model(capacity in capacity(), steps in steps()) {
-        run::<Datagram2Framing>(false, capacity, &steps)?;
+    fn unordered_call2_agrees_with_the_model(capacity in capacity(), steps in steps()) {
+        run::<Call2Envelope>(false, capacity, &steps)?;
     }
 
     #[test]
     fn ordered_jsonrpc_agrees_with_the_model(capacity in capacity(), steps in steps()) {
-        run::<JsonRpcFraming>(true, capacity, &steps)?;
+        run::<JsonRpcEnvelope>(true, capacity, &steps)?;
     }
 
     #[test]
     fn unordered_jsonrpc_agrees_with_the_model(capacity in capacity(), steps in steps()) {
-        run::<JsonRpcFraming>(false, capacity, &steps)?;
+        run::<JsonRpcEnvelope>(false, capacity, &steps)?;
     }
 }
 
@@ -694,7 +695,7 @@ mod rules {
         let mut out = Vec::new();
         state
             .encode_request(
-                &Datagram2Framing,
+                &Call2Envelope,
                 0,
                 Call::from(0),
                 &(),
@@ -707,7 +708,7 @@ mod rules {
 
     fn reply(id: u64) -> Vec<u8> {
         let mut frame = Vec::new();
-        Datagram2Framing.encode_reply(0, id, &Outcome::Ok(b""), &mut frame);
+        Call2Envelope.encode_reply(0, id, &Outcome::Ok(b""), &mut frame);
         frame
     }
 
@@ -716,10 +717,7 @@ mod rules {
         for mut state in [State::default(), State::unordered()] {
             let id = call(&mut state, false);
             assert!(!state.is_waiting());
-            assert_eq!(
-                state.receive(&Datagram2Framing, &reply(id)),
-                Ok(Event::Stale)
-            );
+            assert_eq!(state.receive(&Call2Envelope, &reply(id)), Ok(Event::Stale));
         }
     }
 
@@ -728,7 +726,7 @@ mod rules {
         for mut state in [State::default(), State::unordered()] {
             let mut out = Vec::new();
             let failed = state.encode_request(
-                &Datagram2Framing,
+                &Call2Envelope,
                 0,
                 Call::from(0),
                 &(),
@@ -739,10 +737,7 @@ mod rules {
             assert_eq!(failed, Err(RuntimeError::Serialization));
             assert!(!state.is_waiting());
             assert_eq!(call(&mut state, true), 1);
-            assert_eq!(
-                state.receive(&Datagram2Framing, &reply(0)),
-                Ok(Event::Stale)
-            );
+            assert_eq!(state.receive(&Call2Envelope, &reply(0)), Ok(Event::Stale));
         }
     }
 
@@ -752,7 +747,7 @@ mod rules {
             assert_eq!(call(&mut state, true), 0);
             let mut out = Vec::new();
             let busy = state.encode_request(
-                &Datagram2Framing,
+                &Call2Envelope,
                 0,
                 Call::from(0),
                 &(),
@@ -765,7 +760,7 @@ mod rules {
             // A one-way call needs no room.
             assert_eq!(call(&mut state, false), 1);
             assert!(matches!(
-                state.receive(&Datagram2Framing, &reply(0)),
+                state.receive(&Call2Envelope, &reply(0)),
                 Ok(Event::Reply { request_id: 0, .. })
             ));
             assert_eq!(call(&mut state, true), 2);
@@ -778,7 +773,7 @@ mod rules {
             let mut room = [0u8; 12];
             let mut fixed = SliceBuf::new(&mut room);
             let short =
-                state.encode_request_body(&Datagram2Framing, 0, 0, "", b"params", true, &mut fixed);
+                state.encode_request_body(&Call2Envelope, 0, 0, "", b"params", true, &mut fixed);
             assert_eq!(short, Err(RuntimeError::BufferTooSmall));
             assert!(!state.is_waiting());
             assert_eq!(call(&mut state, true), 0);
@@ -786,19 +781,19 @@ mod rules {
     }
 
     #[test]
-    fn a_skipping_reply_is_a_framing_error_and_keeps_both_waiting() {
+    fn a_skipping_reply_is_a_envelope_error_and_keeps_both_waiting() {
         let mut state = State::default();
         let outer = call(&mut state, true);
         let inner = call(&mut state, true);
         assert_eq!(
-            state.receive(&Datagram2Framing, &reply(outer)),
-            Err(RuntimeError::Framing)
+            state.receive(&Call2Envelope, &reply(outer)),
+            Err(RuntimeError::Envelope)
         );
         assert!(
-            matches!(state.receive(&Datagram2Framing, &reply(inner)), Ok(Event::Reply { request_id, .. }) if request_id == inner)
+            matches!(state.receive(&Call2Envelope, &reply(inner)), Ok(Event::Reply { request_id, .. }) if request_id == inner)
         );
         assert!(
-            matches!(state.receive(&Datagram2Framing, &reply(outer)), Ok(Event::Reply { request_id, .. }) if request_id == outer)
+            matches!(state.receive(&Call2Envelope, &reply(outer)), Ok(Event::Reply { request_id, .. }) if request_id == outer)
         );
     }
 
@@ -809,11 +804,11 @@ mod rules {
         let inner = call(&mut state, true);
         state.abandon(inner);
         assert_eq!(
-            state.receive(&Datagram2Framing, &reply(inner)),
+            state.receive(&Call2Envelope, &reply(inner)),
             Ok(Event::Stale)
         );
         assert!(matches!(
-            state.receive(&Datagram2Framing, &reply(outer)),
+            state.receive(&Call2Envelope, &reply(outer)),
             Ok(Event::Reply { .. })
         ));
         assert!(!state.is_waiting());

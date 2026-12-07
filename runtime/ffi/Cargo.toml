@@ -6,7 +6,7 @@ license = "MPL-2.0"
 publish = false
 
 # The C ABI over `comline-runtime`: the handshake, outcomes, the connection
-# framings, connection state and byte limits, for every language that isn't
+# envelopes, connection state and byte limits, for every language that isn't
 # Rust. The same `extern "C"` functions are the exports of the wasm32 build.
 # `include/comline.h` is generated from `src/` by cbindgen (`cbindgen.toml`)
 # and checked in; CI's `ffi` job fails when it drifts.
@@ -32,5 +32,5 @@ comline-runtime-ffi = { path = ".", features = ["test-hooks"] }
 # are the host's side of the boundary, not the ABI's).
 comline-runtime-conformance = { path = "../conformance" }
 serde_json = "1.0.108"
-# `tests/differential.rs`: the ABI against `State` and the framings.
+# `tests/differential.rs`: the ABI against `State` and the envelopes.
 proptest = "1.5"

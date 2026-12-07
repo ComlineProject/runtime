@@ -1,9 +1,9 @@
 //! Consumer-side calling: the mirror of [`Server`](crate::serve::Server).
 //!
-//! A [`Client`] owns a [`Transport`], a [`WireFormat`] and a [`Framing`], hands
+//! A [`Client`] owns a [`Transport`], a [`WireFormat`] and a [`Envelope`], hands
 //! out request ids, and reuses its send / receive buffers across calls (§4.6 —
 //! no per-call allocation on the frame path). One call is: hand the params to
-//! the framing (which serialises them with the format), send, block for the
+//! the envelope (which serialises them with the format), send, block for the
 //! response, hand back the [`Outcome`] borrowing the receive buffer.
 //!
 //! The generated `<Proto>Client` stub wraps this: it knows each function's
@@ -17,60 +17,60 @@ use core::time::Duration;
 
 use serde::Serialize;
 
-use crate::contract::{Call, DatagramFraming, Outcome, Framing, RuntimeError, WireFormat};
-use crate::handshake::{ComlineHandshake, Facts, Handshake};
+use crate::contract::{Call, Call1Envelope, Envelope, Outcome, RuntimeError, WireFormat};
+use crate::handshake::{Facts, Handshake, Handshake1};
 use crate::transport::Transport;
 
-/// A calling endpoint bound to one transport. Generic over the [`Framing`];
-/// defaults to the Comline datagram framing.
-pub struct Client<T, W, F = DatagramFraming> {
+/// A calling endpoint bound to one transport. Generic over the [`Envelope`];
+/// defaults to the `comline.call` envelope.
+pub struct Client<T, W, F = Call1Envelope> {
     transport: T,
     format: W,
-    framing: F,
+    envelope: F,
     next_id: u64,
     request: Vec<u8>,
     response: Vec<u8>,
 }
 
-impl<T: Transport, W: WireFormat> Client<T, W, DatagramFraming> {
+impl<T: Transport, W: WireFormat> Client<T, W, Call1Envelope> {
     /// Bind a client to a transport **without a handshake**, with the
-    /// datagram framing. Use when the peer can't take part (a legacy server);
+    /// `comline.call` envelope. Use when the peer can't take part (a legacy server);
     /// a wire-format or schema mismatch then surfaces later as a decode /
-    /// framing error instead of up front. [`connect`](Self::connect) is the
+    /// envelope error instead of up front. [`connect`](Self::connect) is the
     /// checked path.
     pub fn new_unverified(transport: T, format: W) -> Self {
-        Self::with_framing_unverified(transport, format, DatagramFraming)
+        Self::with_envelope_unverified(transport, format, Call1Envelope)
     }
 
-    /// Bind + run the `comline@1` handshake with the datagram framing.
+    /// Bind + run the `comline.handshake@1` handshake with the `comline.call` envelope.
     pub fn connect(transport: T, format: W, ir_hash: u64) -> Result<Self, RuntimeError> {
-        Self::connect_with_framing(transport, format, DatagramFraming, ir_hash)
+        Self::connect_with_envelope(transport, format, Call1Envelope, ir_hash)
     }
 }
 
-impl<T: Transport, W: WireFormat, F: Framing> Client<T, W, F> {
-    /// [`new_unverified`](Client::new_unverified) with another framing.
-    pub fn with_framing_unverified(transport: T, format: W, framing: F) -> Self {
+impl<T: Transport, W: WireFormat, F: Envelope> Client<T, W, F> {
+    /// [`new_unverified`](Client::new_unverified) with another envelope.
+    pub fn with_envelope_unverified(transport: T, format: W, envelope: F) -> Self {
         Self {
             transport,
             format,
-            framing,
+            envelope,
             next_id: 0,
             request: Vec::new(),
             response: Vec::new(),
         }
     }
 
-    /// Bind + run the `comline@1` handshake ([`ComlineHandshake`]) with
-    /// `framing`: refuse (`RuntimeError::Handshake`) on a schema / wire-format
-    /// / framing mismatch.
-    pub fn connect_with_framing(
+    /// Bind + run the `comline.handshake@1` handshake ([`Handshake1`]) with
+    /// `envelope`: refuse (`RuntimeError::Handshake`) on a schema / wire-format
+    /// / envelope mismatch.
+    pub fn connect_with_envelope(
         transport: T,
         format: W,
-        framing: F,
+        envelope: F,
         ir_hash: u64,
     ) -> Result<Self, RuntimeError> {
-        Self::connect_with(transport, format, framing, &mut ComlineHandshake, ir_hash)
+        Self::connect_with(transport, format, envelope, &mut Handshake1, ir_hash)
     }
 
     /// Bind + run `handshake`'s consumer side
@@ -79,13 +79,13 @@ impl<T: Transport, W: WireFormat, F: Framing> Client<T, W, F> {
     pub fn connect_with<H: Handshake>(
         mut transport: T,
         format: W,
-        framing: F,
+        envelope: F,
         handshake: &mut H,
         ir_hash: u64,
     ) -> Result<Self, RuntimeError> {
-        let local = Facts::new(ir_hash, format.name(), framing.name());
+        let local = Facts::new(ir_hash, format.name(), envelope.name());
         handshake.initiate(&mut transport, &local)?;
-        Ok(Self::with_framing_unverified(transport, format, framing))
+        Ok(Self::with_envelope_unverified(transport, format, envelope))
     }
 
     /// Make `call` with `params`, block for the response, and return its
@@ -93,8 +93,8 @@ impl<T: Transport, W: WireFormat, F: Framing> Client<T, W, F> {
     /// to decode it: `Ok(payload)` for the stub to read as `R`, or
     /// `Err { id, body }` to map through the generated error table.
     ///
-    /// `call` is `impl Into<Call>` — a bare `u16` for datagram-only callers,
-    /// or `Call::new(id, name)` from a generated stub (a name-oriented framing
+    /// `call` is `impl Into<Call>` — a bare `u16` for `comline.call`-only callers,
+    /// or `Call::new(id, name)` from a generated stub (a name-oriented envelope
     /// needs the name).
     ///
     /// Borrows `self` mutably for as long as the result is held: the previous
@@ -142,7 +142,7 @@ impl<T: Transport, W: WireFormat, F: Framing> Client<T, W, F> {
         self.next_id = self.next_id.wrapping_add(1);
 
         self.request.clear();
-        self.framing
+        self.envelope
             .encode_request(call, request_id, params, &self.format, &mut self.request)?;
         self.check_size(request_id)?;
         self.transport.send(&self.request)?;
@@ -158,19 +158,19 @@ impl<T: Transport, W: WireFormat, F: Framing> Client<T, W, F> {
         }
 
         let (echoed, outcome) = self
-            .framing
+            .envelope
             .decode_response(&self.response)
             .ok_or_else(|| {
-                if self.framing.is_peer_refusal(&self.response) {
+                if self.envelope.is_peer_refusal(&self.response) {
                     RuntimeError::PeerRefused
                 } else {
-                    RuntimeError::Framing
+                    RuntimeError::Envelope
                 }
             })?;
         if echoed != request_id {
             // One outstanding call at a time, so a mismatched id is a stale or
             // corrupt frame, not reordering.
-            return Err(RuntimeError::Framing);
+            return Err(RuntimeError::Envelope);
         }
         Ok((outcome, &self.format))
     }
@@ -188,7 +188,7 @@ impl<T: Transport, W: WireFormat, F: Framing> Client<T, W, F> {
         self.next_id = self.next_id.wrapping_add(1);
 
         self.request.clear();
-        self.framing.encode_request(
+        self.envelope.encode_request(
             call.into(),
             request_id,
             params,

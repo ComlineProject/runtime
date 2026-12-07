@@ -22,7 +22,7 @@ head, and **fails if any benchmark's instruction count grows by more than
 1%**. The job summary has the full comparison, and a table of what each C
 ABI call costs over the core. A benchmark is named by its id, unique across
 targets: the runtime's are the shared definitions' (`handshake/check`), and
-every other target's start with its name (`ffi/abi/feed/datagram@2/stream/16`).
+every other target's start with its name (`ffi/abi/feed/comline.call@2/stream/16`).
 A target the base doesn't have yet is recorded only.
 
 ### When a fix costs instructions

@@ -4,7 +4,7 @@
 
 //! A random bounded type graph (a root type and up to six declarations:
 //! structs, unit enums, aliases, recursion under `@max_depth`), and values of
-//! it, from the bytes: `comline-core` sizes the type for `packed@1`,
+//! it, from the bytes: `comline-core` sizes the type for `comline.packed@1`,
 //! `msgpack@1` and `json@1`, and each real encoder, through the conformance
 //! crate's `Wire`, must write a length inside core's `[min, max]` (and
 //! `encoded_len` must say it), while core's least and most witnesses must

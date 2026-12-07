@@ -3,32 +3,32 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The conformance vectors, replayed through the C ABI only: every case in
-//! `name-hash`, `handshake`, `handshake-comline2`, `outcome` and
-//! `framing-{datagram,datagram2,datagram3,jsonrpc}`, against the expectations `runtime/conformance` holds the Rust
+//! `name-hash`, `handshake-1`, `handshake-2`, `outcome` and
+//! `envelope-{call1,call2,call3,jsonrpc}`, against the expectations `runtime/conformance` holds the Rust
 //! runtime to (exact bytes, `"expect": "reject"`, `"compare": "json"`).
 //!
-//! The ABI is a connection's, not the framings' one by one, so each op is
+//! The ABI is a connection's, not the envelopes' one by one, so each op is
 //! mapped onto it:
 //!
 //! - `name_hash` → `comline_name_hash`.
 //! - `handshake` → `comline_handshake_encode` gives the bytes;
 //!   `comline_handshake_check` reads them back (the peer frame it returns
-//!   must hold the input's hashes and bits). For a connection framing, a
+//!   must hold the input's hashes and bits). For a connection envelope, a
 //!   connection's `start` must write the same bytes and `feed` must take
 //!   them. A rejection must be `COMLINE_ERR_HANDSHAKE` both ways.
 //! - `outcome` → there is no bare-outcome call: an outcome is the tail of
-//!   a `datagram@2` reply. Encoding is `encode_reply`, with the
+//!   a `comline.call@2` reply. Encoding is `encode_reply`, with the
 //!   10-byte reply header (kind, protocol 0, request id 0) cut off; decoding
 //!   is `feed` of that header plus the vector's bytes, on a connection
 //!   waiting on request 0.
-//! - `comline2_message` → `comline_comline2_message_check` reads it, and a
+//! - `handshake2_message` → `comline_handshake2_message_check` reads it, and a
 //!   hello must be what a connection given it writes. Answers and verdicts are
-//!   only ever written by a connection, which `comline2_negotiate` proves.
-//! - `comline2_negotiate` → a `comline@2` connection fed the case's bytes:
+//!   only ever written by a connection, which `handshake2_negotiate` proves.
+//! - `handshake2_negotiate` → a `comline.handshake@2` connection fed the case's bytes:
 //!   what `start` then writes is its reply (a refusal with no reply has closed
 //!   it: `COMLINE_ERR_STATE`), and the functions that read the outcome must give
 //!   its result (`common::cases::negotiation_of`).
-//! - `request` / `response` on `datagram@2`, `datagram@3` and `jsonrpc@1` →
+//! - `request` / `response` on `comline.call@2`, `comline.call@3` and `jsonrpc@1` →
 //!   `encode_request` / `encode_reply` and `feed`. A connection hands out
 //!   its own request ids, so it is driven to the vector's id by spending ids
 //!   on one-way calls; an id too large to drive to (`u64::MAX`) is encoded
@@ -37,9 +37,9 @@
 //!   `feed`, or read as the other kind of frame: a connection reads every
 //!   frame as a request or a reply, so "not a request" can be a reply (a
 //!   JSON-RPC message without `method` is one) and the other way round.
-//! - `datagram@1` is the lockstep framing, and a connection always speaks
-//!   the connection framings, so none of its cases map onto the ABI. They
-//!   are listed, and the ABI is checked to refuse `datagram@1`.
+//! - `comline.call@1` is the lockstep envelope, and a connection always speaks
+//!   the connection envelopes, so none of its cases map onto the ABI. They
+//!   are listed, and the ABI is checked to refuse `comline.call@1`.
 
 mod common;
 
@@ -109,13 +109,13 @@ fn every_case_replays_through_the_abi() {
     assert!(
         not_mapped
             .iter()
-            .all(|id| id.starts_with("framing-datagram/")),
-        "only datagram@1 is outside the ABI: {not_mapped:?}"
+            .all(|id| id.starts_with("envelope-call1/")),
+        "only comline.call@1 is outside the ABI: {not_mapped:?}"
     );
     assert_eq!(
         not_mapped.len(),
-        vectors("framing-datagram").cases.len(),
-        "every datagram@1 case is listed"
+        vectors("envelope-call1").cases.len(),
+        "every comline.call@1 case is listed"
     );
     let patched: Vec<_> = ran
         .iter()
@@ -125,63 +125,63 @@ fn every_case_replays_through_the_abi() {
     assert_eq!(
         patched,
         [
-            "framing-datagram2/request-large-ids",
-            "framing-datagram3/request-large-ids",
-            "framing-jsonrpc/request-large-id"
+            "envelope-call2/request-large-ids",
+            "envelope-call3/request-large-ids",
+            "envelope-jsonrpc/request-large-id"
         ]
     );
 }
 
 #[test]
-fn datagram1_is_refused_on_a_connection() {
-    assert!(!supports("datagram@1"));
+fn call1_is_refused_on_a_connection() {
+    assert!(!supports("comline.call@1"));
     assert_eq!(
-        Conn::new(&Setup::plain("datagram@1")).err(),
-        Some(COMLINE_ERR_UNKNOWN_FRAMING)
+        Conn::new(&Setup::plain("comline.call@1")).err(),
+        Some(COMLINE_ERR_UNKNOWN_ENVELOPE)
     );
 }
 
 fn replay(case: &Case) -> Result<Ran, String> {
-    let framing = framing_of(&case.input);
-    match (case.op(), framing) {
-        // The free handshake functions take any name, `datagram@1` too.
+    let envelope = envelope_of(&case.input);
+    match (case.op(), envelope) {
+        // The free handshake functions take any name, `comline.call@1` too.
         (Op::NameHash, _) => name_hash_case(case),
         (Op::Handshake, _) => handshake_case(case),
         (Op::HandshakeCheck, _) => handshake_check_case(case),
-        (_, Some("datagram@1")) => Ok(Ran::NotMapped(
-            "datagram@1 is lockstep; a connection speaks only the connection framings",
+        (_, Some("comline.call@1")) => Ok(Ran::NotMapped(
+            "comline.call@1 is lockstep; a connection speaks only the connection envelopes",
         )),
-        (Op::Comline2Message, _) => comline2_message_case(case),
-        (Op::Comline2Negotiate, _) => comline2_negotiate_case(case),
+        (Op::Handshake2Message, _) => handshake2_message_case(case),
+        (Op::Handshake2Negotiate, _) => handshake2_negotiate_case(case),
         (Op::Outcome, _) => outcome_case(case),
-        (Op::Request, Some(f @ ("datagram@2" | "datagram@3" | "jsonrpc@1"))) => {
+        (Op::Request, Some(f @ ("comline.call@2" | "comline.call@3" | "jsonrpc@1"))) => {
             request_case(case, leak(f))
         }
-        (Op::Response, Some(f @ ("datagram@2" | "datagram@3" | "jsonrpc@1"))) => {
+        (Op::Response, Some(f @ ("comline.call@2" | "comline.call@3" | "jsonrpc@1"))) => {
             response_case(case, leak(f))
         }
-        (Op::PeerRefusal, Some(f @ ("datagram@2" | "datagram@3" | "jsonrpc@1"))) => {
+        (Op::PeerRefusal, Some(f @ ("comline.call@2" | "comline.call@3" | "jsonrpc@1"))) => {
             peer_refusal_case(case, leak(f))
         }
-        _ => Err(format!("no mapping for {:?} on {framing:?}", case.op())),
+        _ => Err(format!("no mapping for {:?} on {envelope:?}", case.op())),
     }
 }
 
 fn leak(s: &str) -> &'static str {
     match s {
-        "datagram@2" => "datagram@2",
-        "datagram@3" => "datagram@3",
+        "comline.call@2" => "comline.call@2",
+        "comline.call@3" => "comline.call@3",
         "jsonrpc@1" => "jsonrpc@1",
         _ => unreachable!(),
     }
 }
 
-fn comline2_message_case(case: &Case) -> Result<Ran, String> {
-    use comline_runtime::handshake::comline2::Message;
+fn handshake2_message_case(case: &Case) -> Result<Ran, String> {
+    use comline_runtime::handshake::v2::Message;
     let bytes = &case.bytes.0;
     let (mut kind, mut reason) = (0xff, 0xff);
     let status = unsafe {
-        comline_comline2_message_check(bytes.as_ptr(), bytes.len(), &mut kind, &mut reason)
+        comline_handshake2_message_check(bytes.as_ptr(), bytes.len(), &mut kind, &mut reason)
     };
     if case.expect == Expect::Reject {
         check(
@@ -190,21 +190,22 @@ fn comline2_message_case(case: &Case) -> Result<Ran, String> {
         )?;
         return Ok(Ran::Full);
     }
-    let Input::Comline2Message(Some(message)) = &case.input else {
+    let Input::Handshake2Message(Some(message)) = &case.input else {
         return Err("an exact message case has no message".into());
     };
     let (want, exchange) = match message {
-        Message::Hello(hello) => (COMLINE_COMLINE2_HELLO, Some(hello.exchange as u8)),
-        Message::Answer(_) => (COMLINE_COMLINE2_ANSWER, None),
-        Message::Verdict(_) => (COMLINE_COMLINE2_VERDICT, None),
+        Message::Hello(hello) => (COMLINE_HANDSHAKE2_HELLO, Some(hello.exchange as u8)),
+        Message::Answer(_) => (COMLINE_HANDSHAKE2_ANSWER, None),
+        Message::Verdict(_) => (COMLINE_HANDSHAKE2_VERDICT, None),
     };
     check(status == COMLINE_OK && kind == want && reason == 0, || {
         format!("check gave {status}, kind {kind}, reason {reason}")
     })?;
     // A hello is what a connection given it writes.
     if let Some(exchange) = exchange {
-        let config = comline2_config(bytes, COMLINE_SIDE_INITIATOR, exchange);
-        let mut conn = Conn::comline2("datagram@3", &config).map_err(|s| format!("new: {s}"))?;
+        let config = handshake2_config(bytes, COMLINE_SIDE_INITIATOR, exchange);
+        let mut conn =
+            Conn::handshake2("comline.call@3", &config).map_err(|s| format!("new: {s}"))?;
         let hello = conn.start(4096);
         check(hello.status == COMLINE_OK && hello.bytes == *bytes, || {
             format!("start gave {}, {}", hello.status, hex(&hello.bytes))
@@ -213,18 +214,18 @@ fn comline2_message_case(case: &Case) -> Result<Ran, String> {
     Ok(Ran::Full)
 }
 
-fn comline2_negotiate_case(case: &Case) -> Result<Ran, String> {
-    let Input::Comline2Negotiate(input) = &case.input else {
+fn handshake2_negotiate_case(case: &Case) -> Result<Ran, String> {
+    let Input::Handshake2Negotiate(input) = &case.input else {
         return Err("a negotiate case without its input".into());
     };
     let n = negotiation_of(input)?;
-    let config = comline_comline2_config {
+    let config = comline_handshake2_config {
         scope: n.scope,
         newer_consumer: n.newer_consumer,
         same_version_differs: n.same_version_differs,
-        ..comline2_config(&n.local, n.side, n.exchange)
+        ..handshake2_config(&n.local, n.side, n.exchange)
     };
-    let mut conn = Conn::comline2("datagram@3", &config).map_err(|s| format!("new: {s}"))?;
+    let mut conn = Conn::handshake2("comline.call@3", &config).map_err(|s| format!("new: {s}"))?;
     let hello = conn.start(4096);
     check(hello.status == COMLINE_OK, || {
         format!("start gave {}", hello.status)
@@ -306,7 +307,7 @@ fn name_hash_case(case: &Case) -> Result<Ran, String> {
 
 /// A valid frame to check a rejected one against.
 fn some_frame() -> Vec<u8> {
-    handshake_encode(1, "json@1", "datagram@2", 0, 64).bytes
+    handshake_encode(1, "json@1", "comline.call@2", 0, 64).bytes
 }
 
 /// One end's frame, from the input, against the peer's: agreeing or not.
@@ -317,7 +318,7 @@ fn handshake_check_case(case: &Case) -> Result<Ran, String> {
     let ours = handshake_encode(
         input.ir_hash,
         &input.wire_format,
-        &input.framing,
+        &input.envelope,
         input.capabilities,
         64,
     )
@@ -345,8 +346,8 @@ fn handshake_case(case: &Case) -> Result<Ran, String> {
             "a frame that doesn't parse gave a peer".into()
         })?;
         // And on a connection, as the first frame fed.
-        let mut setup = Setup::plain("datagram@2");
-        setup.handshake = COMLINE_HANDSHAKE_COMLINE;
+        let mut setup = Setup::plain("comline.call@2");
+        setup.handshake = COMLINE_HANDSHAKE_V1;
         let mut conn = Conn::new(&setup).map_err(|s| format!("new: {s}"))?;
         let fed = conn.feed(bytes);
         check(fed.status == COMLINE_ERR_HANDSHAKE, || {
@@ -363,16 +364,16 @@ fn handshake_case(case: &Case) -> Result<Ran, String> {
     };
     let ir_hash = input.ir_hash;
     let wire_format = input.wire_format.as_str();
-    let framing = input.framing.as_str();
+    let envelope = input.envelope.as_str();
     let capabilities = input.capabilities;
 
     // Encode.
-    let too_small = handshake_encode(ir_hash, wire_format, framing, capabilities, 30);
+    let too_small = handshake_encode(ir_hash, wire_format, envelope, capabilities, 30);
     check(
         too_small.status == COMLINE_BUFFER_TOO_SMALL && too_small.written == 31,
         || format!("30 bytes of room gave {too_small:?}"),
     )?;
-    let encoded = handshake_encode(ir_hash, wire_format, framing, capabilities, 64);
+    let encoded = handshake_encode(ir_hash, wire_format, envelope, capabilities, 64);
     check(encoded.status == COMLINE_OK, || {
         format!("encode gave {}", encoded.status)
     })?;
@@ -386,18 +387,18 @@ fn handshake_case(case: &Case) -> Result<Ran, String> {
     let want = comline_handshake {
         ir_hash,
         wire_format: name_hash(wire_format),
-        framing: name_hash(framing),
+        envelope: name_hash(envelope),
         capabilities,
         _reserved: 0,
     };
     check(peer == Some(want), || format!("decodes to {peer:?}"))?;
 
-    // On a connection, when the framing is a connection framing.
-    if supports(framing) {
-        let mut setup = Setup::plain(leak(framing));
-        setup.handshake = COMLINE_HANDSHAKE_COMLINE;
+    // On a connection, when the envelope is a connection envelope.
+    if supports(envelope) {
+        let mut setup = Setup::plain(leak(envelope));
+        setup.handshake = COMLINE_HANDSHAKE_V1;
         setup.ir_hash = ir_hash;
-        setup.wire_format = ["json@1", "msgpack@1", "packed@1"]
+        setup.wire_format = ["json@1", "msgpack@1", "comline.packed@1"]
             .into_iter()
             .find(|name| *name == wire_format)
             .ok_or_else(|| format!("no static name for {wire_format}"))?;
@@ -422,9 +423,9 @@ fn handshake_case(case: &Case) -> Result<Ran, String> {
 
 // ── outcome ───────────────────────────────────────────────────────────────
 
-/// A `datagram@2` connection waiting on request 0.
+/// A `comline.call@2` connection waiting on request 0.
 fn waiting_on_zero() -> Result<Conn, String> {
-    let mut conn = Conn::new(&Setup::plain("datagram@2")).map_err(|s| format!("new: {s}"))?;
+    let mut conn = Conn::new(&Setup::plain("comline.call@2")).map_err(|s| format!("new: {s}"))?;
     let sent = conn.request(0, 0, b"", true, b"", 64);
     check(sent.status == COMLINE_OK && sent.request_id == 0, || {
         format!("request gave {sent:?}")
@@ -452,7 +453,7 @@ fn outcome_case(case: &Case) -> Result<Ran, String> {
 
     if case.expect == Expect::Reject {
         let fed = waiting_on_zero()?.feed(&frame);
-        check(fed.status == COMLINE_ERR_FRAMING, || {
+        check(fed.status == COMLINE_ERR_ENVELOPE, || {
             format!("feed gave {fed:?}")
         })?;
         return Ok(Ran::Full);
@@ -462,7 +463,7 @@ fn outcome_case(case: &Case) -> Result<Ran, String> {
         return Err("an exact outcome case has no input".into());
     };
     let want = reply_of(reply);
-    let mut conn = Conn::new(&Setup::plain("datagram@2")).map_err(|s| format!("new: {s}"))?;
+    let mut conn = Conn::new(&Setup::plain("comline.call@2")).map_err(|s| format!("new: {s}"))?;
     let encoded = conn.reply(0, 0, want.0, want.1, &want.2, 256);
     check(
         encoded.status == COMLINE_OK && encoded.bytes.starts_with(&REPLY_HEADER),
@@ -480,14 +481,14 @@ fn outcome_case(case: &Case) -> Result<Ran, String> {
 
 // ── request ────────────────────────────────────────────────────────────────
 
-fn request_case(case: &Case, framing: &'static str) -> Result<Ran, String> {
+fn request_case(case: &Case, envelope: &'static str) -> Result<Ran, String> {
     let bytes = &case.bytes.0;
-    let mut conn = Conn::new(&Setup::plain(framing)).map_err(|s| format!("new: {s}"))?;
+    let mut conn = Conn::new(&Setup::plain(envelope)).map_err(|s| format!("new: {s}"))?;
 
     if case.expect == Expect::Reject {
         let fed = conn.feed(bytes);
         if fed.status != COMLINE_OK {
-            check(fed.status == COMLINE_ERR_FRAMING, || {
+            check(fed.status == COMLINE_ERR_ENVELOPE, || {
                 format!("feed gave {}", fed.status)
             })?;
             return Ok(Ran::Full);
@@ -527,7 +528,7 @@ fn request_case(case: &Case, framing: &'static str) -> Result<Ran, String> {
         })?;
         let mut frame = encoded.bytes.clone();
         if patched {
-            frame = with_request_id(framing, &frame, protocol, call_id, request_id)?;
+            frame = with_request_id(envelope, &frame, protocol, call_id, request_id)?;
         } else if !one_way {
             check(encoded.request_id == request_id, || {
                 format!("encoded as request {}", encoded.request_id)
@@ -539,7 +540,7 @@ fn request_case(case: &Case, framing: &'static str) -> Result<Ran, String> {
     }
 
     // Decode, on a fresh connection.
-    let mut peer = Conn::new(&Setup::plain(framing)).map_err(|s| format!("new: {s}"))?;
+    let mut peer = Conn::new(&Setup::plain(envelope)).map_err(|s| format!("new: {s}"))?;
     let fed = peer.feed(bytes);
     check(
         fed.status == COMLINE_OK
@@ -556,8 +557,8 @@ fn request_case(case: &Case, framing: &'static str) -> Result<Ran, String> {
             },
         || format!("feed gave {fed:?}"),
     )?;
-    match framing {
-        "datagram@2" | "datagram@3" => check(
+    match envelope {
+        "comline.call@2" | "comline.call@3" => check(
             fed.ev.flags & COMLINE_EVENT_HAS_PROTOCOL != 0
                 && fed.ev.flags & COMLINE_EVENT_CALL_BY_NAME == 0
                 && fed.ev.protocol == protocol
@@ -579,10 +580,10 @@ fn request_case(case: &Case, framing: &'static str) -> Result<Ran, String> {
 
 // ── peer refusal ───────────────────────────────────────────────────────────
 
-/// A refusal has its own status. What isn't one is `COMLINE_ERR_FRAMING`, or an
+/// A refusal has its own status. What isn't one is `COMLINE_ERR_ENVELOPE`, or an
 /// event of some other kind: it may be a reply, just not a refusal.
-fn peer_refusal_case(case: &Case, framing: &'static str) -> Result<Ran, String> {
-    let mut conn = Conn::new(&Setup::plain(framing)).map_err(|s| format!("new: {s}"))?;
+fn peer_refusal_case(case: &Case, envelope: &'static str) -> Result<Ran, String> {
+    let mut conn = Conn::new(&Setup::plain(envelope)).map_err(|s| format!("new: {s}"))?;
     let fed = conn.feed(&case.bytes.0);
     if case.expect == Expect::Reject {
         check(fed.status != COMLINE_ERR_PEER_REFUSED, || {
@@ -599,16 +600,16 @@ fn peer_refusal_case(case: &Case, framing: &'static str) -> Result<Ran, String> 
 
 // ── response ───────────────────────────────────────────────────────────────
 
-fn response_case(case: &Case, framing: &'static str) -> Result<Ran, String> {
+fn response_case(case: &Case, envelope: &'static str) -> Result<Ran, String> {
     let bytes = &case.bytes.0;
 
     if case.expect == Expect::Reject {
-        let mut conn = Conn::new(&Setup::plain(framing)).map_err(|s| format!("new: {s}"))?;
+        let mut conn = Conn::new(&Setup::plain(envelope)).map_err(|s| format!("new: {s}"))?;
         let fed = conn.feed(bytes);
         if fed.status != COMLINE_OK {
             // A refusal is no response, and has a status of its own.
             check(
-                fed.status == COMLINE_ERR_FRAMING || fed.status == COMLINE_ERR_PEER_REFUSED,
+                fed.status == COMLINE_ERR_ENVELOPE || fed.status == COMLINE_ERR_PEER_REFUSED,
                 || format!("feed gave {}", fed.status),
             )?;
             return Ok(Ran::Full);
@@ -629,7 +630,7 @@ fn response_case(case: &Case, framing: &'static str) -> Result<Ran, String> {
 
     // Encode: a reply carries the peer's request id, so nothing to drive.
     if case.expect == Expect::Exact {
-        let mut conn = Conn::new(&Setup::plain(framing)).map_err(|s| format!("new: {s}"))?;
+        let mut conn = Conn::new(&Setup::plain(envelope)).map_err(|s| format!("new: {s}"))?;
         let encoded = conn.reply(protocol, request_id, want.0, want.1, &want.2, 4096);
         check(encoded.status == COMLINE_OK, || {
             format!("encode gave {}", encoded.status)
@@ -643,7 +644,7 @@ fn response_case(case: &Case, framing: &'static str) -> Result<Ran, String> {
     check(request_id <= DRIVABLE, || {
         "a reply id too large to wait on".into()
     })?;
-    let mut caller = Conn::new(&Setup::plain(framing)).map_err(|s| format!("new: {s}"))?;
+    let mut caller = Conn::new(&Setup::plain(envelope)).map_err(|s| format!("new: {s}"))?;
     caller.spend_ids(0, request_id);
     let sent = caller.request(protocol, 0, b"call", true, b"null", 256);
     check(

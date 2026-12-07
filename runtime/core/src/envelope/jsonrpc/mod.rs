@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 use crate::contract::{
-    BufMut, Call, ConnectionFraming, Outcome, Frame, Framing, ProtocolNumber, Request,
+    BufMut, Call, ConnectionEnvelope, Envelope, Frame, Outcome, ProtocolNumber, Request,
     RequestCall, RuntimeError, WireFormat,
 };
 
@@ -10,14 +10,14 @@ mod read;
 mod write;
 
 use read::{
-    outcome_of, is_peer_refusal, method_of, one_outcome, params_of, parse, present, request_id,
+    is_peer_refusal, method_of, one_outcome, outcome_of, params_of, parse, present, request_id,
     ErrIn, Version,
 };
 use write::{put_request, put_request_body, put_u64};
 #[cfg(test)]
 mod tests;
 
-/// [JSON-RPC 2.0](https://www.jsonrpc.org/specification) framing — a
+/// [JSON-RPC 2.0](https://www.jsonrpc.org/specification) envelope — a
 /// **name-oriented**, human-readable frame. Pair it with
 /// [`Json`](crate::format::Json).
 ///
@@ -39,18 +39,18 @@ mod tests;
 /// which is what a non-Comline JSON-RPC peer already expects to see — the
 /// ordinal space stays entirely non-negative, so the two can never collide.
 ///
-/// It is also a [`ConnectionFraming`], for calls in both directions: a
+/// It is also a [`ConnectionEnvelope`], for calls in both directions: a
 /// message with a `method` is a request, any other a reply. A request names
 /// no protocol, only its method - bare (`send`) or qualified
 /// (`chat.Chat/send`), as the schema's `method_names` chose - which the
 /// receiver looks up among the protocols it provides. A one-way call is a
 /// notification: it has no `id`, and gets no reply.
 #[derive(Debug, Default, Clone, Copy)]
-pub struct JsonRpcFraming;
+pub struct JsonRpcEnvelope;
 
-impl Framing for JsonRpcFraming {
+impl Envelope for JsonRpcEnvelope {
     fn name(&self) -> &'static str {
-        crate::contract::FRAMING_JSONRPC
+        crate::contract::ENVELOPE_JSONRPC
     }
 
     fn encode_request<W, P>(
@@ -146,9 +146,9 @@ impl Framing for JsonRpcFraming {
     }
 }
 
-impl ConnectionFraming for JsonRpcFraming {
+impl ConnectionEnvelope for JsonRpcEnvelope {
     fn name(&self) -> &'static str {
-        crate::contract::FRAMING_JSONRPC
+        crate::contract::ENVELOPE_JSONRPC
     }
 
     fn encode_request<W, P>(

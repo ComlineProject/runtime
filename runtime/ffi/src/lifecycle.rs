@@ -2,10 +2,10 @@ use core::ptr;
 use std::panic::{self, AssertUnwindSafe};
 
 use crate::{
-    comline_comline2_config, comline_config, comline_connection, comline_status, guarded, input,
-    text, Framing, Handshake2, COMLINE_ERR_INVALID_ARGUMENT, COMLINE_ERR_UNKNOWN_FRAMING,
-    COMLINE_EXCHANGE_OFFER, COMLINE_EXCHANGE_SYMMETRIC, COMLINE_HANDSHAKE_COMLINE,
-    COMLINE_HANDSHAKE_COMLINE2, COMLINE_HANDSHAKE_NONE, COMLINE_MAX_FRAME_CEILING,
+    comline_config, comline_connection, comline_handshake2_config, comline_status, guarded, input,
+    text, Envelope, Handshake2, COMLINE_ERR_INVALID_ARGUMENT, COMLINE_ERR_UNKNOWN_ENVELOPE,
+    COMLINE_EXCHANGE_OFFER, COMLINE_EXCHANGE_SYMMETRIC, COMLINE_HANDSHAKE_NONE,
+    COMLINE_HANDSHAKE_V1, COMLINE_HANDSHAKE_V2, COMLINE_MAX_FRAME_CEILING,
     COMLINE_NEWER_CONSUMER_DEGRADE, COMLINE_NEWER_CONSUMER_REFUSE, COMLINE_OK,
     COMLINE_SAME_VERSION_DIFFERS_REFUSE, COMLINE_SAME_VERSION_DIFFERS_WARN, COMLINE_SCOPE_PACKAGE,
     COMLINE_SCOPE_PROTOCOL,
@@ -13,10 +13,10 @@ use crate::{
 use comline_runtime::connection::State;
 use comline_runtime::contract::stream::DEFAULT_MAX_FRAME;
 use comline_runtime::contract::{
-    HandshakeFrame, Side, FRAMING_DATAGRAM2, FRAMING_DATAGRAM3, FRAMING_JSONRPC,
+    HandshakeFrame, Side, ENVELOPE_CALL2, ENVELOPE_CALL3, ENVELOPE_JSONRPC,
 };
-use comline_runtime::handshake::comline2::{
-    Comline2, Exchange, Message, NewerConsumer, Params, SameVersionDiffers, Scope,
+use comline_runtime::handshake::v2::{
+    Exchange, Message, NewerConsumer, Params, SameVersionDiffers, Scope, V2,
 };
 
 /// Make a connection from `cfg`, into `*out`. The one allocation the library
@@ -26,7 +26,7 @@ use comline_runtime::handshake::comline2::{
 /// Errors: `COMLINE_ERR_INVALID_ARGUMENT` (a null pointer, a name that isn't
 /// UTF-8, a field outside its values, `max_frame` above the ceiling,
 /// `*out` overlapping the config or its names) or
-/// `COMLINE_ERR_UNKNOWN_FRAMING`. `*out` is null on any error, unless it
+/// `COMLINE_ERR_UNKNOWN_ENVELOPE`. `*out` is null on any error, unless it
 /// overlaps an input, when it is left as it was.
 ///
 /// # Safety
@@ -41,24 +41,24 @@ pub unsafe extern "C" fn comline_connection_new(
     unsafe { connection_new(cfg, ptr::null(), out) }
 }
 
-/// [`comline_connection_new`] for a `comline@2` connection: `cfg->handshake`
-/// must be `COMLINE_HANDSHAKE_COMLINE2`, and `comline2` holds its facts and
-/// parameters. `cfg->ir_hash` and `cfg->capabilities` aren't read: `comline@2`
+/// [`comline_connection_new`] for a `comline.handshake@2` connection: `cfg->handshake`
+/// must be `COMLINE_HANDSHAKE_V2`, and `handshake2` holds its facts and
+/// parameters. `cfg->ir_hash` and `cfg->capabilities` aren't read: `comline.handshake@2`
 /// carries neither.
 ///
 /// Errors: as `comline_connection_new`, and `COMLINE_ERR_INVALID_ARGUMENT` for
 /// a `hello` that isn't an encoded hello message or a field outside its values.
 ///
 /// # Safety
-/// As `comline_connection_new`; `comline2` is null or a valid
-/// `comline_comline2_config` whose `hello` satisfies `hello_len`.
+/// As `comline_connection_new`; `handshake2` is null or a valid
+/// `comline_handshake2_config` whose `hello` satisfies `hello_len`.
 #[no_mangle]
-pub unsafe extern "C" fn comline_connection_new_comline2(
+pub unsafe extern "C" fn comline_connection_new_handshake2(
     cfg: *const comline_config,
-    comline2: *const comline_comline2_config,
+    handshake2: *const comline_handshake2_config,
     out: *mut *mut comline_connection,
 ) -> comline_status {
-    if comline2.is_null() {
+    if handshake2.is_null() {
         if !out.is_null() {
             // SAFETY: checked non-null; the caller's contract.
             unsafe { out.write(ptr::null_mut()) };
@@ -66,16 +66,16 @@ pub unsafe extern "C" fn comline_connection_new_comline2(
         return COMLINE_ERR_INVALID_ARGUMENT;
     }
     // SAFETY: the caller's contract.
-    unsafe { connection_new(cfg, comline2, out) }
+    unsafe { connection_new(cfg, handshake2, out) }
 }
 
-/// Makes a connection, with `comline2` for a `comline@2` one (else null).
+/// Makes a connection, with `handshake2` for a `comline.handshake@2` one (else null).
 ///
 /// # Safety
-/// As `comline_connection_new_comline2`.
+/// As `comline_connection_new_handshake2`.
 unsafe fn connection_new(
     cfg: *const comline_config,
-    comline2: *const comline_comline2_config,
+    handshake2: *const comline_handshake2_config,
     out: *mut *mut comline_connection,
 ) -> comline_status {
     guarded(|| {
@@ -87,7 +87,7 @@ unsafe fn connection_new(
             unsafe { out.write(ptr::null_mut()) };
             return COMLINE_ERR_INVALID_ARGUMENT;
         }
-        if !disjoint!(writes[(out, 1)], reads[(cfg, 1), (comline2, 1)]) {
+        if !disjoint!(writes[(out, 1)], reads[(cfg, 1), (handshake2, 1)]) {
             return COMLINE_ERR_INVALID_ARGUMENT;
         }
         // SAFETY: checked non-null and apart; the caller's contract.
@@ -95,7 +95,7 @@ unsafe fn connection_new(
         if !disjoint!(
             writes [(out, 1)],
             reads [
-                (cfg.framing, cfg.framing_len),
+                (cfg.envelope, cfg.envelope_len),
                 (cfg.wire_format, cfg.wire_format_len),
             ]
         ) {
@@ -104,9 +104,9 @@ unsafe fn connection_new(
         // SAFETY: checked non-null and apart; the caller's contract.
         unsafe { out.write(ptr::null_mut()) };
         // SAFETY: the caller's contract.
-        let (Some(framing_name), Some(wire_format)) = (unsafe {
+        let (Some(envelope_name), Some(wire_format)) = (unsafe {
             (
-                text(cfg.framing, cfg.framing_len),
+                text(cfg.envelope, cfg.envelope_len),
                 text(cfg.wire_format, cfg.wire_format_len),
             )
         }) else {
@@ -123,28 +123,28 @@ unsafe fn connection_new(
         if cfg._reserved != 0 || cfg.max_frame > COMLINE_MAX_FRAME_CEILING {
             return COMLINE_ERR_INVALID_ARGUMENT;
         }
-        let framing = match framing_name {
-            FRAMING_DATAGRAM2 => Framing::Datagram2,
-            FRAMING_DATAGRAM3 => Framing::Datagram3,
-            FRAMING_JSONRPC => Framing::JsonRpc,
-            _ => return COMLINE_ERR_UNKNOWN_FRAMING,
+        let envelope = match envelope_name {
+            ENVELOPE_CALL2 => Envelope::Call2,
+            ENVELOPE_CALL3 => Envelope::Call3,
+            ENVELOPE_JSONRPC => Envelope::JsonRpc,
+            _ => return COMLINE_ERR_UNKNOWN_ENVELOPE,
         };
         let ours = match cfg.handshake {
-            COMLINE_HANDSHAKE_COMLINE if comline2.is_null() => Some(HandshakeFrame::new(
+            COMLINE_HANDSHAKE_V1 if handshake2.is_null() => Some(HandshakeFrame::new(
                 cfg.ir_hash,
                 wire_format,
-                framing_name,
+                envelope_name,
                 cfg.capabilities,
             )),
-            COMLINE_HANDSHAKE_NONE if comline2.is_null() => None,
-            COMLINE_HANDSHAKE_COMLINE2 if !comline2.is_null() => None,
+            COMLINE_HANDSHAKE_NONE if handshake2.is_null() => None,
+            COMLINE_HANDSHAKE_V2 if !handshake2.is_null() => None,
             _ => return COMLINE_ERR_INVALID_ARGUMENT,
         };
-        let comline2 = if comline2.is_null() {
+        let handshake2 = if handshake2.is_null() {
             None
         } else {
             // SAFETY: checked non-null; the caller's contract.
-            let c = unsafe { &*comline2 };
+            let c = unsafe { &*handshake2 };
             if !disjoint!(writes[(out, 1)], reads[(c.hello, c.hello_len)]) {
                 return COMLINE_ERR_INVALID_ARGUMENT;
             }
@@ -152,12 +152,12 @@ unsafe fn connection_new(
             let Some(hello) = (unsafe { input(c.hello, c.hello_len) }) else {
                 return COMLINE_ERR_INVALID_ARGUMENT;
             };
-            let Some(handshake) = handshake2(c, hello) else {
+            let Some(handshake) = handshake2_of(c, hello) else {
                 return COMLINE_ERR_INVALID_ARGUMENT;
             };
             Some(Box::new(handshake))
         };
-        let settled = ours.is_none() && comline2.is_none();
+        let settled = ours.is_none() && handshake2.is_none();
         let max_frame = match cfg.max_frame {
             0 => DEFAULT_MAX_FRAME,
             // At most the ceiling, so it fits a `usize` on every target.
@@ -171,9 +171,9 @@ unsafe fn connection_new(
         };
         let conn = Box::new(comline_connection {
             state,
-            framing,
+            envelope,
             ours,
-            comline2,
+            handshake2,
             sent: settled,
             received: settled,
             closed: false,
@@ -211,7 +211,7 @@ pub unsafe extern "C" fn comline_connection_free(conn: *mut comline_connection) 
 }
 
 /// A [`Handshake2`] from its config, or `None` for a field outside its values.
-fn handshake2(c: &comline_comline2_config, hello: &[u8]) -> Option<Handshake2> {
+fn handshake2_of(c: &comline_handshake2_config, hello: &[u8]) -> Option<Handshake2> {
     if c._reserved != [0; 3] {
         return None;
     }
@@ -241,7 +241,7 @@ fn handshake2(c: &comline_comline2_config, hello: &[u8]) -> Option<Handshake2> {
         },
     };
     Some(Handshake2::new(
-        Comline2::new(params, hello),
+        V2::new(params, hello),
         Side::from_code(c.side)?,
     ))
 }

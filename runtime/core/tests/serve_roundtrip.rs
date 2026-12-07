@@ -1,13 +1,13 @@
 //! A call over a real (in-process) transport: the client hand-frames a request
-//! with `DatagramFraming`, the `Server` on another thread reads it, dispatches,
-//! and frames the response. Exercises `Framing` + `transport::InMemory` +
+//! with `Call1Envelope`, the `Server` on another thread reads it, dispatches,
+//! and frames the response. Exercises `Envelope` + `transport::InMemory` +
 //! `serve::Server` together.
 #![cfg(feature = "std")]
 
 use std::thread;
 
 use comline_runtime::contract::{
-    Call, DatagramFraming, Dispatch, Outcome, Framing, Kind, Reply, RuntimeError, WireFormat,
+    Call, Call1Envelope, Dispatch, Envelope, Kind, Outcome, Reply, RuntimeError, WireFormat,
 };
 use comline_runtime::format::MsgPack;
 use comline_runtime::serve::Server;
@@ -76,7 +76,7 @@ fn a_call_round_trips_over_the_transport() {
 
     // client: frame `hello("world")` as request #1
     let mut request = Vec::new();
-    DatagramFraming
+    Call1Envelope
         .encode_request(
             Call::from(0),
             1,
@@ -90,7 +90,7 @@ fn a_call_round_trips_over_the_transport() {
     // client: read the response
     let mut frame = Vec::new();
     client.recv(&mut frame).unwrap();
-    let (request_id, outcome) = DatagramFraming.decode_response(&frame).unwrap();
+    let (request_id, outcome) = Call1Envelope.decode_response(&frame).unwrap();
     assert_eq!(request_id, 1);
 
     let reply: String = match outcome {
@@ -121,7 +121,7 @@ fn an_unknown_call_is_answered_with_a_fault_and_the_loop_survives() {
 
     let frame_for = |ordinal: u16, request_id: u64| {
         let mut request = Vec::new();
-        DatagramFraming
+        Call1Envelope
             .encode_request(
                 Call::from(ordinal),
                 request_id,
@@ -138,7 +138,7 @@ fn an_unknown_call_is_answered_with_a_fault_and_the_loop_survives() {
     let mut frame = Vec::new();
     client.recv(&mut frame).unwrap();
     assert_eq!(
-        DatagramFraming.decode_response(&frame),
+        Call1Envelope.decode_response(&frame),
         Some((1, Outcome::Fault)),
     );
 
@@ -146,7 +146,7 @@ fn an_unknown_call_is_answered_with_a_fault_and_the_loop_survives() {
     client.send(&frame_for(0, 2)).unwrap();
     frame.clear();
     client.recv(&mut frame).unwrap();
-    let (request_id, outcome) = DatagramFraming.decode_response(&frame).unwrap();
+    let (request_id, outcome) = Call1Envelope.decode_response(&frame).unwrap();
     assert_eq!(request_id, 2);
     let reply: String = match outcome {
         Outcome::Ok(payload) => MsgPack.decode(payload).unwrap(),
@@ -171,7 +171,7 @@ fn undecodable_params_are_answered_with_a_fault() {
             .unwrap();
     });
 
-    // A well-formed datagram header addressing `hello`, with garbage params.
+    // A well-formed `comline.call` header addressing `hello`, with garbage params.
     let mut request = Vec::new();
     request.extend_from_slice(&0u16.to_le_bytes());
     request.extend_from_slice(&4u64.to_le_bytes());
@@ -181,7 +181,7 @@ fn undecodable_params_are_answered_with_a_fault() {
     let mut frame = Vec::new();
     client.recv(&mut frame).unwrap();
     assert_eq!(
-        DatagramFraming.decode_response(&frame),
+        Call1Envelope.decode_response(&frame),
         Some((4, Outcome::Fault)),
     );
 

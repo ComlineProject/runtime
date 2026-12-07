@@ -4,7 +4,7 @@
 
 //! The twin of the `sizes_vs_core` fuzz target, on stable and by `cargo test`
 //! (`PROPTEST_CASES` raises the count): `comline-core`'s byte ranges and
-//! witnesses for a type, held to the real encoders in `packed@1`, `msgpack@1`
+//! witnesses for a type, held to the real encoders in `comline.packed@1`, `msgpack@1`
 //! and `json@1`. The check is `comline_runtime_fuzz::sizes`'s, the same one
 //! the target runs.
 //!
@@ -46,7 +46,9 @@ fn len(format: &str, value: &Value) -> usize {
 }
 
 fn range(schema: &Schema, ty: &Ty, format: &str) -> size::Range {
-    let rules = size::rules(format).unwrap();
+    let rules = size::rules(format)
+        .or_else(|| size::rules(comline_runtime_fuzz::sizes::core_name(format)))
+        .unwrap();
     size::range(&ty.to_ref(schema), rules, schema, ()).expect("core sizes it")
 }
 
@@ -140,12 +142,12 @@ fn msgpack_array_headers_of_every_width() {
 }
 
 /// A string's length is a varint of one to four bytes (up to 127, 16383,
-/// 2^21 - 1, 2^28 - 1) in `packed@1`, and a `str` header of one to five in
+/// 2^21 - 1, 2^28 - 1) in `comline.packed@1`, and a `str` header of one to five in
 /// `msgpack@1`; the longest string a type allows is a witness core builds,
 /// and it must be exact in every format.
 #[test]
 fn string_length_headers_of_every_width() {
-    // (characters, the varint's bytes for the longest string in `packed@1`)
+    // (characters, the varint's bytes for the longest string in `comline.packed@1`)
     for (chars, varint) in [
         (31u64, 1),
         (32, 2),
@@ -164,7 +166,7 @@ fn string_length_headers_of_every_width() {
         assert!(reach.exact_max >= FORMATS.len() as u32, "char[max {chars}]: no max witness: {reach:?}");
         let r = range(&schema, &ty, FORMAT_PACKED);
         assert_eq!(r.max, Some(chars * 4 + varint));
-        assert_eq!(len(FORMAT_PACKED, &longest) as u64, chars * 4 + varint, "char[max {chars}] in packed@1");
+        assert_eq!(len(FORMAT_PACKED, &longest) as u64, chars * 4 + varint, "char[max {chars}] in comline.packed@1");
         // And one character at a time, `a` each: a different header.
         let ascii = Value::String("a".repeat(chars as usize));
         hold(&schema, &ty, &[("an ASCII string", ascii)]);
@@ -196,7 +198,7 @@ fn array_count_varints_of_every_width() {
         let value = Value::Array(vec![Value::U8(0); count as usize]);
         assert_eq!(len(FORMAT_PACKED, &value) as u64, header + count);
         let r = range(&schema, &ty, FORMAT_PACKED);
-        assert_eq!(r.max, Some(header + count), "u8[max {count}] in packed@1");
+        assert_eq!(r.max, Some(header + count), "u8[max {count}] in comline.packed@1");
         let r = range(&schema, &ty, FORMAT_MSGPACK);
         let tag = if count > 65535 { 5 } else { 3 };
         assert_eq!(r.max, Some(tag + count * 2), "u8[max {count}] in msgpack@1");

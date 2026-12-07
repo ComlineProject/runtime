@@ -1,17 +1,17 @@
 use serde::Serialize;
 
-use super::{Call, Framing, Request, RequestCall};
+use super::{Call, Envelope, Request, RequestCall};
 use crate::contract::{BufMut, Outcome, RuntimeError, WireFormat};
 
 /// `no_std`, allocation-free. Request `[call_id u16 LE][request_id u64 LE]
 /// [params…]`; response `[request_id u64 LE][outcome…]` where the outcome is
 /// the tag-byte [`Outcome`] form.
 #[derive(Debug, Default, Clone, Copy)]
-pub struct DatagramFraming;
+pub struct Call1Envelope;
 
-impl Framing for DatagramFraming {
+impl Envelope for Call1Envelope {
     fn name(&self) -> &'static str {
-        crate::contract::FRAMING_DATAGRAM
+        crate::contract::ENVELOPE_CALL1
     }
 
     fn encode_request<W, P>(

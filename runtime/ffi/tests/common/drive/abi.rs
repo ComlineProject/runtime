@@ -2,7 +2,7 @@ use std::ptr;
 
 use super::status::{FEED, PLAIN, REPLY, REQUEST, START};
 use super::{Config, PLENTY, SENTINEL, SENTINEL_BYTE};
-use comline_runtime::contract::FRAMING_JSONRPC;
+use comline_runtime::contract::ENVELOPE_JSONRPC;
 use comline_runtime_ffi::*;
 
 /// What one `start` or `encode_*` call gave.
@@ -61,8 +61,8 @@ impl Ffi {
             ir_hash: config.ir_hash,
             wire_format: ptr_of(&config.wire_format),
             wire_format_len: config.wire_format.len(),
-            framing: ptr_of(&config.framing),
-            framing_len: config.framing.len(),
+            envelope: ptr_of(&config.envelope),
+            envelope_len: config.envelope.len(),
             max_frame: config.max_frame,
             capabilities: config.capabilities,
             max_waiting: config.max_waiting,
@@ -82,7 +82,7 @@ impl Ffi {
             conn,
             out: vec![0; PLENTY + SENTINEL],
             allocations,
-            jsonrpc: config.framing == FRAMING_JSONRPC.as_bytes(),
+            jsonrpc: config.envelope == ENVELOPE_JSONRPC.as_bytes(),
         };
         (status, Some(ffi))
     }
@@ -304,7 +304,7 @@ impl Ffi {
 }
 
 /// Whether `jsonrpc@1`'s decode is known to allocate on `frame`, which fed
-/// with `status`. The framing parses with serde_json, which allocates:
+/// with `status`. The envelope parses with serde_json, which allocates:
 /// - for any error, which it boxes (so for every refused frame);
 /// - to unescape a member name (`"js\u006erpc"`) into its scratch `Vec`;
 /// - to skip or borrow a value with brackets inside brackets (`[[1]]` as
@@ -314,7 +314,9 @@ impl Ffi {
 /// These break the rule that nothing allocates after
 /// `comline_connection_new`; they are the core's bugs, not the rule's.
 fn serde_json_allocates(status: comline_status, frame: &[u8]) -> bool {
-    if status == COMLINE_ERR_FRAMING || status == COMLINE_ERR_PEER_REFUSED || frame.contains(&b'\\')
+    if status == COMLINE_ERR_ENVELOPE
+        || status == COMLINE_ERR_PEER_REFUSED
+        || frame.contains(&b'\\')
     {
         return true;
     }

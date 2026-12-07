@@ -1,7 +1,7 @@
 //! Handshakes on an async connection: a custom [`AsyncHandshake`] runs on
 //! both ends through `connect_with` / `accept_with` and a call goes through
 //! after it, a refusing one refuses the connection, `none` sends nothing, and
-//! `comline@1` over async sends exactly the bytes the blocking handshake
+//! `comline.handshake@1` over async sends exactly the bytes the blocking handshake
 //! does: the conformance vectors.
 #![cfg(feature = "async")]
 
@@ -10,11 +10,11 @@ use std::thread;
 use comline_runtime::connection::{Answer, AsyncConnection, AsyncDispatch, AsyncPeer};
 use comline_runtime::transport::{async_duplex, AsyncTransport};
 use comline_runtime::contract::{
-    Call, ConnectionFraming, Datagram2Framing, Outcome, Kind, RuntimeError, WireFormat, HANDSHAKE_COMLINE,
+    Call, ConnectionEnvelope, Call2Envelope, Outcome, Kind, RuntimeError, WireFormat, HANDSHAKE_1,
     HANDSHAKE_NONE,
 };
 use comline_runtime::format::MsgPack;
-use comline_runtime::handshake::{AsyncHandshake, ComlineHandshake, Facts, Handshake, NoHandshake};
+use comline_runtime::handshake::{AsyncHandshake, Handshake1, Facts, Handshake, NoHandshake};
 use comline_runtime::transport::{duplex, Transport};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
@@ -110,8 +110,8 @@ async fn a_custom_handshake_runs_on_both_ends_then_calls_go_through() {
     let (dialler, acceptor) = async_duplex();
     let (mut ours, mut theirs) = (Hello::default(), Hello::default());
     let (client, server) = tokio::join!(
-        AsyncConnection::connect_with(dialler, MsgPack, Datagram2Framing, &mut ours, IR_HASH),
-        AsyncConnection::accept_with(acceptor, MsgPack, Datagram2Framing, &mut theirs, IR_HASH),
+        AsyncConnection::connect_with(dialler, MsgPack, Call2Envelope, &mut ours, IR_HASH),
+        AsyncConnection::accept_with(acceptor, MsgPack, Call2Envelope, &mut theirs, IR_HASH),
     );
     assert!(ours.ran && theirs.ran);
     assert_eq!(AsyncHandshake::name(&ours), "com.acme.hello@1");
@@ -123,8 +123,8 @@ async fn a_custom_handshake_that_refuses_refuses_the_connection() {
     let (dialler, acceptor) = async_duplex();
     let (mut ours, mut theirs) = (Hello::default(), Hello::default());
     let (client, server) = tokio::join!(
-        AsyncConnection::connect_with(dialler, MsgPack, Datagram2Framing, &mut ours, 1),
-        AsyncConnection::accept_with(acceptor, MsgPack, Datagram2Framing, &mut theirs, 2),
+        AsyncConnection::connect_with(dialler, MsgPack, Call2Envelope, &mut ours, 1),
+        AsyncConnection::accept_with(acceptor, MsgPack, Call2Envelope, &mut theirs, 2),
     );
     assert_eq!(client.err(), Some(RuntimeError::Handshake));
     assert_eq!(server.err(), Some(RuntimeError::Handshake));
@@ -132,14 +132,14 @@ async fn a_custom_handshake_that_refuses_refuses_the_connection() {
 
 #[tokio::test]
 async fn the_official_handshakes_run_through_the_with_constructors() {
-    assert_eq!(AsyncHandshake::name(&ComlineHandshake), HANDSHAKE_COMLINE);
+    assert_eq!(AsyncHandshake::name(&Handshake1), HANDSHAKE_1);
     assert_eq!(AsyncHandshake::name(&NoHandshake), HANDSHAKE_NONE);
 
     let (dialler, acceptor) = async_duplex();
-    let (mut ours, mut theirs) = (ComlineHandshake, ComlineHandshake);
+    let (mut ours, mut theirs) = (Handshake1, Handshake1);
     let (client, server) = tokio::join!(
-        AsyncConnection::connect_with(dialler, MsgPack, Datagram2Framing, &mut ours, IR_HASH),
-        AsyncConnection::accept_with(acceptor, MsgPack, Datagram2Framing, &mut theirs, IR_HASH),
+        AsyncConnection::connect_with(dialler, MsgPack, Call2Envelope, &mut ours, IR_HASH),
+        AsyncConnection::accept_with(acceptor, MsgPack, Call2Envelope, &mut theirs, IR_HASH),
     );
     assert_eq!(bump_over(client.unwrap(), server.unwrap()).await, 42);
 
@@ -147,8 +147,8 @@ async fn the_official_handshakes_run_through_the_with_constructors() {
     let (dialler, acceptor) = async_duplex();
     let (mut ours, mut theirs) = (NoHandshake, NoHandshake);
     let (client, server) = tokio::join!(
-        AsyncConnection::connect_with(dialler, MsgPack, Datagram2Framing, &mut ours, IR_HASH),
-        AsyncConnection::accept_with(acceptor, MsgPack, Datagram2Framing, &mut theirs, 999),
+        AsyncConnection::connect_with(dialler, MsgPack, Call2Envelope, &mut ours, IR_HASH),
+        AsyncConnection::accept_with(acceptor, MsgPack, Call2Envelope, &mut theirs, 999),
     );
     assert_eq!(bump_over(client.unwrap(), server.unwrap()).await, 42);
 }
@@ -173,7 +173,7 @@ struct Case {
 #[derive(Deserialize)]
 struct Input {
     capabilities: u32,
-    framing: String,
+    envelope: String,
     ir_hash: String,
     wire_format: String,
 }
@@ -182,7 +182,7 @@ fn hex(s: &str) -> Vec<u8> {
     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
 }
 
-/// What `comline@1` sends over a blocking transport for `local`: the peer
+/// What `comline.handshake@1` sends over a blocking transport for `local`: the peer
 /// end reads it and echoes it back so the exchange completes.
 fn sync_bytes(local: Facts<'_>) -> Vec<u8> {
     let (mut ours, mut peer) = duplex();
@@ -192,7 +192,7 @@ fn sync_bytes(local: Facts<'_>) -> Vec<u8> {
         peer.send(&frame).unwrap();
         frame
     });
-    Handshake::initiate(&mut ComlineHandshake, &mut ours, &local).unwrap();
+    Handshake::initiate(&mut Handshake1, &mut ours, &local).unwrap();
     echo.join().unwrap()
 }
 
@@ -206,9 +206,9 @@ async fn async_bytes(local: Facts<'_>, respond: bool) -> Vec<u8> {
     };
     let run = async {
         if respond {
-            AsyncHandshake::respond(&mut ComlineHandshake, &mut ours, &local).await
+            AsyncHandshake::respond(&mut Handshake1, &mut ours, &local).await
         } else {
-            AsyncHandshake::initiate(&mut ComlineHandshake, &mut ours, &local).await
+            AsyncHandshake::initiate(&mut Handshake1, &mut ours, &local).await
         }
     };
     let (ran, frame) = tokio::join!(run, echo);
@@ -219,7 +219,7 @@ async fn async_bytes(local: Facts<'_>, respond: bool) -> Vec<u8> {
 #[tokio::test]
 async fn comline_handshake_over_async_sends_the_vector_bytes() {
     let vectors: Vectors =
-        serde_json::from_str(include_str!("../../conformance/spec/vectors/handshake.json")).unwrap();
+        serde_json::from_str(include_str!("../../conformance/spec/vectors/handshake-1.json")).unwrap();
     assert!(!vectors.cases.is_empty());
     let (mut sent, mut rejected, mut checked) = (0, 0, 0);
     for case in &vectors.cases {
@@ -227,11 +227,11 @@ async fn comline_handshake_over_async_sends_the_vector_bytes() {
         if case.op == "handshake_check" {
             // Our facts, the peer's frame: the async exchange agrees or refuses.
             let i = case.input.as_ref().expect("a check has our facts");
-            let local = Facts::new(i.ir_hash.parse().unwrap(), &i.wire_format, &i.framing)
+            let local = Facts::new(i.ir_hash.parse().unwrap(), &i.wire_format, &i.envelope)
                 .with_capabilities(i.capabilities);
             let (mut ours, mut peer) = async_duplex();
             peer.send(expected).await.unwrap();
-            let ran = AsyncHandshake::respond(&mut ComlineHandshake, &mut ours, &local).await;
+            let ran = AsyncHandshake::respond(&mut Handshake1, &mut ours, &local).await;
             if case.expect.as_deref() == Some("reject") {
                 assert_eq!(ran, Err(RuntimeError::Handshake), "{}", case.id);
             } else {
@@ -243,14 +243,14 @@ async fn comline_handshake_over_async_sends_the_vector_bytes() {
         let Some(i) = &case.input else {
             // A frame no peer may send: the async exchange refuses it.
             let (mut ours, mut peer) = async_duplex();
-            let local = Facts::new(IR_HASH, MsgPack.name(), Datagram2Framing.name());
+            let local = Facts::new(IR_HASH, MsgPack.name(), Call2Envelope.name());
             peer.send(expected).await.unwrap();
-            let refused = AsyncHandshake::respond(&mut ComlineHandshake, &mut ours, &local).await;
+            let refused = AsyncHandshake::respond(&mut Handshake1, &mut ours, &local).await;
             assert_eq!(refused, Err(RuntimeError::Handshake), "{}", case.id);
             rejected += 1;
             continue;
         };
-        let local = Facts::new(i.ir_hash.parse().unwrap(), &i.wire_format, &i.framing)
+        let local = Facts::new(i.ir_hash.parse().unwrap(), &i.wire_format, &i.envelope)
             .with_capabilities(i.capabilities);
         assert_eq!(sync_bytes(local), expected, "{}: blocking", case.id);
         assert_eq!(async_bytes(local, false).await, expected, "{}: async initiate", case.id);

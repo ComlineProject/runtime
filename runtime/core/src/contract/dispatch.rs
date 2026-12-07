@@ -4,7 +4,7 @@ use crate::contract::{BufMut, Peer, RuntimeError, WireFormat};
 ///
 /// `Id` is the compact form — a function's position in its protocol's
 /// declaration order, which is append-only. `Named` is for name-oriented
-/// framings (JSON-RPC) and diagnostics; the `&'static str` comes from generated
+/// envelopes (JSON-RPC) and diagnostics; the `&'static str` comes from generated
 /// `calls_names()`, never an owned `String`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -28,9 +28,9 @@ impl Kind {
     }
 }
 
-/// What a dispatched call produced. Framing-agnostic: the dispatcher calls
+/// What a dispatched call produced. Envelope-agnostic: the dispatcher calls
 /// [`ok`](Reply::ok), [`err`](Reply::err) or [`fault`](Reply::fault) exactly
-/// once, or none of them for a one-way call. The framing then wraps the
+/// once, or none of them for a one-way call. The envelope then wraps the
 /// accumulated body.
 pub struct Reply<'a> {
     body: &'a mut dyn BufMut,
@@ -92,7 +92,7 @@ impl<'a> Reply<'a> {
 /// to it.
 pub trait Dispatch {
     /// The protocol's function names, in declaration order — so a name-oriented
-    /// framing's method name can be resolved to an ordinal. The generated
+    /// envelope's method name can be resolved to an ordinal. The generated
     /// dispatcher returns its `<PROTO>_CALLS` constant.
     fn calls(&self) -> &'static [&'static str];
 

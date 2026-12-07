@@ -6,10 +6,10 @@ use crate::contract::{
     put_varint, take_varint, BufMut, Reason, RuntimeError, Side, HANDSHAKE_MAGIC,
 };
 
-use super::facts::{Encoding, EncodingKind, Hash128, Hello, PackageVersion, Protocol, Release};
+use super::facts::{Hash128, Hello, PackageVersion, Protocol, Release, WireEntry, WireKind};
 use super::Exchange;
 
-/// The handshake version byte. `comline@1`'s frames carry 1.
+/// The handshake version byte. `comline.handshake@1`'s frames carry 1.
 const VERSION: u8 = 2;
 
 const HELLO: u8 = 1;
@@ -93,16 +93,16 @@ pub enum Verdict {
     Refuse(Refusal),
 }
 
-/// A `comline@2` message. Every one starts `"CO"`, the version byte `2`
+/// A `comline.handshake@2` message. Every one starts `"CO"`, the version byte `2`
 /// and a type byte; numbers are unsigned LEB128 varints in their shortest
 /// form; a hash is 16 bytes; a release is three varints. A message ends
 /// where its fields do: trailing bytes are malformed.
 ///
 /// - **Hello** (type 1): `[exchange u8][package id 16][version: major,
-///   minor, patch varints, pre-release length varint + UTF-8][encodings:
+///   minor, patch varints, pre-release length varint + UTF-8][wire:
 ///   count, then each kind u8 + param hash 16][protocols: count, then each
 ///   number, line (3 varints), shape hash 16, functions: count + numbers]`.
-///   Encodings ascend by (kind, hash); protocols and functions by number.
+///   Wire entries ascend by (kind, hash); protocols and functions by number.
 /// - **Answer** (type 2): `[0][version][count, then each number + status
 ///   u8: 0 accepted, 1 accepted with the shape differing, each followed by
 ///   the missing functions (count + numbers); 2 refused + reason u8]`, or
@@ -164,8 +164,8 @@ impl Message {
                 out.put_u8(h.exchange.code());
                 out.put_slice(&h.package_id.0);
                 put_version(&h.version, out);
-                put_u32(h.encodings.len() as u32, out);
-                for e in &h.encodings {
+                put_u32(h.wire.len() as u32, out);
+                for e in &h.wire {
                     out.put_u8(e.kind as u8);
                     out.put_slice(&e.param_hash.0);
                 }
@@ -239,7 +239,7 @@ impl Message {
 
     /// Parse one. `Err(Reason::HandshakeVersion)` for a frame of another
     /// version of the handshake (`"CO"` and another version byte, such as a
-    /// `comline@1` frame); `Err(Reason::Malformed)` for anything else that
+    /// `comline.handshake@1` frame); `Err(Reason::Malformed)` for anything else that
     /// isn't a well-formed message in canonical form.
     pub fn decode(bytes: &[u8]) -> Result<Message, Reason> {
         match bytes {
@@ -358,16 +358,16 @@ impl Reader<'_> {
                 let package_id = self.hash()?;
                 let version = self.version()?;
                 let n = self.count()?;
-                let mut encodings: Vec<Encoding> = Vec::with_capacity(n);
+                let mut wire: Vec<WireEntry> = Vec::with_capacity(n);
                 for _ in 0..n {
-                    let e = Encoding {
-                        kind: EncodingKind::from_code(self.u8()?)?,
+                    let e = WireEntry {
+                        kind: WireKind::from_code(self.u8()?)?,
                         param_hash: self.hash()?,
                     };
-                    if encodings.last().is_some_and(|last| *last >= e) {
+                    if wire.last().is_some_and(|last| *last >= e) {
                         return None;
                     }
-                    encodings.push(e);
+                    wire.push(e);
                 }
                 let n = self.count()?;
                 let mut protocols: Vec<Protocol> = Vec::with_capacity(n);
@@ -387,7 +387,7 @@ impl Reader<'_> {
                     exchange,
                     package_id,
                     version,
-                    encodings,
+                    wire,
                     protocols,
                 })
             }

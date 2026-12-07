@@ -64,9 +64,9 @@ fn an_id_is_written_in_decimal() {
 
 #[test]
 fn request_round_trips() {
-    let f = JsonRpcFraming;
+    let f = JsonRpcEnvelope;
     let mut frame = Vec::new();
-    Framing::encode_request(
+    Envelope::encode_request(
         &f,
         Call::new(0, "greet"),
         1,
@@ -91,7 +91,7 @@ fn request_round_trips() {
 /// `params` out, whether `()`, empty bytes or `null`.
 #[test]
 fn a_request_framed_around_its_params_bytes_matches() {
-    let f = JsonRpcFraming;
+    let f = JsonRpcEnvelope;
     for (params, bytes) in [
         (&(7u32, "x") as &dyn erased::Params, &br#"[7,"x"]"#[..]),
         (&(), &b""[..]),
@@ -99,13 +99,15 @@ fn a_request_framed_around_its_params_bytes_matches() {
         for one_way in [false, true] {
             let (mut generic, mut body) = (Vec::new(), Vec::new());
             params.encode(&f, one_way, &mut generic);
-            ConnectionFraming::encode_request_body(&f, 0, 0, "greet", 1, one_way, bytes, &mut body);
+            ConnectionEnvelope::encode_request_body(
+                &f, 0, 0, "greet", 1, one_way, bytes, &mut body,
+            );
             assert_eq!(body, generic, "one_way: {one_way}");
             assert!(serde_json::from_slice::<serde_json::Value>(&body).is_ok());
         }
         let (mut generic, mut body) = (Vec::new(), Vec::new());
         params.encode(&f, false, &mut generic);
-        Framing::encode_request_body(&f, 0, "greet", 1, bytes, &mut body);
+        Envelope::encode_request_body(&f, 0, "greet", 1, bytes, &mut body);
         assert_eq!(body, generic);
     }
 }
@@ -115,12 +117,12 @@ mod erased {
     use super::*;
 
     pub trait Params {
-        fn encode(&self, f: &JsonRpcFraming, one_way: bool, out: &mut Vec<u8>);
+        fn encode(&self, f: &JsonRpcEnvelope, one_way: bool, out: &mut Vec<u8>);
     }
 
     impl<P: Serialize> Params for P {
-        fn encode(&self, f: &JsonRpcFraming, one_way: bool, out: &mut Vec<u8>) {
-            ConnectionFraming::encode_request(
+        fn encode(&self, f: &JsonRpcEnvelope, one_way: bool, out: &mut Vec<u8>) {
+            ConnectionEnvelope::encode_request(
                 f,
                 0,
                 Call::new(0, "greet"),
@@ -137,7 +139,7 @@ mod erased {
 
 #[test]
 fn ok_response_round_trips() {
-    let f = JsonRpcFraming;
+    let f = JsonRpcEnvelope;
     let mut frame = Vec::new();
     f.encode_response_ok(9, br#"{"body":"hi"}"#, &mut frame);
     assert_eq!(
@@ -148,7 +150,7 @@ fn ok_response_round_trips() {
 
 #[test]
 fn fault_response_uses_the_jsonrpc_internal_error_code() {
-    let f = JsonRpcFraming;
+    let f = JsonRpcEnvelope;
     let mut frame = Vec::new();
     f.encode_response_fault(9, &mut frame);
     assert_eq!(
@@ -161,7 +163,7 @@ fn fault_response_uses_the_jsonrpc_internal_error_code() {
 /// Frames JSON-RPC 2.0 forbids, refused by every decoder (runtime#75).
 #[test]
 fn frames_that_arent_json_rpc_2_are_refused() {
-    let f = JsonRpcFraming;
+    let f = JsonRpcEnvelope;
     let requests: [&[u8]; 5] = [
         br#"{"jsonrpc":"1.0","method":"greet","params":[],"id":1}"#,
         br#"{"method":"greet","params":[],"id":1}"#,
@@ -177,7 +179,7 @@ fn frames_that_arent_json_rpc_2_are_refused() {
             str::from_utf8(frame).unwrap()
         );
         assert!(
-            ConnectionFraming::decode(&f, frame).is_none(),
+            ConnectionEnvelope::decode(&f, frame).is_none(),
             "{}",
             str::from_utf8(frame).unwrap()
         );
@@ -195,7 +197,7 @@ fn frames_that_arent_json_rpc_2_are_refused() {
             str::from_utf8(frame).unwrap()
         );
         assert!(
-            ConnectionFraming::decode(&f, frame).is_none(),
+            ConnectionEnvelope::decode(&f, frame).is_none(),
             "{}",
             str::from_utf8(frame).unwrap()
         );
@@ -211,7 +213,7 @@ fn frames_that_arent_json_rpc_2_are_refused() {
 
 #[test]
 fn a_code_that_cannot_be_an_ordinal_decodes_as_a_fault() {
-    let f = JsonRpcFraming;
+    let f = JsonRpcEnvelope;
     // Any other reserved JSON-RPC code, and a code too wide for a `u16`.
     for frame in [
         br#"{"jsonrpc":"2.0","error":{"code":-32700,"message":"Parse error"},"id":1}"#.to_vec(),
@@ -223,9 +225,9 @@ fn a_code_that_cannot_be_an_ordinal_decodes_as_a_fault() {
 
 #[test]
 fn on_a_connection_a_one_way_call_is_a_notification() {
-    let f = JsonRpcFraming;
+    let f = JsonRpcEnvelope;
     let mut frame = Vec::new();
-    ConnectionFraming::encode_request(
+    ConnectionEnvelope::encode_request(
         &f,
         0,
         Call::new(0, "chat.Chat/pushed"),
@@ -255,7 +257,7 @@ fn on_a_connection_a_one_way_call_is_a_notification() {
 
     // A call that wants a reply keeps its id, as in lockstep.
     let mut call = Vec::new();
-    ConnectionFraming::encode_request(
+    ConnectionEnvelope::encode_request(
         &f,
         0,
         Call::new(0, "send"),
@@ -267,7 +269,7 @@ fn on_a_connection_a_one_way_call_is_a_notification() {
     )
     .unwrap();
     let mut lockstep = Vec::new();
-    Framing::encode_request(&f, Call::new(0, "send"), 4, &("hi",), &Json, &mut lockstep).unwrap();
+    Envelope::encode_request(&f, Call::new(0, "send"), 4, &("hi",), &Json, &mut lockstep).unwrap();
     assert_eq!(call, lockstep);
     assert!(matches!(
         f.decode(&call),
@@ -281,7 +283,7 @@ fn on_a_connection_a_one_way_call_is_a_notification() {
 
 #[test]
 fn on_a_connection_anything_without_a_method_is_a_reply() {
-    let f = JsonRpcFraming;
+    let f = JsonRpcEnvelope;
     for outcome in [
         Outcome::Ok(br#"{"body":"hi"}"#),
         Outcome::Err {
@@ -319,7 +321,7 @@ fn on_a_connection_anything_without_a_method_is_a_reply() {
 
 #[test]
 fn err_response_carries_the_ordinal() {
-    let f = JsonRpcFraming;
+    let f = JsonRpcEnvelope;
     let mut frame = Vec::new();
     f.encode_response_err(9, 3, br#"{"why":"no"}"#, &mut frame);
     assert_eq!(
@@ -343,7 +345,7 @@ fn method_of(call: RequestCall<'_>) -> String {
 
 #[test]
 fn a_method_name_reads_in_any_json_spelling() {
-    let f = JsonRpcFraming;
+    let f = JsonRpcEnvelope;
     for (method, name) in [
         (r#""greet""#, "greet"),
         // PHP's `json_encode` escapes `/` by default (#41).
@@ -376,7 +378,7 @@ fn a_method_name_reads_in_any_json_spelling() {
 
 #[test]
 fn a_method_name_that_is_not_a_valid_string_is_refused() {
-    let f = JsonRpcFraming;
+    let f = JsonRpcEnvelope;
     for method in [
         r#""\ud800""#,
         r#""\udc00x""#,
@@ -394,7 +396,7 @@ fn a_method_name_that_is_not_a_valid_string_is_refused() {
 
 #[test]
 fn a_method_name_is_written_as_serde_json_writes_it() {
-    let f = JsonRpcFraming;
+    let f = JsonRpcEnvelope;
     for name in [
         "greet",
         "a\"b",
@@ -406,7 +408,7 @@ fn a_method_name_is_written_as_serde_json_writes_it() {
     ] {
         let quoted = serde_json::to_string(name).unwrap();
         let mut frame = Vec::new();
-        Framing::encode_request(&f, Call::new(0, name), 1, &(), &Json, &mut frame).unwrap();
+        Envelope::encode_request(&f, Call::new(0, name), 1, &(), &Json, &mut frame).unwrap();
         assert_eq!(
             str::from_utf8(&frame).unwrap(),
             format!(r#"{{"jsonrpc":"2.0","method":{quoted},"id":1}}"#)
@@ -414,7 +416,7 @@ fn a_method_name_is_written_as_serde_json_writes_it() {
         assert_eq!(method_of(f.decode_request(&frame).unwrap().call), name);
 
         let mut notification = Vec::new();
-        ConnectionFraming::encode_request(
+        ConnectionEnvelope::encode_request(
             &f,
             0,
             Call::new(0, name),
@@ -460,8 +462,8 @@ impl WireFormat for Writes<'_> {
 fn params_are_left_out_only_when_the_format_writes_none() {
     let with = |written: &[&str]| {
         let mut frame = Vec::new();
-        Framing::encode_request(
-            &JsonRpcFraming,
+        Envelope::encode_request(
+            &JsonRpcEnvelope,
             Call::new(0, "m"),
             1,
             &(),
@@ -493,7 +495,7 @@ fn params_are_left_out_only_when_the_format_writes_none() {
 }
 
 /// Whatever serialises as `null` in JSON leaves `params` out, in both
-/// ways of framing a request. Anything else keeps them, empty ones too.
+/// ways of envelope a request. Anything else keeps them, empty ones too.
 #[test]
 fn only_what_serialises_as_null_is_no_params() {
     #[derive(Serialize)]
@@ -504,8 +506,8 @@ fn only_what_serialises_as_null_is_no_params() {
     struct Wrapper(());
     fn framed<P: Serialize>(params: &P) -> String {
         let mut typed = Vec::new();
-        Framing::encode_request(
-            &JsonRpcFraming,
+        Envelope::encode_request(
+            &JsonRpcEnvelope,
             Call::new(0, "m"),
             1,
             params,
@@ -515,7 +517,7 @@ fn only_what_serialises_as_null_is_no_params() {
         .unwrap();
         let bytes = serde_json::to_vec(params).unwrap();
         let mut body = Vec::new();
-        Framing::encode_request_body(&JsonRpcFraming, 0, "m", 1, &bytes, &mut body);
+        Envelope::encode_request_body(&JsonRpcEnvelope, 0, "m", 1, &bytes, &mut body);
         assert_eq!(typed, body);
         String::from_utf8(typed).unwrap()
     }
@@ -538,7 +540,7 @@ fn only_what_serialises_as_null_is_no_params() {
 /// An error with a `null` id is the peer refusing, and nothing else is.
 #[test]
 fn only_an_error_with_a_null_id_is_a_peer_refusal() {
-    let f = JsonRpcFraming;
+    let f = JsonRpcEnvelope;
     for frame in [
         r#"{"jsonrpc":"2.0","error":{"code":-32700,"message":"Parse error"},"id":null}"#,
         r#"{"id":null,"error":{"code":-32600,"message":"x","data":[1]},"jsonrpc":"2.0"}"#,
@@ -546,16 +548,16 @@ fn only_an_error_with_a_null_id_is_a_peer_refusal() {
         r#"{"jsonrpc":"2.0","result":null,"error":{"code":-32700,"message":"x"},"id":null}"#,
     ] {
         assert!(
-            Framing::decode_response(&f, frame.as_bytes()).is_none(),
+            Envelope::decode_response(&f, frame.as_bytes()).is_none(),
             "{frame}"
         );
         assert!(
-            ConnectionFraming::decode(&f, frame.as_bytes()).is_none(),
+            ConnectionEnvelope::decode(&f, frame.as_bytes()).is_none(),
             "{frame}"
         );
-        assert!(Framing::is_peer_refusal(&f, frame.as_bytes()), "{frame}");
+        assert!(Envelope::is_peer_refusal(&f, frame.as_bytes()), "{frame}");
         assert!(
-            ConnectionFraming::is_peer_refusal(&f, frame.as_bytes()),
+            ConnectionEnvelope::is_peer_refusal(&f, frame.as_bytes()),
             "{frame}"
         );
     }
@@ -579,15 +581,15 @@ fn only_an_error_with_a_null_id_is_a_peer_refusal() {
         "",
         "{",
     ] {
-        assert!(!Framing::is_peer_refusal(&f, frame.as_bytes()), "{frame}");
+        assert!(!Envelope::is_peer_refusal(&f, frame.as_bytes()), "{frame}");
     }
 }
 
 #[test]
 fn invalid_utf8_anywhere_refuses_the_frame() {
-    let f = JsonRpcFraming;
+    let f = JsonRpcEnvelope;
     // `\xff` is never UTF-8. Each frame is otherwise valid, with the bad
-    // byte in a member the framing reads or one it ignores (#42).
+    // byte in a member the envelope reads or one it ignores (#42).
     let responses: [&[u8]; 5] = [
         b"{\"jsonrpc\":\"2.\xff\",\"result\":1,\"id\":1}",
         b"{\"jsonrpc\":\"2.0\",\"result\":1,\"x\":\"\xff\",\"id\":1}",

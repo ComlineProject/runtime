@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! `comline@2` on a connection, fed what a peer may send. The input is a byte of
+//! `comline.handshake@2` on a connection, fed what a peer may send. The input is a byte of
 //! options (bit 0 the side, bit 1 the exchange, bit 2 the scope, bit 3
 //! `newer_consumer`, bit 4 `same_version_differs`, bit 5 stream mode), then frames,
 //! each a `u16` LE length and that many bytes, as far as the input goes.
@@ -16,8 +16,8 @@
 
 use std::ptr;
 
-use comline_runtime::handshake::comline2::{
-    Encoding, EncodingKind, Exchange, Hash128, Hello, Message, PackageVersion, Protocol, Release,
+use comline_runtime::handshake::v2::{
+    WireEntry, WireKind, Exchange, Hash128, Hello, Message, PackageVersion, Protocol, Release,
 };
 use comline_runtime_ffi::*;
 use libfuzzer_sys::fuzz_target;
@@ -37,10 +37,10 @@ fn facts(exchange: Exchange) -> Vec<u8> {
         exchange,
         package_id: Hash128::from_hex("0123456789abcdef0123456789abcdef").unwrap(),
         version: PackageVersion::release(0, 3, 0),
-        encodings: vec![
-            Encoding { kind: EncodingKind::Format, param_hash: hash(0x11) },
-            Encoding { kind: EncodingKind::Framing, param_hash: hash(0x22) },
-            Encoding { kind: EncodingKind::Handshake, param_hash: hash(0x33) },
+        wire: vec![
+            WireEntry { kind: WireKind::Format, param_hash: hash(0x11) },
+            WireEntry { kind: WireKind::Envelope, param_hash: hash(0x22) },
+            WireEntry { kind: WireKind::Handshake, param_hash: hash(0x33) },
         ],
         protocols: vec![protocol(0, 2, 0xa0, &[0, 1, 2]), protocol(1, 1, 0xb0, &[0, 1])],
     })
@@ -56,19 +56,19 @@ fuzz_target!(|input: &[u8]| {
     let stream = bit(5);
     let config = comline_config {
         ir_hash: 0,
-        wire_format: b"packed@1".as_ptr(),
-        wire_format_len: 8,
-        framing: b"datagram@3".as_ptr(),
-        framing_len: 10,
+        wire_format: b"comline.packed@1".as_ptr(),
+        wire_format_len: 16,
+        envelope: b"comline.call@3".as_ptr(),
+        envelope_len: 14,
         max_frame: 0,
         capabilities: 0,
         max_waiting: 4,
-        handshake: COMLINE_HANDSHAKE_COMLINE2,
+        handshake: COMLINE_HANDSHAKE_V2,
         stream,
         unordered: 0,
         _reserved: 0,
     };
-    let comline2 = comline_comline2_config {
+    let handshake2 = comline_handshake2_config {
         hello: hello.as_ptr(),
         hello_len: hello.len(),
         side: bit(0),
@@ -79,7 +79,7 @@ fuzz_target!(|input: &[u8]| {
         _reserved: [0; 3],
     };
     let mut conn = ptr::null_mut();
-    let status = unsafe { comline_connection_new_comline2(&config, &comline2, &mut conn) };
+    let status = unsafe { comline_connection_new_handshake2(&config, &handshake2, &mut conn) };
     assert_eq!(status, COMLINE_OK);
     let mut out = vec![0u8; OUT];
 
@@ -110,7 +110,7 @@ fuzz_target!(|input: &[u8]| {
         assert!(
             matches!(
                 status,
-                COMLINE_OK | COMLINE_ERR_REFUSED | COMLINE_ERR_STATE | COMLINE_ERR_FRAMING | COMLINE_ERR_PEER_REFUSED
+                COMLINE_OK | COMLINE_ERR_REFUSED | COMLINE_ERR_STATE | COMLINE_ERR_ENVELOPE | COMLINE_ERR_PEER_REFUSED
             ),
             "feed gave {status}"
         );

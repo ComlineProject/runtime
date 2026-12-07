@@ -11,7 +11,7 @@ use std::time::Duration;
 use comline_runtime::connection::Connection;
 use comline_runtime::contract::stream::{DEFAULT_MAX_FRAME, PREFIX_CEILING};
 use comline_runtime::contract::{
-    Call, Dispatch, Outcome, Kind, Peer, Reply, RuntimeError, WireFormat,
+    Call, Dispatch, Kind, Outcome, Peer, Reply, RuntimeError, WireFormat,
 };
 use comline_runtime::format::MsgPack;
 use comline_runtime::transport::{duplex, Tcp, Transport};
@@ -264,7 +264,7 @@ mod tokio_tcp {
                 .call(ECHO, Call::new(1, "big"), &(limit as u64))
                 .await,
         );
-        // MsgPack's str header and `datagram@2`'s head: what fills the
+        // MsgPack's str header and `comline.call@2`'s head: what fills the
         // frame up to the limit exactly.
         let fits = "x".repeat(limit - 12 - if limit > 0xffff { 5 } else { 2 });
         let at_limit = decode_owned(caller.call(ECHO, Call::new(0, "echo"), &fits).await);

@@ -1,10 +1,10 @@
-//! `comline@2`: the compatibility-checking handshake (runtime#15).
+//! `comline.handshake@2`: the compatibility-checking handshake (runtime#15).
 //!
-//! Where `comline@1` refuses any peer whose IR differs, `comline@2` compares
+//! Where `comline.handshake@1` refuses any peer whose IR differs, `comline.handshake@2` compares
 //! what core's history records about each version (`comline_core::compat`):
 //! the package id, each protocol's wire number, **line** (the release it
 //! last broke at) and wire-shape hash, each function's wire number, and each
-//! encoding's parameter hash. Lines decide compatibility; the shape hash
+//! wire entry's parameter hash. Lines decide compatibility; the shape hash
 //! catches two ends that claim the same version but differ. The namespace
 //! is never compared.
 //!
@@ -32,7 +32,7 @@
 //! [`ProtocolEntry`]s of what the end provides and calls.
 //!
 //! The messages and their layout are in [`Message`]; the sans-IO steps are
-//! on [`Comline2`], and [`Comline2Handshake`] runs them over a
+//! on [`V2`], and [`Handshake2`] runs them over a
 //! [`Transport`](crate::transport::Transport) (and, with `async`, an `AsyncTransport`).
 
 use serde::{Deserialize, Serialize};
@@ -42,13 +42,13 @@ mod facts;
 mod message;
 mod negotiate;
 
-pub use driver::Comline2Handshake;
+pub use driver::Handshake2;
 pub use facts::{
-    Encoding, EncodingKind, Hash128, Hello, HelloHeader, PackageVersion, Protocol, ProtocolEntry,
-    Release,
+    Hash128, Hello, HelloHeader, PackageVersion, Protocol, ProtocolEntry, Release, WireEntry,
+    WireKind,
 };
 pub use message::{Answer, Answered, Message, Refusal, RefusedProtocol, Status, Verdict};
-pub use negotiate::{Comline2, Negotiated, ProtocolOutcome, ProtocolState, Step};
+pub use negotiate::{Negotiated, ProtocolOutcome, ProtocolState, Step, V2};
 
 /// `scope`: what a protocol-scope refusal refuses.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

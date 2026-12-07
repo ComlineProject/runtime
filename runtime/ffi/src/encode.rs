@@ -1,13 +1,12 @@
 use crate::{
     comline_connection, comline_status, input, output, status_of, text, with_conn, Measure,
-    COMLINE_OUTCOME_ERR, COMLINE_OUTCOME_FAULT, COMLINE_OUTCOME_OK,
-    COMLINE_ERR_INVALID_ARGUMENT, COMLINE_ERR_STATE, COMLINE_OK,
+    COMLINE_ERR_INVALID_ARGUMENT, COMLINE_ERR_STATE, COMLINE_OK, COMLINE_OUTCOME_ERR,
+    COMLINE_OUTCOME_FAULT, COMLINE_OUTCOME_OK,
 };
 use comline_runtime::contract::{
-    ConnectionFraming, CountBuf, Datagram2Framing, Datagram3Framing, Outcome, RuntimeError,
-    SliceBuf,
+    Call2Envelope, Call3Envelope, ConnectionEnvelope, CountBuf, Outcome, RuntimeError, SliceBuf,
 };
-use comline_runtime::framing::JsonRpcFraming;
+use comline_runtime::envelope::JsonRpcEnvelope;
 
 /// Frame a request around a body the host's codec already wrote, with its
 /// length prefix in stream mode, so `out` is ready for one transport write.
@@ -15,15 +14,15 @@ use comline_runtime::framing::JsonRpcFraming;
 /// waits until its reply is fed or it is abandoned; a one-way call (0) does
 /// not wait.
 ///
-/// **What each framing reads:**
-/// - `datagram@2`: `protocol` and `call_id`; `name` is ignored. The frame
+/// **What each envelope reads:**
+/// - `comline.call@2`: `protocol` and `call_id`; `name` is ignored. The frame
 ///   can't say one-way.
-/// - `datagram@3`: the same, `protocol` and `call_id` being wire numbers.
+/// - `comline.call@3`: the same, `protocol` and `call_id` being wire numbers.
 /// - `jsonrpc@1`: `name`, escaped as a JSON string as serde_json escapes
 ///   one; `protocol` and `call_id` are ignored. A one-way call is a
 ///   notification, with no `id`. An empty body is written as `null`.
 ///
-/// `name` is any UTF-8 text (it may be empty for `datagram@2`).
+/// `name` is any UTF-8 text (it may be empty for `comline.call@2`).
 ///
 /// Errors, none of which spend a request id or leave a call waiting:
 /// - `COMLINE_BUFFER_TOO_SMALL`: `*written` is the exact size needed;
@@ -82,10 +81,10 @@ pub unsafe extern "C" fn comline_connection_encode_request(
             if !conn.open() {
                 return COMLINE_ERR_STATE;
             }
-            let framing = conn.framing;
+            let envelope = conn.envelope;
             let (head, room) = conn.split_out(out);
             let mut buf = SliceBuf::new(room);
-            let encoded = with_framing!(framing, |f| conn.state.encode_request_body(
+            let encoded = with_envelope!(envelope, |f| conn.state.encode_request_body(
                 f,
                 protocol,
                 call_id,
@@ -104,7 +103,7 @@ pub unsafe extern "C" fn comline_connection_encode_request(
                 Err(RuntimeError::BufferTooSmall) => {
                     // Count the frame without committing it.
                     let mut measure = Measure(CountBuf::new());
-                    let again = with_framing!(framing, |f| conn.state.encode_request_body(
+                    let again = with_envelope!(envelope, |f| conn.state.encode_request_body(
                         f,
                         protocol,
                         call_id,
@@ -128,7 +127,7 @@ pub unsafe extern "C" fn comline_connection_encode_request(
 /// `body` the error's fields) or `COMLINE_OUTCOME_FAULT` (no body:
 /// `body_len` must be 0).
 ///
-/// **What each framing reads:** `datagram@2` and `datagram@3` write `protocol`
+/// **What each envelope reads:** `comline.call@2` and `comline.call@3` write `protocol`
 /// (the one the request was for) and the request id; `jsonrpc@1` ignores `protocol`,
 /// writes an empty body as `null`, an error as a JSON-RPC `error` object with
 /// `code` = `error_id`, and a fault as `-32603`.
@@ -181,11 +180,11 @@ pub unsafe extern "C" fn comline_connection_encode_reply(
             }
             let (head, room) = conn.split_out(out);
             let mut buf = SliceBuf::new(room);
-            with_framing!(conn.framing, |f| f
+            with_envelope!(conn.envelope, |f| f
                 .encode_reply(protocol, request_id, &outcome, &mut buf));
             if buf.overflowed() {
                 let mut count = CountBuf::new();
-                with_framing!(conn.framing, |f| f
+                with_envelope!(conn.envelope, |f| f
                     .encode_reply(protocol, request_id, &outcome, &mut count));
                 return conn.too_small(count.len(), written);
             }

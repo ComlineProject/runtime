@@ -11,7 +11,7 @@ use comline_runtime::contract::SliceBuf;
 /// The peer's frame is the first one fed (`COMLINE_EVENT_HANDSHAKE_OK`), and
 /// may arrive before or after this call. Requests and replies need both.
 ///
-/// **`comline@2`** has several messages, so call this again whenever an event
+/// **`comline.handshake@2`** has several messages, so call this again whenever an event
 /// or a refusal says `COMLINE_EVENT_SEND`, and once at the start. It writes the
 /// next message, or nothing (`*written` 0, `COMLINE_OK`) when there's none: under
 /// `exchange = offer` the responder has nothing to send until it has read the
@@ -19,7 +19,7 @@ use comline_runtime::contract::SliceBuf;
 /// replies need every message written and the handshake finished.
 ///
 /// Errors: `COMLINE_BUFFER_TOO_SMALL` (`*written` = 31, or 35 in stream
-/// mode; for `comline@2`, the message's size), `COMLINE_ERR_FRAME_TOO_LARGE`
+/// mode; for `comline.handshake@2`, the message's size), `COMLINE_ERR_FRAME_TOO_LARGE`
 /// (`max_frame` below 31, or below that message),
 /// `COMLINE_ERR_STATE` when it was already written.
 ///
@@ -43,8 +43,8 @@ pub unsafe extern "C" fn comline_connection_start(
                 return COMLINE_ERR_INVALID_ARGUMENT;
             };
             *written = 0;
-            if conn.comline2.is_some() {
-                return start_comline2(conn, out, written);
+            if conn.handshake2.is_some() {
+                return start_handshake2(conn, out, written);
             }
             let Some(ours) = conn.ours else {
                 return COMLINE_OK;
@@ -66,15 +66,15 @@ pub unsafe extern "C" fn comline_connection_start(
     }
 }
 
-/// [`comline_connection_start`] on a `comline@2` connection.
+/// [`comline_connection_start`] on a `comline.handshake@2` connection.
 #[cold]
 #[inline(never)]
-fn start_comline2(
+fn start_handshake2(
     conn: &mut comline_connection,
     out: &mut [u8],
     written: &mut usize,
 ) -> comline_status {
-    let handshake = conn.comline2.as_ref().expect("the caller checked");
+    let handshake = conn.handshake2.as_ref().expect("the caller checked");
     let Some(message) = handshake.next_message() else {
         return COMLINE_OK;
     };
@@ -84,7 +84,7 @@ fn start_comline2(
     }
     room[..message.len()].copy_from_slice(&message);
     *written = conn.finish(head, message.len());
-    let handshake = conn.comline2.as_mut().expect("the caller checked");
+    let handshake = conn.handshake2.as_mut().expect("the caller checked");
     handshake.message_sent();
     let more = handshake.has_more();
     let refused = handshake.refusal.is_some();
@@ -95,17 +95,17 @@ fn start_comline2(
     COMLINE_OK
 }
 
-/// [`feed`]'s frame while a `comline@2` handshake isn't finished. Out of line,
+/// [`feed`]'s frame while a `comline.handshake@2` handshake isn't finished. Out of line,
 /// so a handshake that runs once costs [`feed`]'s every frame nothing.
 #[cold]
 #[inline(never)]
-pub(crate) fn feed_comline2(
+pub(crate) fn feed_handshake2(
     conn: &mut comline_connection,
     frame: &[u8],
     consumed: &mut usize,
     ev: &mut comline_event,
 ) -> comline_status {
-    let handshake = conn.comline2.as_mut().expect("the caller checked");
+    let handshake = conn.handshake2.as_mut().expect("the caller checked");
     // A refusal only has its last message to send, and an offer goes first.
     let offering = handshake.hello_due && handshake.awaiting == Awaiting::Answer;
     if handshake.refusal.is_some() || offering {

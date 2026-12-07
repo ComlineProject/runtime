@@ -9,7 +9,7 @@ use std::thread;
 
 use comline_runtime::client::Client;
 use comline_runtime::contract::{
-    CallError, Dispatch, Outcome, Fault, Kind, Reply, RuntimeError, WireFormat,
+    CallError, Dispatch, Fault, Kind, Outcome, Reply, RuntimeError, WireFormat,
 };
 use comline_runtime::format::MsgPack;
 use comline_runtime::serve::Server;
@@ -168,7 +168,7 @@ fn a_call_round_trips_over_loopback_tcp() {
     let mut client = GreetClient(Client::new_unverified(Tcp::connect(addr).unwrap(), MsgPack));
 
     assert_eq!(client.hello("over tcp").unwrap(), "hi, over tcp");
-    assert_eq!(client.hello("again").unwrap(), "hi, again"); // second call, same framing
+    assert_eq!(client.hello("again").unwrap(), "hi, again"); // second call, same envelope
 
     drop(client); // half-closes -> provider's `read_exact` hits EOF -> `serve` returns
     provider.join().unwrap();

@@ -4,10 +4,10 @@
 
 //! Instruction-count benchmarks of the C ABI, by Callgrind through
 //! `iai-callgrind`, in pairs: each call through its `extern "C"` function
-//! (the `abi` group), and the same work done on `State` and the framings
+//! (the `abi` group), and the same work done on `State` and the envelopes
 //! directly (the `core` group), as a Rust host would. The difference is what
 //! crossing the boundary costs: the pointer and overlap checks, the handle,
-//! `catch_unwind`, the framing chosen at run time, and the event written as
+//! `catch_unwind`, the envelope chosen at run time, and the event written as
 //! spans. CI's job summary lists it per pair.
 //!
 //! Run them with `cargo bench -p comline-runtime-ffi-bench`. They need
@@ -33,9 +33,9 @@ use iai_callgrind::{library_benchmark, library_benchmark_group, main};
 use comline_runtime::connection::{Event, State};
 use comline_runtime::contract::stream::{self, Split, DEFAULT_MAX_FRAME, PREFIX_LEN};
 use comline_runtime::contract::{
-    name_hash, ConnectionFraming, Datagram2Framing, Outcome, HandshakeFrame, SliceBuf,
+    name_hash, Call2Envelope, ConnectionEnvelope, HandshakeFrame, Outcome, SliceBuf,
 };
-use comline_runtime::framing::JsonRpcFraming;
+use comline_runtime::envelope::JsonRpcEnvelope;
 use comline_runtime_ffi::*;
 
 #[path = "../../../core/benches/definitions/mod.rs"]
@@ -76,14 +76,14 @@ impl Drop for Conn {
     }
 }
 
-/// A connection on `framing`, in `mode`, with room for one waiting call.
-fn connection(framing: &str, mode: Mode) -> Conn {
+/// A connection on `envelope`, in `mode`, with room for one waiting call.
+fn connection(envelope: &str, mode: Mode) -> Conn {
     let cfg = comline_config {
         ir_hash: HANDSHAKE_IR_HASH,
         wire_format: HANDSHAKE_WIRE_FORMAT.as_ptr(),
         wire_format_len: HANDSHAKE_WIRE_FORMAT.len(),
-        framing: framing.as_ptr(),
-        framing_len: framing.len(),
+        envelope: envelope.as_ptr(),
+        envelope_len: envelope.len(),
         max_frame: 0,
         capabilities: HANDSHAKE_CAPABILITIES,
         max_waiting: 1,
@@ -145,14 +145,14 @@ fn abi_request(conn: &Conn, body: &[u8], out: &mut [u8], written: &mut usize) ->
 
 /// The `ok` reply to `request_id`, with `size` bytes of payload, as the peer
 /// sends it in `mode`.
-fn reply_frame<F: ConnectionFraming>(
-    framing: &F,
+fn reply_frame<F: ConnectionEnvelope>(
+    envelope: &F,
     mode: Mode,
     request_id: u64,
     size: usize,
 ) -> Vec<u8> {
     let mut frame = Vec::new();
-    framing.encode_reply(
+    envelope.encode_reply(
         FRAME_PROTOCOL,
         request_id,
         &Outcome::Ok(&payload(size)),
@@ -168,34 +168,34 @@ fn reply_frame<F: ConnectionFraming>(
 }
 
 /// A connection waiting on a call, and the reply to it.
-fn abi_feed_setup<F: ConnectionFraming>(framing: F, mode: Mode, size: usize) -> (Conn, Vec<u8>) {
-    let conn = connection(framing.name(), mode);
+fn abi_feed_setup<F: ConnectionEnvelope>(envelope: F, mode: Mode, size: usize) -> (Conn, Vec<u8>) {
+    let conn = connection(envelope.name(), mode);
     let request_id = abi_request(&conn, &payload(16), &mut room(16), &mut 0);
-    (conn, reply_frame(&framing, mode, request_id, size))
+    (conn, reply_frame(&envelope, mode, request_id, size))
 }
 
 /// A connection, the body, and room for the frame.
-fn abi_encode_setup<F: ConnectionFraming>(
-    framing: F,
+fn abi_encode_setup<F: ConnectionEnvelope>(
+    envelope: F,
     mode: Mode,
     size: usize,
 ) -> (Conn, Vec<u8>, Vec<u8>) {
-    (connection(framing.name(), mode), payload(size), room(size))
+    (connection(envelope.name(), mode), payload(size), room(size))
 }
 
-/// The `abi` benchmarks of one framing: `feed`, `encode_request` and
+/// The `abi` benchmarks of one envelope: `feed`, `encode_request` and
 /// `encode_reply`, per mode and payload size.
 macro_rules! abi_benches {
-    ($feed:ident, $request:ident, $reply:ident, $framing:expr) => {
+    ($feed:ident, $request:ident, $reply:ident, $envelope:expr) => {
         #[library_benchmark]
-        #[bench::message_b16(args = ($framing, Mode::Message, 16), setup = abi_feed_setup)]
-        #[bench::message_b256(args = ($framing, Mode::Message, 256), setup = abi_feed_setup)]
-        #[bench::message_b4096(args = ($framing, Mode::Message, 4096), setup = abi_feed_setup)]
-        #[bench::message_b65536(args = ($framing, Mode::Message, 65536), setup = abi_feed_setup)]
-        #[bench::stream_b16(args = ($framing, Mode::Stream, 16), setup = abi_feed_setup)]
-        #[bench::stream_b256(args = ($framing, Mode::Stream, 256), setup = abi_feed_setup)]
-        #[bench::stream_b4096(args = ($framing, Mode::Stream, 4096), setup = abi_feed_setup)]
-        #[bench::stream_b65536(args = ($framing, Mode::Stream, 65536), setup = abi_feed_setup)]
+        #[bench::message_b16(args = ($envelope, Mode::Message, 16), setup = abi_feed_setup)]
+        #[bench::message_b256(args = ($envelope, Mode::Message, 256), setup = abi_feed_setup)]
+        #[bench::message_b4096(args = ($envelope, Mode::Message, 4096), setup = abi_feed_setup)]
+        #[bench::message_b65536(args = ($envelope, Mode::Message, 65536), setup = abi_feed_setup)]
+        #[bench::stream_b16(args = ($envelope, Mode::Stream, 16), setup = abi_feed_setup)]
+        #[bench::stream_b256(args = ($envelope, Mode::Stream, 256), setup = abi_feed_setup)]
+        #[bench::stream_b4096(args = ($envelope, Mode::Stream, 4096), setup = abi_feed_setup)]
+        #[bench::stream_b65536(args = ($envelope, Mode::Stream, 65536), setup = abi_feed_setup)]
         fn $feed(input: (Conn, Vec<u8>)) -> (Conn, Vec<u8>) {
             let (conn, input) = input;
             let mut consumed = 0;
@@ -212,14 +212,14 @@ macro_rules! abi_benches {
         }
 
         #[library_benchmark]
-        #[bench::message_b16(args = ($framing, Mode::Message, 16), setup = abi_encode_setup)]
-        #[bench::message_b256(args = ($framing, Mode::Message, 256), setup = abi_encode_setup)]
-        #[bench::message_b4096(args = ($framing, Mode::Message, 4096), setup = abi_encode_setup)]
-        #[bench::message_b65536(args = ($framing, Mode::Message, 65536), setup = abi_encode_setup)]
-        #[bench::stream_b16(args = ($framing, Mode::Stream, 16), setup = abi_encode_setup)]
-        #[bench::stream_b256(args = ($framing, Mode::Stream, 256), setup = abi_encode_setup)]
-        #[bench::stream_b4096(args = ($framing, Mode::Stream, 4096), setup = abi_encode_setup)]
-        #[bench::stream_b65536(args = ($framing, Mode::Stream, 65536), setup = abi_encode_setup)]
+        #[bench::message_b16(args = ($envelope, Mode::Message, 16), setup = abi_encode_setup)]
+        #[bench::message_b256(args = ($envelope, Mode::Message, 256), setup = abi_encode_setup)]
+        #[bench::message_b4096(args = ($envelope, Mode::Message, 4096), setup = abi_encode_setup)]
+        #[bench::message_b65536(args = ($envelope, Mode::Message, 65536), setup = abi_encode_setup)]
+        #[bench::stream_b16(args = ($envelope, Mode::Stream, 16), setup = abi_encode_setup)]
+        #[bench::stream_b256(args = ($envelope, Mode::Stream, 256), setup = abi_encode_setup)]
+        #[bench::stream_b4096(args = ($envelope, Mode::Stream, 4096), setup = abi_encode_setup)]
+        #[bench::stream_b65536(args = ($envelope, Mode::Stream, 65536), setup = abi_encode_setup)]
         fn $request(input: (Conn, Vec<u8>, Vec<u8>)) -> (Conn, Vec<u8>, Vec<u8>) {
             let (conn, body, mut out) = input;
             let mut written = 0;
@@ -228,14 +228,14 @@ macro_rules! abi_benches {
         }
 
         #[library_benchmark]
-        #[bench::message_b16(args = ($framing, Mode::Message, 16), setup = abi_encode_setup)]
-        #[bench::message_b256(args = ($framing, Mode::Message, 256), setup = abi_encode_setup)]
-        #[bench::message_b4096(args = ($framing, Mode::Message, 4096), setup = abi_encode_setup)]
-        #[bench::message_b65536(args = ($framing, Mode::Message, 65536), setup = abi_encode_setup)]
-        #[bench::stream_b16(args = ($framing, Mode::Stream, 16), setup = abi_encode_setup)]
-        #[bench::stream_b256(args = ($framing, Mode::Stream, 256), setup = abi_encode_setup)]
-        #[bench::stream_b4096(args = ($framing, Mode::Stream, 4096), setup = abi_encode_setup)]
-        #[bench::stream_b65536(args = ($framing, Mode::Stream, 65536), setup = abi_encode_setup)]
+        #[bench::message_b16(args = ($envelope, Mode::Message, 16), setup = abi_encode_setup)]
+        #[bench::message_b256(args = ($envelope, Mode::Message, 256), setup = abi_encode_setup)]
+        #[bench::message_b4096(args = ($envelope, Mode::Message, 4096), setup = abi_encode_setup)]
+        #[bench::message_b65536(args = ($envelope, Mode::Message, 65536), setup = abi_encode_setup)]
+        #[bench::stream_b16(args = ($envelope, Mode::Stream, 16), setup = abi_encode_setup)]
+        #[bench::stream_b256(args = ($envelope, Mode::Stream, 256), setup = abi_encode_setup)]
+        #[bench::stream_b4096(args = ($envelope, Mode::Stream, 4096), setup = abi_encode_setup)]
+        #[bench::stream_b65536(args = ($envelope, Mode::Stream, 65536), setup = abi_encode_setup)]
         fn $reply(input: (Conn, Vec<u8>, Vec<u8>)) -> (Conn, Vec<u8>, Vec<u8>) {
             let (conn, body, mut out) = input;
             let mut written = 0;
@@ -262,23 +262,23 @@ macro_rules! abi_benches {
 }
 
 abi_benches!(
-    abi_feed_datagram2,
-    abi_encode_request_datagram2,
-    abi_encode_reply_datagram2,
-    Datagram2Framing
+    abi_feed_call2,
+    abi_encode_request_call2,
+    abi_encode_reply_call2,
+    Call2Envelope
 );
 abi_benches!(
     abi_feed_jsonrpc1,
     abi_encode_request_jsonrpc1,
     abi_encode_reply_jsonrpc1,
-    JsonRpcFraming
+    JsonRpcEnvelope
 );
 
 /// The names a handshake carries, and room for its frame.
 fn handshake_names() -> (String, String, Vec<u8>) {
     (
         HANDSHAKE_WIRE_FORMAT.into(),
-        HANDSHAKE_FRAMING.into(),
+        HANDSHAKE_ENVELOPE.into(),
         vec![0; COMLINE_HANDSHAKE_LEN as usize],
     )
 }
@@ -289,7 +289,7 @@ fn handshake_pair() -> (Vec<u8>, Vec<u8>) {
     HandshakeFrame::new(
         HANDSHAKE_IR_HASH,
         HANDSHAKE_WIRE_FORMAT,
-        HANDSHAKE_FRAMING,
+        HANDSHAKE_ENVELOPE,
         HANDSHAKE_CAPABILITIES,
     )
     .encode(&mut ours);
@@ -314,7 +314,7 @@ fn abi_name_hash(name: String) -> String {
 #[library_benchmark]
 #[bench::frame(setup = handshake_names)]
 fn abi_handshake_encode(input: (String, String, Vec<u8>)) -> (String, String, Vec<u8>) {
-    let (wire_format, framing, mut out) = input;
+    let (wire_format, envelope, mut out) = input;
     let mut written = 0;
     // SAFETY: every pointer is valid for its length, and none overlap.
     let status = unsafe {
@@ -322,8 +322,8 @@ fn abi_handshake_encode(input: (String, String, Vec<u8>)) -> (String, String, Ve
             HANDSHAKE_IR_HASH,
             wire_format.as_ptr(),
             wire_format.len(),
-            framing.as_ptr(),
-            framing.len(),
+            envelope.as_ptr(),
+            envelope.len(),
             HANDSHAKE_CAPABILITIES,
             out.as_mut_ptr(),
             out.len(),
@@ -332,7 +332,7 @@ fn abi_handshake_encode(input: (String, String, Vec<u8>)) -> (String, String, Ve
     };
     assert_eq!(status, COMLINE_OK);
     black_box(written);
-    (wire_format, framing, out)
+    (wire_format, envelope, out)
 }
 
 #[library_benchmark]
@@ -376,7 +376,7 @@ fn abi_handshake_check_out(pair: (Vec<u8>, Vec<u8>)) -> (Vec<u8>, Vec<u8>) {
 library_benchmark_group!(
     name = abi;
     benchmarks =
-        abi_feed_datagram2, abi_encode_request_datagram2, abi_encode_reply_datagram2,
+        abi_feed_call2, abi_encode_request_call2, abi_encode_reply_call2,
         abi_feed_jsonrpc1, abi_encode_request_jsonrpc1, abi_encode_reply_jsonrpc1,
         abi_name_hash, abi_handshake_encode, abi_handshake_check, abi_handshake_check_out
 );
@@ -384,12 +384,12 @@ library_benchmark_group!(
 // ── the same work, on the core directly ─────────────────────────────────────
 //
 // What the ABI does inside each call, minus the crossing: the frame limit,
-// the stream's prefix, and the state and framing calls, on the concrete
-// framing type and into the same buffers.
+// the stream's prefix, and the state and envelope calls, on the concrete
+// envelope type and into the same buffers.
 
 /// A state waiting on a call, and the reply to it.
-fn core_feed_setup<F: ConnectionFraming>(
-    framing: F,
+fn core_feed_setup<F: ConnectionEnvelope>(
+    envelope: F,
     mode: Mode,
     size: usize,
 ) -> (F, Mode, State, Vec<u8>) {
@@ -397,7 +397,7 @@ fn core_feed_setup<F: ConnectionFraming>(
     let mut out = room(16);
     let request_id = state
         .encode_request_body(
-            &framing,
+            &envelope,
             CONNECTION_PROTOCOL,
             CONNECTION_CALL.0,
             CONNECTION_CALL.1,
@@ -406,18 +406,18 @@ fn core_feed_setup<F: ConnectionFraming>(
             &mut SliceBuf::new(&mut out),
         )
         .expect("the call encodes");
-    let input = reply_frame(&framing, mode, request_id, size);
-    (framing, mode, state, input)
+    let input = reply_frame(&envelope, mode, request_id, size);
+    (envelope, mode, state, input)
 }
 
-/// The framing, a state, the body, and room for the frame.
-fn core_encode_setup<F: ConnectionFraming>(
-    framing: F,
+/// The envelope, a state, the body, and room for the frame.
+fn core_encode_setup<F: ConnectionEnvelope>(
+    envelope: F,
     mode: Mode,
     size: usize,
 ) -> (F, Mode, State, Vec<u8>, Vec<u8>) {
     (
-        framing,
+        envelope,
         mode,
         State::with_capacity(1),
         payload(size),
@@ -445,20 +445,20 @@ fn finish(mode: Mode, head: &mut [u8], len: usize) -> usize {
     PREFIX_LEN + len
 }
 
-/// The `core` benchmarks of one framing, the pairs of `abi_benches!`'s.
+/// The `core` benchmarks of one envelope, the pairs of `abi_benches!`'s.
 macro_rules! core_benches {
-    ($feed:ident, $request:ident, $reply:ident, $framing:expr, $ty:ty) => {
+    ($feed:ident, $request:ident, $reply:ident, $envelope:expr, $ty:ty) => {
         #[library_benchmark]
-        #[bench::message_b16(args = ($framing, Mode::Message, 16), setup = core_feed_setup)]
-        #[bench::message_b256(args = ($framing, Mode::Message, 256), setup = core_feed_setup)]
-        #[bench::message_b4096(args = ($framing, Mode::Message, 4096), setup = core_feed_setup)]
-        #[bench::message_b65536(args = ($framing, Mode::Message, 65536), setup = core_feed_setup)]
-        #[bench::stream_b16(args = ($framing, Mode::Stream, 16), setup = core_feed_setup)]
-        #[bench::stream_b256(args = ($framing, Mode::Stream, 256), setup = core_feed_setup)]
-        #[bench::stream_b4096(args = ($framing, Mode::Stream, 4096), setup = core_feed_setup)]
-        #[bench::stream_b65536(args = ($framing, Mode::Stream, 65536), setup = core_feed_setup)]
+        #[bench::message_b16(args = ($envelope, Mode::Message, 16), setup = core_feed_setup)]
+        #[bench::message_b256(args = ($envelope, Mode::Message, 256), setup = core_feed_setup)]
+        #[bench::message_b4096(args = ($envelope, Mode::Message, 4096), setup = core_feed_setup)]
+        #[bench::message_b65536(args = ($envelope, Mode::Message, 65536), setup = core_feed_setup)]
+        #[bench::stream_b16(args = ($envelope, Mode::Stream, 16), setup = core_feed_setup)]
+        #[bench::stream_b256(args = ($envelope, Mode::Stream, 256), setup = core_feed_setup)]
+        #[bench::stream_b4096(args = ($envelope, Mode::Stream, 4096), setup = core_feed_setup)]
+        #[bench::stream_b65536(args = ($envelope, Mode::Stream, 65536), setup = core_feed_setup)]
         fn $feed(input: ($ty, Mode, State, Vec<u8>)) -> (State, Vec<u8>) {
-            let (framing, mode, mut state, input) = input;
+            let (envelope, mode, mut state, input) = input;
             let frame = match mode {
                 Mode::Stream => match stream::split_frame(&input, DEFAULT_MAX_FRAME) {
                     Split::Frame { start, len } => &input[start..start + len],
@@ -470,7 +470,7 @@ macro_rules! core_benches {
                 }
             };
             let event = state
-                .receive(&framing, frame)
+                .receive(&envelope, frame)
                 .expect("the reply is well formed");
             assert!(matches!(event, Event::Reply { .. }));
             black_box(event);
@@ -478,21 +478,21 @@ macro_rules! core_benches {
         }
 
         #[library_benchmark]
-        #[bench::message_b16(args = ($framing, Mode::Message, 16), setup = core_encode_setup)]
-        #[bench::message_b256(args = ($framing, Mode::Message, 256), setup = core_encode_setup)]
-        #[bench::message_b4096(args = ($framing, Mode::Message, 4096), setup = core_encode_setup)]
-        #[bench::message_b65536(args = ($framing, Mode::Message, 65536), setup = core_encode_setup)]
-        #[bench::stream_b16(args = ($framing, Mode::Stream, 16), setup = core_encode_setup)]
-        #[bench::stream_b256(args = ($framing, Mode::Stream, 256), setup = core_encode_setup)]
-        #[bench::stream_b4096(args = ($framing, Mode::Stream, 4096), setup = core_encode_setup)]
-        #[bench::stream_b65536(args = ($framing, Mode::Stream, 65536), setup = core_encode_setup)]
+        #[bench::message_b16(args = ($envelope, Mode::Message, 16), setup = core_encode_setup)]
+        #[bench::message_b256(args = ($envelope, Mode::Message, 256), setup = core_encode_setup)]
+        #[bench::message_b4096(args = ($envelope, Mode::Message, 4096), setup = core_encode_setup)]
+        #[bench::message_b65536(args = ($envelope, Mode::Message, 65536), setup = core_encode_setup)]
+        #[bench::stream_b16(args = ($envelope, Mode::Stream, 16), setup = core_encode_setup)]
+        #[bench::stream_b256(args = ($envelope, Mode::Stream, 256), setup = core_encode_setup)]
+        #[bench::stream_b4096(args = ($envelope, Mode::Stream, 4096), setup = core_encode_setup)]
+        #[bench::stream_b65536(args = ($envelope, Mode::Stream, 65536), setup = core_encode_setup)]
         fn $request(input: ($ty, Mode, State, Vec<u8>, Vec<u8>)) -> (State, Vec<u8>, Vec<u8>) {
-            let (framing, mode, mut state, body, mut out) = input;
+            let (envelope, mode, mut state, body, mut out) = input;
             let (head, room) = split_out(mode, &mut out);
             let mut buf = SliceBuf::new(room);
             let request_id = state
                 .encode_request_body(
-                    &framing,
+                    &envelope,
                     CONNECTION_PROTOCOL,
                     CONNECTION_CALL.0,
                     CONNECTION_CALL.1,
@@ -507,19 +507,19 @@ macro_rules! core_benches {
         }
 
         #[library_benchmark]
-        #[bench::message_b16(args = ($framing, Mode::Message, 16), setup = core_encode_setup)]
-        #[bench::message_b256(args = ($framing, Mode::Message, 256), setup = core_encode_setup)]
-        #[bench::message_b4096(args = ($framing, Mode::Message, 4096), setup = core_encode_setup)]
-        #[bench::message_b65536(args = ($framing, Mode::Message, 65536), setup = core_encode_setup)]
-        #[bench::stream_b16(args = ($framing, Mode::Stream, 16), setup = core_encode_setup)]
-        #[bench::stream_b256(args = ($framing, Mode::Stream, 256), setup = core_encode_setup)]
-        #[bench::stream_b4096(args = ($framing, Mode::Stream, 4096), setup = core_encode_setup)]
-        #[bench::stream_b65536(args = ($framing, Mode::Stream, 65536), setup = core_encode_setup)]
+        #[bench::message_b16(args = ($envelope, Mode::Message, 16), setup = core_encode_setup)]
+        #[bench::message_b256(args = ($envelope, Mode::Message, 256), setup = core_encode_setup)]
+        #[bench::message_b4096(args = ($envelope, Mode::Message, 4096), setup = core_encode_setup)]
+        #[bench::message_b65536(args = ($envelope, Mode::Message, 65536), setup = core_encode_setup)]
+        #[bench::stream_b16(args = ($envelope, Mode::Stream, 16), setup = core_encode_setup)]
+        #[bench::stream_b256(args = ($envelope, Mode::Stream, 256), setup = core_encode_setup)]
+        #[bench::stream_b4096(args = ($envelope, Mode::Stream, 4096), setup = core_encode_setup)]
+        #[bench::stream_b65536(args = ($envelope, Mode::Stream, 65536), setup = core_encode_setup)]
         fn $reply(input: ($ty, Mode, State, Vec<u8>, Vec<u8>)) -> (State, Vec<u8>, Vec<u8>) {
-            let (framing, mode, state, body, mut out) = input;
+            let (envelope, mode, state, body, mut out) = input;
             let (head, room) = split_out(mode, &mut out);
             let mut buf = SliceBuf::new(room);
-            framing.encode_reply(
+            envelope.encode_reply(
                 FRAME_PROTOCOL,
                 FRAME_REQUEST_ID,
                 &Outcome::Ok(&body),
@@ -534,18 +534,18 @@ macro_rules! core_benches {
 }
 
 core_benches!(
-    core_feed_datagram2,
-    core_encode_request_datagram2,
-    core_encode_reply_datagram2,
-    Datagram2Framing,
-    Datagram2Framing
+    core_feed_call2,
+    core_encode_request_call2,
+    core_encode_reply_call2,
+    Call2Envelope,
+    Call2Envelope
 );
 core_benches!(
     core_feed_jsonrpc1,
     core_encode_request_jsonrpc1,
     core_encode_reply_jsonrpc1,
-    JsonRpcFraming,
-    JsonRpcFraming
+    JsonRpcEnvelope,
+    JsonRpcEnvelope
 );
 
 #[library_benchmark]
@@ -558,18 +558,18 @@ fn core_name_hash(name: String) -> String {
 #[library_benchmark]
 #[bench::frame(setup = handshake_names)]
 fn core_handshake_encode(input: (String, String, Vec<u8>)) -> (String, String, Vec<u8>) {
-    let (wire_format, framing, mut out) = input;
+    let (wire_format, envelope, mut out) = input;
     let frame = HandshakeFrame::new(
         HANDSHAKE_IR_HASH,
         &wire_format,
-        &framing,
+        &envelope,
         HANDSHAKE_CAPABILITIES,
     );
     let mut buf = SliceBuf::new(&mut out);
     frame.encode(&mut buf);
     assert!(!buf.overflowed());
     black_box(buf.written().len());
-    (wire_format, framing, out)
+    (wire_format, envelope, out)
 }
 
 #[library_benchmark]
@@ -594,7 +594,7 @@ fn core_handshake_check_out(pair: (Vec<u8>, Vec<u8>)) -> (Vec<u8>, Vec<u8>) {
 library_benchmark_group!(
     name = core;
     benchmarks =
-        core_feed_datagram2, core_encode_request_datagram2, core_encode_reply_datagram2,
+        core_feed_call2, core_encode_request_call2, core_encode_reply_call2,
         core_feed_jsonrpc1, core_encode_request_jsonrpc1, core_encode_reply_jsonrpc1,
         core_name_hash, core_handshake_encode, core_handshake_check, core_handshake_check_out
 );

@@ -1,6 +1,6 @@
 //! End to end, no network: a hand-written stand-in for what `comline-rust`
 //! generates — a client stub and a `Dispatch` impl — driven directly with
-//! `MsgPack`, no framing. Proves the `contract` surface (`Kind`, `WireFormat`,
+//! `MsgPack`, no envelope. Proves the `contract` surface (`Kind`, `WireFormat`,
 //! `Dispatch`, `Reply`, `OutcomeKind`, `CallError`) fits together.
 #![cfg(feature = "std")]
 
@@ -107,7 +107,7 @@ impl<T: Echo> Dispatch for EchoDispatcher<T> {
     }
 }
 
-// ── consumer: the generated client stub (no framing — talks to the dispatcher) ─
+// ── consumer: the generated client stub (no envelope — talks to the dispatcher) ─
 
 struct EchoClient<'d, D> {
     dispatcher: &'d D,
@@ -131,7 +131,7 @@ impl<D: Dispatch> EchoClient<'_, D> {
                 Err(CallError::App(SayError::TooLong(e)))
             }
             OutcomeKind::Err(id) => Err(CallError::Runtime(RuntimeError::Remote { id })),
-            OutcomeKind::None => Err(CallError::Runtime(RuntimeError::Framing)),
+            OutcomeKind::None => Err(CallError::Runtime(RuntimeError::Envelope)),
             OutcomeKind::Fault => Err(CallError::Runtime(RuntimeError::Provider)),
         }
     }
@@ -148,7 +148,7 @@ impl<D: Dispatch> EchoClient<'_, D> {
         match reply.outcome() {
             OutcomeKind::Ok => self.fmt.decode(&body).map_err(CallError::Runtime),
             OutcomeKind::Err(id) => Err(CallError::Runtime(RuntimeError::Remote { id })),
-            OutcomeKind::None => Err(CallError::Runtime(RuntimeError::Framing)),
+            OutcomeKind::None => Err(CallError::Runtime(RuntimeError::Envelope)),
             OutcomeKind::Fault => Err(CallError::Runtime(RuntimeError::Provider)),
         }
     }

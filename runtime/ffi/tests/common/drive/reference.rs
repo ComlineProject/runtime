@@ -3,34 +3,34 @@ use super::status::bit;
 use super::Config;
 use comline_runtime::connection::{Event, State};
 use comline_runtime::contract::{
-    ConnectionFraming, Datagram2Framing, Datagram3Framing, Outcome, HandshakeFrame, RequestCall,
-    RuntimeError, SliceBuf, FRAMING_DATAGRAM2, FRAMING_DATAGRAM3, FRAMING_JSONRPC,
+    Call2Envelope, Call3Envelope, ConnectionEnvelope, HandshakeFrame, Outcome, RequestCall,
+    RuntimeError, SliceBuf, ENVELOPE_CALL2, ENVELOPE_CALL3, ENVELOPE_JSONRPC,
 };
-use comline_runtime::framing::JsonRpcFraming;
+use comline_runtime::envelope::JsonRpcEnvelope;
 use comline_runtime_ffi::*;
 
-/// The connection framings, by name.
+/// The connection envelopes, by name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Fr {
-    Datagram2,
-    Datagram3,
+    Call2,
+    Call3,
     JsonRpc,
 }
 
-/// Runs `$body` with `$f` bound to the framing as its concrete type.
+/// Runs `$body` with `$f` bound to the envelope as its concrete type.
 macro_rules! framed {
     ($fr:expr, |$f:ident| $body:expr) => {
         match $fr {
-            Fr::Datagram2 => {
-                let $f = &Datagram2Framing;
+            Fr::Call2 => {
+                let $f = &Call2Envelope;
                 $body
             }
-            Fr::Datagram3 => {
-                let $f = &Datagram3Framing;
+            Fr::Call3 => {
+                let $f = &Call3Envelope;
                 $body
             }
             Fr::JsonRpc => {
-                let $f = &JsonRpcFraming;
+                let $f = &JsonRpcEnvelope;
                 $body
             }
         }
@@ -38,7 +38,7 @@ macro_rules! framed {
 }
 
 /// What the ABI promises, from the core's public API: `State` and the
-/// framings for the frames, `HandshakeFrame` for the handshake, sizes from
+/// envelopes for the frames, `HandshakeFrame` for the handshake, sizes from
 /// encoding into a `Vec`, and the stream prefix read by hand.
 pub(super) struct Reference {
     state: State,
@@ -70,9 +70,9 @@ impl Reference {
     /// The connection, or every refusal that applies to `config`.
     pub(super) fn new(config: &Config) -> Result<Self, u32> {
         let mut either = 0;
-        let framing = std::str::from_utf8(&config.framing).ok();
+        let envelope = std::str::from_utf8(&config.envelope).ok();
         let wire_format = std::str::from_utf8(&config.wire_format).ok();
-        if framing.is_none() || wire_format.is_none() {
+        if envelope.is_none() || wire_format.is_none() {
             either |= bit(COMLINE_ERR_INVALID_ARGUMENT);
         }
         if config.stream > 1
@@ -81,27 +81,27 @@ impl Reference {
             || config.max_frame > COMLINE_MAX_FRAME_CEILING
             || !matches!(
                 config.handshake,
-                COMLINE_HANDSHAKE_COMLINE | COMLINE_HANDSHAKE_NONE
+                COMLINE_HANDSHAKE_V1 | COMLINE_HANDSHAKE_NONE
             )
         {
             either |= bit(COMLINE_ERR_INVALID_ARGUMENT);
         }
-        let fr = match framing {
-            Some(FRAMING_DATAGRAM2) => Some(Fr::Datagram2),
-            Some(FRAMING_DATAGRAM3) => Some(Fr::Datagram3),
-            Some(FRAMING_JSONRPC) => Some(Fr::JsonRpc),
+        let fr = match envelope {
+            Some(ENVELOPE_CALL2) => Some(Fr::Call2),
+            Some(ENVELOPE_CALL3) => Some(Fr::Call3),
+            Some(ENVELOPE_JSONRPC) => Some(Fr::JsonRpc),
             Some(_) => {
-                either |= bit(COMLINE_ERR_UNKNOWN_FRAMING);
+                either |= bit(COMLINE_ERR_UNKNOWN_ENVELOPE);
                 None
             }
             None => None,
         };
-        let (Some(fr), Some(framing), Some(wire_format), 0) = (fr, framing, wire_format, either)
+        let (Some(fr), Some(envelope), Some(wire_format), 0) = (fr, envelope, wire_format, either)
         else {
             return Err(either);
         };
-        let ours = (config.handshake == COMLINE_HANDSHAKE_COMLINE).then(|| {
-            HandshakeFrame::new(config.ir_hash, wire_format, framing, config.capabilities)
+        let ours = (config.handshake == COMLINE_HANDSHAKE_V1).then(|| {
+            HandshakeFrame::new(config.ir_hash, wire_format, envelope, config.capabilities)
         });
         let capacity = config.max_waiting as usize;
         Ok(Self {
@@ -366,8 +366,8 @@ impl Reference {
 
         let event = match framed!(self.fr, |f| self.state.receive(f, frame)) {
             Ok(event) => event,
-            Err(RuntimeError::Framing) => {
-                fed.status = COMLINE_ERR_FRAMING;
+            Err(RuntimeError::Envelope) => {
+                fed.status = COMLINE_ERR_ENVELOPE;
                 return Ok(fed);
             }
             Err(RuntimeError::PeerRefused) => {

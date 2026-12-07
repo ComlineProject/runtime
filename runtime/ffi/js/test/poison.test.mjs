@@ -35,7 +35,7 @@ const bytes = readFileSync(WASM_TEST_HOOKS);
 const module = new WebAssembly.Module(bytes);
 const POISONED = Status.ERR_POISONED;
 
-/** A request frame for `datagram@2`: protocol 0, call 1, request id 7. */
+/** A request frame for `comline.call@2`: protocol 0, call 1, request id 7. */
 const REQUEST = Uint8Array.of(0, 0, 1, 0, 7, 0, 0, 0, 0, 0, 0, 0);
 
 /**
@@ -59,7 +59,7 @@ function counted() {
   return { raw, counter, comline: new Comline(exports) };
 }
 
-const setup = { framing: "datagram@2", handshake: Handshake.NONE, maxWaiting: 4 };
+const setup = { envelope: "comline.call@2", handshake: Handshake.NONE, maxWaiting: 4 };
 
 function open(comline) {
   const { status, connection } = comline.connectionNew(setup);
@@ -92,7 +92,7 @@ function everyCallPoisoned(comline, conns) {
     assert.deepEqual(conn.peerVersion(4), { status: POISONED, written: 0 });
   }
   assert.deepEqual(comline.nameHash("json@1"), { status: POISONED });
-  assert.deepEqual(comline.handshakeEncode(1n, "json@1", "datagram@2", 0, 64), {
+  assert.deepEqual(comline.handshakeEncode(1n, "json@1", "comline.call@2", 0, 64), {
     status: POISONED,
     written: 0,
   });
@@ -101,9 +101,9 @@ function everyCallPoisoned(comline, conns) {
     peer: null,
   });
   assert.deepEqual(comline.methodNameUnescape("a", 8), { status: POISONED, written: 0 });
-  assert.deepEqual(comline.comline2MessageCheck(new Uint8Array(1)), { status: POISONED, kind: 0, reason: 0 });
+  assert.deepEqual(comline.handshake2MessageCheck(new Uint8Array(1)), { status: POISONED, kind: 0, reason: 0 });
   assert.deepEqual(comline.connectionNew(setup), { status: POISONED, connection: null });
-  assert.equal(comline.supports("datagram@2"), false);
+  assert.equal(comline.supports("comline.call@2"), false);
   assert.equal(comline.poisoned, true);
 }
 

@@ -8,7 +8,7 @@ use super::BufWriter;
 use crate::contract::{BufMut, RuntimeError, WireFormat};
 
 /// [`WireFormat`] over JSON (`serde_json`). Verbose next to MessagePack, but
-/// the pairing for [`JsonRpcFraming`](crate::framing::JsonRpcFraming) and handy
+/// the pairing for [`JsonRpcEnvelope`](crate::envelope::JsonRpcEnvelope) and handy
 /// for debugging on the wire.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Json;

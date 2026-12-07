@@ -23,14 +23,14 @@ use iai_callgrind::{library_benchmark, library_benchmark_group, main};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
-use comline_runtime::handshake::comline2::{Comline2, Message, Params};
+use comline_runtime::handshake::v2::{V2, Message, Params};
 use comline_runtime::connection::{Event, State};
 use comline_runtime::contract::{
-    Call, ConnectionFraming, Datagram2Framing, Datagram3Framing, DatagramFraming, Outcome, Frame, Framing,
+    Call, ConnectionEnvelope, Call2Envelope, Call3Envelope, Call1Envelope, Outcome, Frame, Envelope,
     HandshakeFrame, WireFormat,
 };
 use comline_runtime::format::{Json, MsgPack, Packed};
-use comline_runtime::framing::JsonRpcFraming;
+use comline_runtime::envelope::JsonRpcEnvelope;
 
 mod definitions;
 
@@ -159,7 +159,7 @@ library_benchmark_group!(
         encode_enum_heavy, decode_enum_heavy
 );
 
-// ── framing encode and decode, per framing, per payload size ────────────────
+// ── envelope encode and decode, per envelope, per payload size ────────────────
 
 const _: () = assert!(
     PAYLOAD_SIZES[0] == 16
@@ -174,15 +174,15 @@ fn encode_setup(size: usize) -> (Vec<u8>, Vec<u8>) {
     (payload(size), Vec::with_capacity(size + 64))
 }
 
-fn datagram1_frame(size: usize) -> Vec<u8> {
+fn call1_frame(size: usize) -> Vec<u8> {
     let mut out = Vec::new();
-    DatagramFraming.encode_response_ok(FRAME_REQUEST_ID, &payload(size), &mut out);
+    Call1Envelope.encode_response_ok(FRAME_REQUEST_ID, &payload(size), &mut out);
     out
 }
 
-fn datagram2_frame(size: usize) -> Vec<u8> {
+fn call2_frame(size: usize) -> Vec<u8> {
     let mut out = Vec::new();
-    Datagram2Framing.encode_reply(
+    Call2Envelope.encode_reply(
         FRAME_PROTOCOL,
         FRAME_REQUEST_ID,
         &Outcome::Ok(&payload(size)),
@@ -191,9 +191,9 @@ fn datagram2_frame(size: usize) -> Vec<u8> {
     out
 }
 
-fn datagram3_frame(size: usize) -> Vec<u8> {
+fn call3_frame(size: usize) -> Vec<u8> {
     let mut out = Vec::new();
-    Datagram3Framing.encode_reply(
+    Call3Envelope.encode_reply(
         FRAME_PROTOCOL,
         FRAME_REQUEST_ID,
         &Outcome::Ok(&payload(size)),
@@ -204,7 +204,7 @@ fn datagram3_frame(size: usize) -> Vec<u8> {
 
 fn jsonrpc1_frame(size: usize) -> Vec<u8> {
     let mut out = Vec::new();
-    Framing::encode_response_ok(&JsonRpcFraming, FRAME_REQUEST_ID, &payload(size), &mut out);
+    Envelope::encode_response_ok(&JsonRpcEnvelope, FRAME_REQUEST_ID, &payload(size), &mut out);
     out
 }
 
@@ -213,9 +213,9 @@ fn jsonrpc1_frame(size: usize) -> Vec<u8> {
 #[bench::b256(args = (256), setup = encode_setup)]
 #[bench::b4096(args = (4096), setup = encode_setup)]
 #[bench::b65536(args = (65536), setup = encode_setup)]
-fn encode_datagram1(input: (Vec<u8>, Vec<u8>)) -> (Vec<u8>, Vec<u8>) {
+fn encode_call1(input: (Vec<u8>, Vec<u8>)) -> (Vec<u8>, Vec<u8>) {
     let (payload, mut out) = input;
-    DatagramFraming.encode_response_ok(FRAME_REQUEST_ID, &payload, &mut out);
+    Call1Envelope.encode_response_ok(FRAME_REQUEST_ID, &payload, &mut out);
     (payload, out)
 }
 
@@ -224,9 +224,9 @@ fn encode_datagram1(input: (Vec<u8>, Vec<u8>)) -> (Vec<u8>, Vec<u8>) {
 #[bench::b256(args = (256), setup = encode_setup)]
 #[bench::b4096(args = (4096), setup = encode_setup)]
 #[bench::b65536(args = (65536), setup = encode_setup)]
-fn encode_datagram2(input: (Vec<u8>, Vec<u8>)) -> (Vec<u8>, Vec<u8>) {
+fn encode_call2(input: (Vec<u8>, Vec<u8>)) -> (Vec<u8>, Vec<u8>) {
     let (payload, mut out) = input;
-    Datagram2Framing.encode_reply(
+    Call2Envelope.encode_reply(
         FRAME_PROTOCOL,
         FRAME_REQUEST_ID,
         &Outcome::Ok(&payload),
@@ -240,9 +240,9 @@ fn encode_datagram2(input: (Vec<u8>, Vec<u8>)) -> (Vec<u8>, Vec<u8>) {
 #[bench::b256(args = (256), setup = encode_setup)]
 #[bench::b4096(args = (4096), setup = encode_setup)]
 #[bench::b65536(args = (65536), setup = encode_setup)]
-fn encode_datagram3(input: (Vec<u8>, Vec<u8>)) -> (Vec<u8>, Vec<u8>) {
+fn encode_call3(input: (Vec<u8>, Vec<u8>)) -> (Vec<u8>, Vec<u8>) {
     let (payload, mut out) = input;
-    Datagram3Framing.encode_reply(
+    Call3Envelope.encode_reply(
         FRAME_PROTOCOL,
         FRAME_REQUEST_ID,
         &Outcome::Ok(&payload),
@@ -258,29 +258,29 @@ fn encode_datagram3(input: (Vec<u8>, Vec<u8>)) -> (Vec<u8>, Vec<u8>) {
 #[bench::b65536(args = (65536), setup = encode_setup)]
 fn encode_jsonrpc1(input: (Vec<u8>, Vec<u8>)) -> (Vec<u8>, Vec<u8>) {
     let (payload, mut out) = input;
-    Framing::encode_response_ok(&JsonRpcFraming, FRAME_REQUEST_ID, &payload, &mut out);
+    Envelope::encode_response_ok(&JsonRpcEnvelope, FRAME_REQUEST_ID, &payload, &mut out);
     (payload, out)
 }
 
 #[library_benchmark]
-#[bench::b16(args = (16), setup = datagram1_frame)]
-#[bench::b256(args = (256), setup = datagram1_frame)]
-#[bench::b4096(args = (4096), setup = datagram1_frame)]
-#[bench::b65536(args = (65536), setup = datagram1_frame)]
-fn decode_datagram1(frame: Vec<u8>) -> Vec<u8> {
-    let decoded = DatagramFraming.decode_response(&frame);
+#[bench::b16(args = (16), setup = call1_frame)]
+#[bench::b256(args = (256), setup = call1_frame)]
+#[bench::b4096(args = (4096), setup = call1_frame)]
+#[bench::b65536(args = (65536), setup = call1_frame)]
+fn decode_call1(frame: Vec<u8>) -> Vec<u8> {
+    let decoded = Call1Envelope.decode_response(&frame);
     assert!(matches!(decoded, Some((FRAME_REQUEST_ID, Outcome::Ok(_)))));
     black_box(decoded);
     frame
 }
 
 #[library_benchmark]
-#[bench::b16(args = (16), setup = datagram2_frame)]
-#[bench::b256(args = (256), setup = datagram2_frame)]
-#[bench::b4096(args = (4096), setup = datagram2_frame)]
-#[bench::b65536(args = (65536), setup = datagram2_frame)]
-fn decode_datagram2(frame: Vec<u8>) -> Vec<u8> {
-    let decoded = Datagram2Framing.decode(&frame);
+#[bench::b16(args = (16), setup = call2_frame)]
+#[bench::b256(args = (256), setup = call2_frame)]
+#[bench::b4096(args = (4096), setup = call2_frame)]
+#[bench::b65536(args = (65536), setup = call2_frame)]
+fn decode_call2(frame: Vec<u8>) -> Vec<u8> {
+    let decoded = Call2Envelope.decode(&frame);
     assert!(matches!(
         decoded,
         Some(Frame::Reply {
@@ -294,12 +294,12 @@ fn decode_datagram2(frame: Vec<u8>) -> Vec<u8> {
 }
 
 #[library_benchmark]
-#[bench::b16(args = (16), setup = datagram3_frame)]
-#[bench::b256(args = (256), setup = datagram3_frame)]
-#[bench::b4096(args = (4096), setup = datagram3_frame)]
-#[bench::b65536(args = (65536), setup = datagram3_frame)]
-fn decode_datagram3(frame: Vec<u8>) -> Vec<u8> {
-    let decoded = Datagram3Framing.decode(&frame);
+#[bench::b16(args = (16), setup = call3_frame)]
+#[bench::b256(args = (256), setup = call3_frame)]
+#[bench::b4096(args = (4096), setup = call3_frame)]
+#[bench::b65536(args = (65536), setup = call3_frame)]
+fn decode_call3(frame: Vec<u8>) -> Vec<u8> {
+    let decoded = Call3Envelope.decode(&frame);
     assert!(matches!(
         decoded,
         Some(Frame::Reply {
@@ -318,18 +318,18 @@ fn decode_datagram3(frame: Vec<u8>) -> Vec<u8> {
 #[bench::b4096(args = (4096), setup = jsonrpc1_frame)]
 #[bench::b65536(args = (65536), setup = jsonrpc1_frame)]
 fn decode_jsonrpc1(frame: Vec<u8>) -> Vec<u8> {
-    let decoded = Framing::decode_response(&JsonRpcFraming, &frame);
+    let decoded = Envelope::decode_response(&JsonRpcEnvelope, &frame);
     assert!(matches!(decoded, Some((FRAME_REQUEST_ID, Outcome::Ok(_)))));
     black_box(decoded);
     frame
 }
 
 library_benchmark_group!(
-    name = framings;
+    name = envelopes;
     benchmarks =
-        encode_datagram1, decode_datagram1,
-        encode_datagram2, decode_datagram2,
-        encode_datagram3, decode_datagram3,
+        encode_call1, decode_call1,
+        encode_call2, decode_call2,
+        encode_call3, decode_call3,
         encode_jsonrpc1, decode_jsonrpc1
 );
 
@@ -339,7 +339,7 @@ fn handshake_frame() -> HandshakeFrame {
     HandshakeFrame::new(
         HANDSHAKE_IR_HASH,
         HANDSHAKE_WIRE_FORMAT,
-        HANDSHAKE_FRAMING,
+        HANDSHAKE_ENVELOPE,
         HANDSHAKE_CAPABILITIES,
     )
 }
@@ -387,38 +387,38 @@ library_benchmark_group!(
     benchmarks = handshake_encode, handshake_decode, handshake_check
 );
 
-// ── the comline@2 handshake ─────────────────────────────────────────────────
+// ── the comline.handshake@2 handshake ─────────────────────────────────────────────────
 
-fn comline2_message() -> Message {
-    Message::Hello(comline2_hello())
+fn handshake2_message() -> Message {
+    Message::Hello(handshake2_hello())
 }
 
-fn comline2_bytes() -> Vec<u8> {
-    comline2_message().to_bytes()
+fn handshake2_bytes() -> Vec<u8> {
+    handshake2_message().to_bytes()
 }
 
-fn comline2_encode_setup() -> (Message, Vec<u8>) {
-    (comline2_message(), Vec::with_capacity(comline2_bytes().len()))
+fn handshake2_encode_setup() -> (Message, Vec<u8>) {
+    (handshake2_message(), Vec::with_capacity(handshake2_bytes().len()))
 }
 
-fn comline2_answer_setup() -> (Comline2, Vec<u8>) {
+fn handshake2_answer_setup() -> (V2, Vec<u8>) {
     (
-        Comline2::new(Params::default(), comline2_hello()),
-        comline2_bytes(),
+        V2::new(Params::default(), handshake2_hello()),
+        handshake2_bytes(),
     )
 }
 
 #[library_benchmark]
-#[bench::hello(setup = comline2_encode_setup)]
-fn comline2_encode(input: (Message, Vec<u8>)) -> (Message, Vec<u8>) {
+#[bench::hello(setup = handshake2_encode_setup)]
+fn handshake2_encode(input: (Message, Vec<u8>)) -> (Message, Vec<u8>) {
     let (message, mut out) = input;
     message.encode(&mut out);
     (message, out)
 }
 
 #[library_benchmark]
-#[bench::hello(setup = comline2_bytes)]
-fn comline2_decode(bytes: Vec<u8>) -> Vec<u8> {
+#[bench::hello(setup = handshake2_bytes)]
+fn handshake2_decode(bytes: Vec<u8>) -> Vec<u8> {
     let decoded = Message::decode(&bytes);
     assert!(matches!(decoded, Ok(Message::Hello(_))));
     let _ = black_box(decoded);
@@ -426,8 +426,8 @@ fn comline2_decode(bytes: Vec<u8>) -> Vec<u8> {
 }
 
 #[library_benchmark]
-#[bench::hello(setup = comline2_answer_setup)]
-fn comline2_answer(input: (Comline2, Vec<u8>)) -> (Comline2, Vec<u8>) {
+#[bench::hello(setup = handshake2_answer_setup)]
+fn handshake2_answer(input: (V2, Vec<u8>)) -> (V2, Vec<u8>) {
     let (local, peer) = input;
     let step = local.answer_offer(&peer);
     assert!(step.result.is_ok());
@@ -436,8 +436,8 @@ fn comline2_answer(input: (Comline2, Vec<u8>)) -> (Comline2, Vec<u8>) {
 }
 
 library_benchmark_group!(
-    name = comline2;
-    benchmarks = comline2_encode, comline2_decode, comline2_answer
+    name = handshake2;
+    benchmarks = handshake2_encode, handshake2_decode, handshake2_answer
 );
 
 // ── the connection step ─────────────────────────────────────────────────────
@@ -452,7 +452,7 @@ struct Step {
 fn call(state: &mut State, params: &Reading, out: &mut Vec<u8>) -> u64 {
     state
         .encode_request(
-            &Datagram2Framing,
+            &Call2Envelope,
             CONNECTION_PROTOCOL,
             Call::new(CONNECTION_CALL.0, CONNECTION_CALL.1),
             params,
@@ -464,14 +464,14 @@ fn call(state: &mut State, params: &Reading, out: &mut Vec<u8>) -> u64 {
 }
 
 fn connection_setup() -> Step {
-    assert_eq!(CONNECTION_FRAMING, Datagram2Framing.name());
+    assert_eq!(CONNECTION_ENVELOPE, Call2Envelope.name());
     assert_eq!(CONNECTION_FORMAT, Packed.name());
     assert_eq!(CONNECTION_PARAMS, "small-scalar");
     let params = small_scalar();
     let mut out = Vec::new();
     let request_id = call(&mut State::default(), &params, &mut out);
     let mut reply = Vec::new();
-    Datagram2Framing.encode_reply(
+    Call2Envelope.encode_reply(
         CONNECTION_PROTOCOL,
         request_id,
         &Outcome::Ok(&[]),
@@ -496,7 +496,7 @@ fn connection_step(step: Step) -> Step {
     } = step;
     let request_id = call(&mut state, &params, &mut out);
     let event = state
-        .receive(&Datagram2Framing, &reply)
+        .receive(&Call2Envelope, &reply)
         .expect("the reply is well formed");
     assert!(matches!(event, Event::Reply { request_id: id, .. } if id == request_id));
     black_box(event);
@@ -515,8 +515,8 @@ library_benchmark_group!(
 
 main!(
     library_benchmark_groups = formats,
-    framings,
+    envelopes,
     handshake,
-    comline2,
+    handshake2,
     connection
 );

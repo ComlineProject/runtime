@@ -1,9 +1,9 @@
-use super::datagram2::{KIND_REPLY, KIND_REQUEST};
+use super::call2::{KIND_REPLY, KIND_REQUEST};
 use super::*;
 use alloc::vec::Vec;
 
 #[test]
-fn datagram_request_round_trips() {
+fn call1_request_round_trips() {
     // `encode_request`'s WireFormat leg is covered by the integration
     // tests; here just the header + params split.
     let mut frame = Vec::new();
@@ -11,16 +11,16 @@ fn datagram_request_round_trips() {
     frame.extend_from_slice(&42u64.to_le_bytes());
     frame.extend_from_slice(b"args");
 
-    let req = DatagramFraming.decode_request(&frame).unwrap();
+    let req = Call1Envelope.decode_request(&frame).unwrap();
     assert_eq!(req.call, RequestCall::Id(3));
     assert_eq!(req.request_id, 42);
     assert_eq!(req.params, b"args");
-    assert_eq!(DatagramFraming.decode_request(&[0, 0, 0]), None);
+    assert_eq!(Call1Envelope.decode_request(&[0, 0, 0]), None);
 }
 
 #[test]
-fn datagram_response_round_trips() {
-    let f = DatagramFraming;
+fn call1_response_round_trips() {
+    let f = Call1Envelope;
     let mut ok = Vec::new();
     f.encode_response_ok(7, b"payload", &mut ok);
     assert_eq!(f.decode_response(&ok), Some((7, Outcome::Ok(b"payload"))));
@@ -63,7 +63,7 @@ fn varints_round_trip_in_their_shortest_form() {
 
 #[test]
 fn a_reply_round_trips() {
-    let f = Datagram2Framing;
+    let f = Call2Envelope;
     for outcome in [
         Outcome::Ok(b"payload"),
         Outcome::Err {
@@ -93,7 +93,7 @@ fn a_request_decodes() {
     frame.extend_from_slice(&42u64.to_le_bytes());
     frame.extend_from_slice(b"args");
     assert_eq!(
-        Datagram2Framing.decode(&frame),
+        Call2Envelope.decode(&frame),
         Some(Frame::Request {
             protocol: Some(3),
             request: Request {
@@ -107,8 +107,8 @@ fn a_request_decodes() {
 }
 
 #[test]
-fn a_datagram3_request_round_trips_by_numbers() {
-    let f = Datagram3Framing;
+fn a_call3_request_round_trips_by_numbers() {
+    let f = Call3Envelope;
     let mut frame = Vec::new();
     f.encode_request_body(300, 129, "ping", 42, false, b"args", &mut frame);
     assert_eq!(&frame[..5], &[KIND_REQUEST, 0xac, 0x02, 0x81, 0x01]);
@@ -132,13 +132,13 @@ fn a_datagram3_request_round_trips_by_numbers() {
     let mut reply = Vec::new();
     f.encode_reply(1, 7, &Outcome::Fault, &mut reply);
     let mut two = Vec::new();
-    Datagram2Framing.encode_reply(1, 7, &Outcome::Fault, &mut two);
-    assert_eq!(reply, two, "replies are datagram@2's");
+    Call2Envelope.encode_reply(1, 7, &Outcome::Fault, &mut two);
+    assert_eq!(reply, two, "replies are comline.call@2's");
 }
 
 #[test]
 fn malformed_frames_are_rejected() {
-    let f = Datagram2Framing;
+    let f = Call2Envelope;
     assert_eq!(f.decode(&[]), None);
     assert_eq!(f.decode(&[2, 0]), None, "unknown kind");
     assert_eq!(f.decode(&[KIND_REQUEST, 0, 1, 0]), None, "short request");

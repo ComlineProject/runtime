@@ -6,8 +6,8 @@ use crate::transport::AsyncTransport;
 use crate::contract::{RuntimeError, HANDSHAKE_NONE};
 use crate::transport::Transport;
 
-/// `none`: nothing is sent or checked. Gives up schema and encoding agreement;
-/// a mismatch surfaces later as a decode or framing error, if at all.
+/// `none`: nothing is sent or checked. Gives up schema and wire agreement;
+/// a mismatch surfaces later as a decode or envelope error, if at all.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct NoHandshake;
 

@@ -5,31 +5,31 @@ use super::AsyncHandshake;
 use super::{Facts, Handshake};
 #[cfg(feature = "async")]
 use crate::transport::AsyncTransport;
-use crate::contract::{HandshakeFrame, RuntimeError, HANDSHAKE_COMLINE};
+use crate::contract::{HandshakeFrame, RuntimeError, HANDSHAKE_1};
 use crate::transport::Transport;
 #[cfg(feature = "async")]
 use futures_util::{SinkExt, StreamExt};
 
 impl HandshakeFrame {
     /// The frame `local` declares: its schema fingerprint, the hashes of its
-    /// format and framing names, and its capability bits.
+    /// format and envelope names, and its capability bits.
     pub fn from_facts(local: &Facts<'_>) -> Self {
         Self::new(
             local.ir_hash,
             local.wire_format,
-            local.framing,
+            local.envelope,
             local.capabilities,
         )
     }
 }
 
-/// `comline@1`: each end sends its [`HandshakeFrame`] and refuses unless the
-/// peer's names the same schema, format and framing. Establishes schema and
-/// encoding agreement.
+/// `comline.handshake@1`: each end sends its [`HandshakeFrame`] and refuses unless the
+/// peer's names the same schema, format and envelope. Establishes schema and
+/// wire agreement.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct ComlineHandshake;
+pub struct Handshake1;
 
-impl ComlineHandshake {
+impl Handshake1 {
     /// Our frame, and its bytes to send. Both the blocking and the async
     /// exchange start here, so they send the same bytes.
     fn ours(local: &Facts<'_>) -> (HandshakeFrame, Vec<u8>) {
@@ -61,9 +61,9 @@ impl ComlineHandshake {
     }
 }
 
-impl Handshake for ComlineHandshake {
+impl Handshake for Handshake1 {
     fn name(&self) -> &str {
-        HANDSHAKE_COMLINE
+        HANDSHAKE_1
     }
 
     fn initiate<T: Transport>(
@@ -84,9 +84,9 @@ impl Handshake for ComlineHandshake {
 }
 
 #[cfg(feature = "async")]
-impl AsyncHandshake for ComlineHandshake {
+impl AsyncHandshake for Handshake1 {
     fn name(&self) -> &str {
-        HANDSHAKE_COMLINE
+        HANDSHAKE_1
     }
 
     async fn initiate<T: AsyncTransport>(

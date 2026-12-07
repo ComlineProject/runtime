@@ -7,7 +7,7 @@ publish = false
 
 # The instruction-count benches of the C ABI (`benches/ffi.rs`): each call
 # through its `extern "C"` function, and the same work done on `State` and
-# the framings directly, so the crossing's cost is measured, not assumed.
+# the envelopes directly, so the crossing's cost is measured, not assumed.
 #
 # A package of its own, not a bench target of `comline-runtime-ffi`: that
 # crate's tests take it as a dev-dependency with `test-hooks` on, and a bench

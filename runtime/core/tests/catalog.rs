@@ -6,31 +6,31 @@
 //! They're kept as literals so `comline-runtime` depends on nothing for
 //! them; a published wire name never changes, and this holds them to it.
 
-use comline_catalog::{encoding, sets, Kind};
+use comline_catalog::{sets, wire, Kind};
 use comline_runtime::contract::{
-    FORMAT_JSON, FORMAT_MSGPACK, FORMAT_PACKED, FRAMING_DATAGRAM, FRAMING_DATAGRAM2,
-    FRAMING_DATAGRAM3, FRAMING_JSONRPC, HANDSHAKE_COMLINE, HANDSHAKE_COMLINE2, HANDSHAKE_NONE,
+    FORMAT_JSON, FORMAT_MSGPACK, FORMAT_PACKED, ENVELOPE_CALL1, ENVELOPE_CALL2,
+    ENVELOPE_CALL3, ENVELOPE_JSONRPC, HANDSHAKE_1, HANDSHAKE_2, HANDSHAKE_NONE,
 };
 
 #[test]
 fn every_wire_name_is_the_catalogs() {
     let names = [
-        (FORMAT_PACKED, encoding::PACKED_1, Kind::Format),
-        (FORMAT_JSON, encoding::JSON_1, Kind::Format),
-        (FORMAT_MSGPACK, encoding::MSGPACK_1, Kind::Format),
-        (FRAMING_JSONRPC, encoding::JSONRPC_1, Kind::Framing),
-        (FRAMING_DATAGRAM, encoding::DATAGRAM_1, Kind::Framing),
-        (FRAMING_DATAGRAM2, encoding::DATAGRAM_2, Kind::Framing),
-        (FRAMING_DATAGRAM3, encoding::DATAGRAM_3, Kind::Framing),
-        (HANDSHAKE_COMLINE, encoding::COMLINE_1, Kind::Handshake),
-        (HANDSHAKE_COMLINE2, encoding::COMLINE_2, Kind::Handshake),
-        (HANDSHAKE_NONE, encoding::NONE, Kind::Handshake),
+        (FORMAT_PACKED, wire::COMLINE_PACKED_1, Kind::Format),
+        (FORMAT_JSON, wire::JSON_1, Kind::Format),
+        (FORMAT_MSGPACK, wire::MSGPACK_1, Kind::Format),
+        (ENVELOPE_JSONRPC, wire::JSONRPC_1, Kind::Envelope),
+        (ENVELOPE_CALL1, wire::COMLINE_CALL_1, Kind::Envelope),
+        (ENVELOPE_CALL2, wire::COMLINE_CALL_2, Kind::Envelope),
+        (ENVELOPE_CALL3, wire::COMLINE_CALL_3, Kind::Envelope),
+        (HANDSHAKE_1, wire::COMLINE_HANDSHAKE_1, Kind::Handshake),
+        (HANDSHAKE_2, wire::COMLINE_HANDSHAKE_2, Kind::Handshake),
+        (HANDSHAKE_NONE, wire::NONE, Kind::Handshake),
     ];
     for (ours, catalog, kind) in names {
         assert_eq!(ours, catalog);
-        assert_eq!(comline_catalog::encoding(ours).map(|e| e.kind), Some(kind), "{ours}");
+        assert_eq!(comline_catalog::wire(ours).map(|e| e.kind), Some(kind), "{ours}");
     }
-    // And the runtime names every official encoding.
+    // And the runtime names every official wire name.
     let mut ours: Vec<&str> = names.iter().map(|(name, ..)| *name).collect();
     let mut official = sets::OFFICIAL.to_vec();
     ours.sort_unstable();
