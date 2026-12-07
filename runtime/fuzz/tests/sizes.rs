@@ -46,9 +46,7 @@ fn len(format: &str, value: &Value) -> usize {
 }
 
 fn range(schema: &Schema, ty: &Ty, format: &str) -> size::Range {
-    let rules = size::rules(format)
-        .or_else(|| size::rules(comline_runtime_fuzz::sizes::core_name(format)))
-        .unwrap();
+    let rules = size::rules(format).unwrap();
     size::range(&ty.to_ref(schema), rules, schema, ()).expect("core sizes it")
 }
 
