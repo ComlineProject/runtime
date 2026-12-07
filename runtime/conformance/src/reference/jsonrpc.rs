@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use comline_runtime::contract::{FORMAT_MSGPACK, FORMAT_PACKED, FRAMING_JSONRPC};
+use comline_runtime::contract::{ENVELOPE_JSONRPC, FORMAT_MSGPACK, FORMAT_PACKED};
 
 use crate::engine::{encode, encode_with};
 use crate::{Case, Compare, Expect, Framed, Hex, Input, PeerRefusalIn, Reply, Value};
@@ -17,8 +17,8 @@ use super::{ok, reject};
 pub(super) fn found_jsonrpc_cases() -> Vec<Case> {
     let spelled = |id: &str, method: &str, bytes: &[u8]| {
         let (id, input) = request(
-            format!("framing-jsonrpc/found-{id}"),
-            FRAMING_JSONRPC,
+            format!("envelope-jsonrpc/found-{id}"),
+            ENVELOPE_JSONRPC,
             0,
             method,
             1,
@@ -54,12 +54,12 @@ pub(super) fn found_jsonrpc_cases() -> Vec<Case> {
     ]
 }
 
-/// `"params": null`, which this framing no longer writes: JSON-RPC 2.0 doesn't
+/// `"params": null`, which this envelope no longer writes: JSON-RPC 2.0 doesn't
 /// allow it, but peers send it, and it can only mean none.
 pub(super) fn accept_params_null() -> Case {
     let (id, input) = request(
-        "framing-jsonrpc/accept-request-params-null".into(),
-        FRAMING_JSONRPC,
+        "envelope-jsonrpc/accept-request-params-null".into(),
+        ENVELOPE_JSONRPC,
         0,
         "ping",
         8,
@@ -74,18 +74,18 @@ pub(super) fn accept_params_null() -> Case {
     }
 }
 
-/// `framing-jsonrpc/request` and its responses with the payload in a format
+/// `envelope-jsonrpc/request` and its responses with the payload in a format
 /// that isn't JSON: `jsonrpc@1` embeds a payload as a JSON value, so the frame
 /// isn't JSON-RPC. `payload: json` is proven by these.
 pub(super) fn non_json_payloads() -> Vec<Case> {
     let request_for = || {
         Input::Request(Framed::Selector {
-            framing: FRAMING_JSONRPC.into(),
+            envelope: ENVELOPE_JSONRPC.into(),
         })
     };
     let response_for = || {
         Input::Response(Framed::Selector {
-            framing: FRAMING_JSONRPC.into(),
+            envelope: ENVELOPE_JSONRPC.into(),
         })
     };
     let params = Value::Array(vec![Value::U32(7), Value::String("x".into())]);
@@ -94,7 +94,7 @@ pub(super) fn non_json_payloads() -> Vec<Case> {
         let bytes = encode_with(format, &params).expect("the params encode");
         let framed = |head: &str, tail: &str| [head.as_bytes(), &bytes, tail.as_bytes()].concat();
         cases.push(reject(
-            &format!("framing-jsonrpc/reject-request-params-{name}"),
+            &format!("envelope-jsonrpc/reject-request-params-{name}"),
             request_for(),
             &framed(
                 r#"{"jsonrpc":"2.0","method":"greet","params":"#,
@@ -102,12 +102,12 @@ pub(super) fn non_json_payloads() -> Vec<Case> {
             ),
         ));
         cases.push(reject(
-            &format!("framing-jsonrpc/reject-response-result-{name}"),
+            &format!("envelope-jsonrpc/reject-response-result-{name}"),
             response_for(),
             &framed(r#"{"jsonrpc":"2.0","result":"#, r#","id":7}"#),
         ));
         cases.push(reject(
-            &format!("framing-jsonrpc/reject-response-error-data-{name}"),
+            &format!("envelope-jsonrpc/reject-response-error-data-{name}"),
             response_for(),
             &framed(
                 r#"{"jsonrpc":"2.0","error":{"code":2,"message":"application error","data":"#,
@@ -130,20 +130,20 @@ pub(super) fn jsonrpc_unknown_members() -> Vec<Case> {
         compare: Compare::Bytes,
     };
     let params = Value::Array(vec![Value::U32(7), Value::String("x".into())]);
-    let p = |id: &str| format!("framing-jsonrpc/{id}");
+    let p = |id: &str| format!("envelope-jsonrpc/{id}");
     vec![
         accept(
-            request(p("accept-request-unknown-member"), FRAMING_JSONRPC, 0, "greet", 42, &params),
+            request(p("accept-request-unknown-member"), ENVELOPE_JSONRPC, 0, "greet", 42, &params),
             br#"{"jsonrpc":"2.0","method":"greet","params":[7,"x"],"x":[1],"id":42}"#,
         ),
         accept(
-            response(p("accept-response-unknown-member"), FRAMING_JSONRPC, 7, ok(br#"{"body":"hi"}"#)),
+            response(p("accept-response-unknown-member"), ENVELOPE_JSONRPC, 7, ok(br#"{"body":"hi"}"#)),
             br#"{"jsonrpc":"2.0","result":{"body":"hi"},"x":[1],"id":7}"#,
         ),
         accept(
             response(
                 p("accept-response-error-unknown-member"),
-                FRAMING_JSONRPC,
+                ENVELOPE_JSONRPC,
                 7,
                 Reply::Err { id: 2, body: Hex(br#"{"why":"no"}"#.to_vec()) },
             ),
@@ -157,9 +157,9 @@ pub(super) fn jsonrpc_unknown_members() -> Vec<Case> {
 /// `response`; a `null` id on anything else is nothing.
 pub(super) fn jsonrpc_peer_refusals() -> Vec<Case> {
     let case = |id: &str, bytes: &[u8], expect| Case {
-        id: format!("framing-jsonrpc/{id}"),
+        id: format!("envelope-jsonrpc/{id}"),
         input: Input::PeerRefusal(PeerRefusalIn {
-            framing: FRAMING_JSONRPC.into(),
+            envelope: ENVELOPE_JSONRPC.into(),
         }),
         bytes: Hex(bytes.to_vec()),
         expect,
@@ -167,9 +167,9 @@ pub(super) fn jsonrpc_peer_refusals() -> Vec<Case> {
     };
     let not_a_response = |id: &str, bytes: &[u8]| {
         reject(
-            &format!("framing-jsonrpc/{id}"),
+            &format!("envelope-jsonrpc/{id}"),
             Input::Response(Framed::Selector {
-                framing: FRAMING_JSONRPC.into(),
+                envelope: ENVELOPE_JSONRPC.into(),
             }),
             bytes,
         )

@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! An encoding's profile (`profiles/<name>.json`): facts about how it
+//! A wire name's profile (`profiles/<name>.json`): facts about how it
 //! encodes, which the version comparison turns into bumps. Each fact names
 //! the vector cases that prove it.
 
@@ -10,12 +10,12 @@ use comline_catalog::fact;
 use serde::{Deserialize, Serialize};
 
 use comline_runtime::contract::{
-    HandshakeFrame, FORMAT_JSON, FORMAT_MSGPACK, FORMAT_PACKED, FRAMING_DATAGRAM,
-    FRAMING_DATAGRAM2, FRAMING_DATAGRAM3, FRAMING_JSONRPC,
+    HandshakeFrame, ENVELOPE_CALL1, ENVELOPE_CALL2, ENVELOPE_CALL3, ENVELOPE_JSONRPC, FORMAT_JSON,
+    FORMAT_MSGPACK, FORMAT_PACKED,
 };
 
-use crate::comline2;
 use crate::engine::encode_with;
+use crate::handshake2;
 use crate::{Case, Expect, Framed, Input, Op, Reply, RequestIn, ResponseIn, Value};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -31,7 +31,7 @@ impl Profile {
     pub fn kind(&self) -> ProfileKind {
         match self.facts {
             Facts::Format(_) => ProfileKind::Format,
-            Facts::Framing(_) => ProfileKind::Framing,
+            Facts::Envelope(_) => ProfileKind::Envelope,
             Facts::Handshake(_) => ProfileKind::Handshake,
         }
     }
@@ -41,7 +41,7 @@ impl Profile {
 #[serde(rename_all = "snake_case")]
 pub enum ProfileKind {
     Format,
-    Framing,
+    Envelope,
     /// A handshake: what it establishes between the two ends. A fact that
     /// establishes a guarantee, left out or stated `false`, isn't
     /// established, and the schema has to give it up (`@unverified`). Its
@@ -55,7 +55,7 @@ pub enum ProfileKind {
 #[serde(tag = "kind", content = "facts", rename_all = "snake_case")]
 pub enum Facts {
     Format(FormatFacts),
-    Framing(FramingFacts),
+    Envelope(EnvelopeFacts),
     Handshake(HandshakeFacts),
 }
 
@@ -75,7 +75,7 @@ impl Facts {
                 of(Fact::UnknownField, &f.unknown_field),
                 of(Fact::UnknownVariant, &f.unknown_variant),
             ],
-            Facts::Framing(f) => vec![
+            Facts::Envelope(f) => vec![
                 of(Fact::Calls, &f.calls),
                 of(Fact::Directions, &f.directions),
                 of(Fact::Errors, &f.errors),
@@ -83,9 +83,9 @@ impl Facts {
                 of(Fact::Protocol, &f.protocol),
             ],
             Facts::Handshake(f) => [
-                f.encoding_agreement
+                f.wire_agreement
                     .as_ref()
-                    .map(|s| of(Fact::EncodingAgreement, s)),
+                    .map(|s| of(Fact::WireAgreement, s)),
                 f.schema_agreement
                     .as_ref()
                     .map(|s| of(Fact::SchemaAgreement, s)),
@@ -100,25 +100,25 @@ impl Facts {
     }
 }
 
-/// The profile of an official encoding, as shipped in `profiles/`.
+/// The profile of an official wire name, as shipped in `profiles/`.
 fn official(name: &str) -> Option<Profile> {
     let text = match name {
         FORMAT_JSON => include_str!("../spec/profiles/json@1.json"),
         FORMAT_MSGPACK => include_str!("../spec/profiles/msgpack@1.json"),
-        FORMAT_PACKED => include_str!("../spec/profiles/packed@1.json"),
-        FRAMING_DATAGRAM => include_str!("../spec/profiles/datagram@1.json"),
-        FRAMING_DATAGRAM2 => include_str!("../spec/profiles/datagram@2.json"),
-        FRAMING_DATAGRAM3 => include_str!("../spec/profiles/datagram@3.json"),
-        FRAMING_JSONRPC => include_str!("../spec/profiles/jsonrpc@1.json"),
+        FORMAT_PACKED => include_str!("../spec/profiles/comline.packed@1.json"),
+        ENVELOPE_CALL1 => include_str!("../spec/profiles/comline.call@1.json"),
+        ENVELOPE_CALL2 => include_str!("../spec/profiles/comline.call@2.json"),
+        ENVELOPE_CALL3 => include_str!("../spec/profiles/comline.call@3.json"),
+        ENVELOPE_JSONRPC => include_str!("../spec/profiles/jsonrpc@1.json"),
         _ => return None,
     };
     Some(serde_json::from_str(text).expect("an official profile parses"))
 }
 
-/// What the official framing `name` requires of a payload.
+/// What the official envelope `name` requires of a payload.
 pub(crate) fn official_payload(name: &str) -> Option<Payload> {
     match official(name)?.facts {
-        Facts::Framing(f) => Some(f.payload.value),
+        Facts::Envelope(f) => Some(f.payload.value),
         _ => None,
     }
 }
@@ -144,10 +144,10 @@ pub struct FormatFacts {
     pub output: Stated<Output>,
 }
 
-/// A framing states every fact.
+/// An envelope states every fact.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct FramingFacts {
+pub struct EnvelopeFacts {
     pub calls: Stated<Calls>,
     pub directions: Stated<Directions>,
     pub errors: Stated<Errors>,
@@ -156,7 +156,7 @@ pub struct FramingFacts {
 }
 
 /// A handshake may leave a fact out. `schema_agreement` and
-/// `encoding_agreement` are booleans, which read as `false` (not established)
+/// `wire_agreement` are booleans, which read as `false` (not established)
 /// when left out. `schema_comparison` takes a value, and reads as the
 /// catalog's default for it ([`SchemaComparison::DEFAULT`]) when left out.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -165,7 +165,7 @@ pub struct HandshakeFacts {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schema_agreement: Option<Stated<bool>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub encoding_agreement: Option<Stated<bool>>,
+    pub wire_agreement: Option<Stated<bool>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schema_comparison: Option<Stated<SchemaComparison>>,
 }
@@ -238,9 +238,9 @@ impl SchemaComparison {
 }
 
 impl Payload {
-    /// Whether this framing can carry what a format with `output` writes: an
+    /// Whether this envelope can carry what a format with `output` writes: an
     /// opaque one carries anything, and one that embeds a grammar carries
-    /// that grammar. This is the whole rule, so it names no encoding.
+    /// that grammar. This is the whole rule, so it names no format or envelope.
     pub fn carries(self, output: Output) -> bool {
         match self {
             Payload::Opaque => true,
@@ -248,7 +248,7 @@ impl Payload {
         }
     }
 
-    /// Whether this framing can carry `params`, a request's encoded params.
+    /// Whether this envelope can carry `params`, a request's encoded params.
     /// JSON-RPC 2.0 has them be an array or an object when given at all;
     /// `null`, like nothing at all, is none, which `jsonrpc@1` leaves out.
     pub fn carries_params(self, params: &[u8]) -> bool {
@@ -283,7 +283,7 @@ pub enum Fact {
     Protocol(Protocol),
     SchemaComparison(SchemaComparison),
     SchemaAgreement(bool),
-    EncodingAgreement(bool),
+    WireAgreement(bool),
 }
 
 impl Fact {
@@ -304,7 +304,7 @@ impl Fact {
             Fact::Protocol(_) => Protocol::FACT,
             Fact::SchemaComparison(_) => SchemaComparison::FACT,
             Fact::SchemaAgreement(_) => fact::SCHEMA_AGREEMENT,
-            Fact::EncodingAgreement(_) => fact::ENCODING_AGREEMENT,
+            Fact::WireAgreement(_) => fact::WIRE_AGREEMENT,
         }
     }
 
@@ -324,8 +324,8 @@ impl Fact {
             Fact::Payload(v) => v.as_str(),
             Fact::Protocol(v) => v.as_str(),
             Fact::SchemaComparison(v) => v.as_str(),
-            Fact::SchemaAgreement(true) | Fact::EncodingAgreement(true) => "true",
-            Fact::SchemaAgreement(false) | Fact::EncodingAgreement(false) => "false",
+            Fact::SchemaAgreement(true) | Fact::WireAgreement(true) => "true",
+            Fact::SchemaAgreement(false) | Fact::WireAgreement(false) => "false",
         }
     }
 }
@@ -335,9 +335,9 @@ impl Fact {
 /// where it says by name or by position.
 pub fn fact_shown(fact: Fact, cases: &[&Case]) -> Result<(), String> {
     let shown = match fact {
-        Fact::SchemaAgreement(false) | Fact::EncodingAgreement(false) => true,
+        Fact::SchemaAgreement(false) | Fact::WireAgreement(false) => true,
         Fact::SchemaAgreement(true) => agreement_shown(true, cases),
-        Fact::EncodingAgreement(true) => agreement_shown(false, cases),
+        Fact::WireAgreement(true) => agreement_shown(false, cases),
         Fact::SchemaComparison(comparison) => comparison_shown(comparison, cases),
         _ => {
             let first = cases.first().ok_or("no proving case")?;
@@ -391,7 +391,7 @@ fn decoding_fact_shown(fact: Fact, first: &Case, cases: &[&Case]) -> bool {
         Fact::Payload(Payload::Opaque) => cases.iter().any(|c| carries_non_json(c)),
         Fact::Payload(Payload::Json) => embedding_shown(cases),
         Fact::Protocol(protocol) => protocol_shown(protocol, cases),
-        Fact::SchemaAgreement(_) | Fact::EncodingAgreement(_) | Fact::SchemaComparison(_) => {
+        Fact::SchemaAgreement(_) | Fact::WireAgreement(_) | Fact::SchemaComparison(_) => {
             unreachable!("handshake facts aren't shown by decoding")
         }
     }
@@ -448,8 +448,8 @@ fn directions_shown(directions: Directions, cases: &[&Case]) -> bool {
 /// bytes hold that number's varint (LEB128) at a byte boundary. A request that
 /// holds the protocol is one that names it. For `unnamed`, each one's input has
 /// no `protocol`, and decoding its bytes gives that input back, so the frame
-/// carries none. Which framing a case is for is the profile's to check
-/// ([`case_framing`]).
+/// carries none. Which envelope a case is for is the profile's to check
+/// ([`case_envelope`]).
 fn protocol_shown(protocol: Protocol, cases: &[&Case]) -> bool {
     !cases.is_empty()
         && cases.iter().all(|case| match &case.input {
@@ -477,16 +477,16 @@ fn leb128(mut number: u16) -> Vec<u8> {
     bytes
 }
 
-/// The framing a request or response case is for.
-pub fn case_framing(case: &Case) -> Option<&str> {
+/// The envelope a request or response case is for.
+pub fn case_envelope(case: &Case) -> Option<&str> {
     match &case.input {
-        Input::Request(Framed::Full(i)) => Some(&i.framing),
-        Input::Response(Framed::Full(i)) => Some(&i.framing),
+        Input::Request(Framed::Full(i)) => Some(&i.envelope),
+        Input::Response(Framed::Full(i)) => Some(&i.envelope),
         _ => None,
     }
 }
 
-/// A case that shows how a framing carries an error: an exact error response.
+/// A case that shows how an envelope carries an error: an exact error response.
 /// A response's input holds only the error's ordinal, so whether the frame has
 /// that or a name (`by_ordinal`, `by_name`) rests on the case passing.
 fn carries_error(case: &Case) -> bool {
@@ -519,7 +519,7 @@ fn params_of(i: &RequestIn) -> Option<Vec<u8>> {
     encode_with(&i.format, &i.params)
 }
 
-/// An exact request whose params aren't JSON: passing it shows the framing
+/// An exact request whose params aren't JSON: passing it shows the envelope
 /// carries them.
 fn carries_non_json(case: &Case) -> bool {
     match &case.input {
@@ -532,7 +532,7 @@ fn carries_non_json(case: &Case) -> bool {
 
 /// `payload: json` is shown by a pair: an exact request with JSON params, and
 /// a refusal of that same frame with something that isn't JSON in their place.
-/// A framing that carries its payload opaquely would read that frame, so the
+/// An envelope that carries its payload opaquely would read that frame, so the
 /// refusal can only come from what the payload is.
 fn embedding_shown(cases: &[&Case]) -> bool {
     let frames: Vec<(&[u8], Vec<u8>)> = cases
@@ -564,11 +564,11 @@ fn embedding_shown(cases: &[&Case]) -> bool {
 /// A handshake fact stated `true` (`schema`: `schema_agreement`) is shown by
 /// `handshake_check` cases: one where the peer agrees, accepted, and, for
 /// each thing the fact covers, one where the peer's frame differs from the
-/// input in only that (the schema fingerprint; the format; the framing),
+/// input in only that (the schema fingerprint; the format; the envelope),
 /// refused.
 fn agreement_shown(schema: bool, cases: &[&Case]) -> bool {
-    if cases.iter().any(|c| c.op() == Op::Comline2Negotiate) {
-        return comline2::agreement_shown(schema, cases);
+    if cases.iter().any(|c| c.op() == Op::Handshake2Negotiate) {
+        return handshake2::agreement_shown(schema, cases);
     }
     let agrees = check_shows((false, false, false), Expect::Exact, cases);
     let refused = if schema {
@@ -582,18 +582,18 @@ fn agreement_shown(schema: bool, cases: &[&Case]) -> bool {
 
 /// Whether one of `cases` is a `handshake_check` with this `expect` whose
 /// peer frame differs from the input in `want` and nothing else: (`ir_hash`,
-/// format, framing).
+/// format, envelope).
 fn check_shows(want: (bool, bool, bool), expect: Expect, cases: &[&Case]) -> bool {
     let differs = |case: &Case| -> Option<(bool, bool, bool)> {
         let Input::HandshakeCheck(i) = &case.input else {
             return None;
         };
-        let ours = HandshakeFrame::new(i.ir_hash, &i.wire_format, &i.framing, i.capabilities);
+        let ours = HandshakeFrame::new(i.ir_hash, &i.wire_format, &i.envelope, i.capabilities);
         let peer = HandshakeFrame::decode(&case.bytes.0)?;
         Some((
             ours.ir_hash != peer.ir_hash,
             ours.wire_format != peer.wire_format,
-            ours.framing != peer.framing,
+            ours.envelope != peer.envelope,
         ))
     };
     cases
@@ -605,7 +605,7 @@ fn check_shows(want: (bool, bool, bool), expect: Expect, cases: &[&Case]) -> boo
 /// differ. For `whole_schema`, every case is a `handshake_check`: the peer
 /// that agrees is accepted, and the one whose fingerprint alone differs is
 /// refused, as the whole, since the fingerprint covers the whole package. For
-/// `per_protocol`, every case is a `comline2_negotiate`, and a negotiation
+/// `per_protocol`, every case is a `handshake2_negotiate`, and a negotiation
 /// that is accepted refuses the protocol whose line differs while it accepts
 /// another. Cases of the other kind show the other value, so they don't
 /// count here.
@@ -617,8 +617,8 @@ fn comparison_shown(comparison: SchemaComparison, cases: &[&Case]) -> bool {
                 && check_shows((true, false, false), Expect::Reject, cases)
         }
         SchemaComparison::PerProtocol => {
-            cases.iter().all(|c| c.op() == Op::Comline2Negotiate)
-                && comline2::protocol_refused_alone(cases)
+            cases.iter().all(|c| c.op() == Op::Handshake2Negotiate)
+                && handshake2::protocol_refused_alone(cases)
         }
     }
 }
@@ -679,7 +679,7 @@ mod tests {
                 values(SchemaComparison::ALL, SchemaComparison::as_str),
             ),
             (fact::SCHEMA_AGREEMENT, vec!["true", "false"]),
-            (fact::ENCODING_AGREEMENT, vec!["true", "false"]),
+            (fact::WIRE_AGREEMENT, vec!["true", "false"]),
         ];
         for (id, ours) in &typed {
             let catalog =
@@ -701,7 +701,7 @@ mod tests {
                 serde_json::from_str(&text).unwrap_or_else(|e| panic!("{path}: {e}"));
             let kind = match profile.kind() {
                 ProfileKind::Format => comline_catalog::Kind::Format,
-                ProfileKind::Framing => comline_catalog::Kind::Framing,
+                ProfileKind::Envelope => comline_catalog::Kind::Envelope,
                 ProfileKind::Handshake => comline_catalog::Kind::Handshake,
             };
             let mut stated: Vec<&str> = profile
@@ -725,14 +725,14 @@ mod tests {
         let both = json!({ "value": "both", "proven_by": ["a/e"] });
         let named = json!({ "value": "named", "proven_by": ["a/f"] });
         let read = profile(
-            "framing",
+            "envelope",
             json!({
                 "calls": by_id, "directions": both, "errors": by_name, "payload": opaque,
                 "protocol": named,
             }),
         )
         .unwrap();
-        assert_eq!(read.kind(), ProfileKind::Framing);
+        assert_eq!(read.kind(), ProfileKind::Envelope);
         let stated = read.facts.stated();
         assert_eq!(stated[0].0, Fact::Calls(Calls::ById));
         assert_eq!(stated[1].0, Fact::Directions(Directions::Both));
@@ -747,21 +747,21 @@ mod tests {
         let without_directions = json!({
             "calls": by_id, "errors": by_name, "payload": opaque, "protocol": named,
         });
-        assert!(profile("framing", without_directions).is_err());
+        assert!(profile("envelope", without_directions).is_err());
         let without_protocol = json!({
             "calls": by_id, "directions": both, "errors": by_name, "payload": opaque,
         });
-        assert!(profile("framing", without_protocol).is_err());
+        assert!(profile("envelope", without_protocol).is_err());
         let more = json!({
             "calls": by_id, "directions": both, "errors": by_name, "payload": opaque,
             "protocol": named, "more": by_name,
         });
-        assert!(profile("framing", more).is_err());
+        assert!(profile("envelope", more).is_err());
         let wrong = json!({
             "calls": { "value": "by_ordinal" }, "directions": both, "errors": by_name,
             "payload": opaque, "protocol": named,
         });
-        assert!(profile("framing", wrong).is_err());
+        assert!(profile("envelope", wrong).is_err());
     }
 
     #[test]
@@ -834,7 +834,7 @@ mod tests {
             Input::parse(
                 Op::Request,
                 &json!({
-                    "framing": "f", "call_id": 1, "method": method, "request_id": "1",
+                    "envelope": "f", "call_id": 1, "method": method, "request_id": "1",
                     "format": "json@1", "params": { "unit": null },
                 }),
             )
@@ -852,7 +852,7 @@ mod tests {
         // A rejection, or a selector, says nothing about calls.
         let refused = case(request("greet"), b"REQ greet", Expect::Reject);
         assert!(!shown(Calls::ByName, &refused));
-        let selector = Input::parse(Op::Request, &json!({ "framing": "f" })).unwrap();
+        let selector = Input::parse(Op::Request, &json!({ "envelope": "f" })).unwrap();
         assert!(!shown(Calls::ById, &case(selector, &[1], Expect::Reject)));
         assert!(fact_shown(Fact::Calls(Calls::ById), &[]).is_err());
 
@@ -875,11 +875,11 @@ mod tests {
         };
         let params = json!({ "unit": null });
         let request = json!({
-            "framing": "f", "call_id": 1, "method": "m", "request_id": "1",
+            "envelope": "f", "call_id": 1, "method": "m", "request_id": "1",
             "format": "json@1", "params": params,
         });
-        let response = json!({ "framing": "f", "request_id": "1", "kind": "fault" });
-        let selector = json!({ "framing": "f" });
+        let response = json!({ "envelope": "f", "request_id": "1", "kind": "fault" });
+        let selector = json!({ "envelope": "f" });
         let sent = case(Op::Request, request, b"q", Expect::Exact);
         let answered = case(Op::Response, response, b"r", Expect::Exact);
         let read = |op, bytes: &[u8], expect| case(op, selector.clone(), bytes, expect);
@@ -891,7 +891,7 @@ mod tests {
         assert!(shown(Directions::Both, &both));
         assert!(!shown(Directions::One, &both));
         // One way refused leaves the other unshown, and so do bytes no real
-        // frame has, which any framing would refuse.
+        // frame has, which any envelope would refuse.
         assert!(!shown(
             Directions::Both,
             &[&sent, &answered, &not_a_request]
@@ -911,7 +911,7 @@ mod tests {
     fn protocol_is_shown_by_requests_that_hold_it_or_give_none() {
         let case = |protocol: Option<u16>, call_id: u16, bytes: &[u8], expect| {
             let mut input = json!({
-                "framing": "f", "call_id": call_id, "method": "m", "request_id": "1",
+                "envelope": "f", "call_id": call_id, "method": "m", "request_id": "1",
                 "format": "json@1", "params": { "unit": null },
             });
             if let Some(protocol) = protocol {

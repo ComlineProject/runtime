@@ -17,8 +17,8 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value as Json};
 
 use comline_runtime::contract::{
-    FORMAT_JSON, FORMAT_MSGPACK, FORMAT_PACKED, FRAMING_DATAGRAM, FRAMING_DATAGRAM2,
-    FRAMING_DATAGRAM3, FRAMING_JSONRPC,
+    ENVELOPE_CALL1, ENVELOPE_CALL2, ENVELOPE_CALL3, ENVELOPE_JSONRPC, FORMAT_JSON, FORMAT_MSGPACK,
+    FORMAT_PACKED,
 };
 use comline_runtime_conformance::{answer, check, Answer, Hex, Op, Type, Value};
 
@@ -26,7 +26,7 @@ mod session;
 
 /// The protocol's version. Ops are only ever added under it; a change to an
 /// existing op's request or reply is a new version.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 
 /// The corpus's ops, as requests name them.
 pub const CORPUS_OPS: &[&str] = &[
@@ -41,8 +41,8 @@ pub const CORPUS_OPS: &[&str] = &[
     "decode",
     "stream_prefix",
     "stream_split",
-    "comline2_message",
-    "comline2_negotiate",
+    "handshake2_message",
+    "handshake2_negotiate",
 ];
 
 /// Every op this reference answers: the corpus's, then its own.
@@ -55,11 +55,11 @@ pub fn ops() -> Vec<&'static str> {
 }
 
 pub const FORMATS: &[&str] = &[FORMAT_JSON, FORMAT_MSGPACK, FORMAT_PACKED];
-pub const FRAMINGS: &[&str] = &[
-    FRAMING_DATAGRAM,
-    FRAMING_DATAGRAM2,
-    FRAMING_DATAGRAM3,
-    FRAMING_JSONRPC,
+pub const ENVELOPES: &[&str] = &[
+    ENVELOPE_CALL1,
+    ENVELOPE_CALL2,
+    ENVELOPE_CALL3,
+    ENVELOPE_JSONRPC,
 ];
 
 /// Answers one line: a request object, or an array of them. The reply is one
@@ -111,7 +111,7 @@ fn respond(fields: &Map<String, Json>) -> Result<Map<String, Json>, String> {
                 "crate": env!("CARGO_PKG_VERSION"),
                 "ops": ops(),
                 "formats": FORMATS,
-                "framings": FRAMINGS,
+                "envelopes": ENVELOPES,
             }
         }),
         "session" => {
@@ -209,8 +209,9 @@ mod tests {
 
     #[test]
     fn rejects() {
-        let got =
-            reply(r#"{"id": 2, "op": "request", "input": {"framing": "datagram@1"}, "bytes": ""}"#);
+        let got = reply(
+            r#"{"id": 2, "op": "request", "input": {"envelope": "comline.call@1"}, "bytes": ""}"#,
+        );
         assert_eq!(got, json!({ "id": 2, "accept": false }));
     }
 
@@ -279,11 +280,16 @@ mod tests {
         assert_eq!(version["ops"], json!(ops()));
         assert_eq!(
             version["formats"],
-            json!(["json@1", "msgpack@1", "packed@1"])
+            json!(["json@1", "msgpack@1", "comline.packed@1"])
         );
         assert_eq!(
-            version["framings"],
-            json!(["datagram@1", "datagram@2", "datagram@3", "jsonrpc@1"])
+            version["envelopes"],
+            json!([
+                "comline.call@1",
+                "comline.call@2",
+                "comline.call@3",
+                "jsonrpc@1"
+            ])
         );
     }
 

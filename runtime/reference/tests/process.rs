@@ -208,7 +208,7 @@ fn malformed_line_does_not_stop_it() {
     assert!(good["bytes"].is_string(), "{good}");
 
     let version = reference.ask(r#"{"id": 3, "op": "version"}"#);
-    assert_eq!(version["version"]["protocol"], 1);
+    assert_eq!(version["version"]["protocol"], 2);
     reference.finish();
 }
 
@@ -218,7 +218,7 @@ fn malformed_line_does_not_stop_it() {
 fn session_runs_a_connection() {
     let mut reference = Reference::spawn();
 
-    // `datagram@2` frames, by hand. A reply: kind 1, protocol, request id
+    // `comline.call@2` frames, by hand. A reply: kind 1, protocol, request id
     // (u64 LE), outcome (tag 0 ok, 1 err, 2 fault).
     let reply_ok = |id: u8, payload: &str| format!("0101{id:02x}0000000000000000{payload}");
     let events = json!([
@@ -248,7 +248,7 @@ fn session_runs_a_connection() {
         { "call": { "protocol": 0, "call_id": 1, "method": "again", "params": "" } },
     ]);
     let got = reference.ask(
-        &json!({ "id": "s", "op": "session", "input": { "framing": "datagram@2", "ordered": true, "events": events } })
+        &json!({ "id": "s", "op": "session", "input": { "envelope": "comline.call@2", "ordered": true, "events": events } })
             .to_string(),
     );
     assert_eq!(
@@ -257,7 +257,7 @@ fn session_runs_a_connection() {
             { "frame": "000102000000000000000000aa", "request_id": "0" },
             { "frame": "000103000100000000000000bb", "request_id": "1" },
             { "frame": "000104000200000000000000", "request_id": "2" },
-            { "error": "framing" },
+            { "error": "envelope" },
             { "event": { "request": { "protocol": 1, "call_id": 5, "request_id": "7", "one_way": false, "params": "cc" } } },
             { "frame": "01010700000000000000010300ee" },
             { "event": { "reply": { "request_id": "1", "outcome": { "kind": "ok", "payload": "11" } } } },
@@ -265,7 +265,7 @@ fn session_runs_a_connection() {
             { "event": "stale" },
             { "event": "stale" },
             { "event": "stale" },
-            { "error": "framing" },
+            { "error": "envelope" },
             {},
             { "frame": "000001000300000000000000", "request_id": "3" },
         ] })
@@ -285,7 +285,7 @@ fn session_runs_a_connection() {
         { "reply": { "protocol": 0, "request_id": "5", "outcome": { "kind": "ok", "payload": hex("true") } } },
     ]);
     let got = reference.ask(
-        &json!({ "id": "j", "op": "session", "input": { "framing": "jsonrpc@1", "ordered": false, "events": events } })
+        &json!({ "id": "j", "op": "session", "input": { "envelope": "jsonrpc@1", "ordered": false, "events": events } })
             .to_string(),
     );
     assert_eq!(
@@ -302,13 +302,13 @@ fn session_runs_a_connection() {
         ] })
     );
 
-    // A framing a connection can't use, and a malformed event.
+    // An envelope a connection can't use, and a malformed event.
     let got = reference.ask(
-        r#"{"id": 1, "op": "session", "input": {"framing": "datagram@1", "ordered": true, "events": []}}"#,
+        r#"{"id": 1, "op": "session", "input": {"envelope": "comline.call@1", "ordered": true, "events": []}}"#,
     );
     assert!(got["not_implemented"].is_string(), "{got}");
     let got = reference.ask(
-        r#"{"id": 2, "op": "session", "input": {"framing": "datagram@2", "ordered": true, "events": [{"receive": "zz"}]}}"#,
+        r#"{"id": 2, "op": "session", "input": {"envelope": "comline.call@2", "ordered": true, "events": [{"receive": "zz"}]}}"#,
     );
     assert!(got["error"].is_string(), "{got}");
     reference.finish();

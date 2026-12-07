@@ -7,7 +7,7 @@
 //! - **Round trip:** a value of a random [`Type`], written by [`Wire`] and
 //!   read back by [`decode_typed`], is the same value, in every format.
 //!   Floats compare by their bits.
-//! - **`packed@1` is canonical:** any bytes that decode as a type re-encode to
+//! - **`comline.packed@1` is canonical:** any bytes that decode as a type re-encode to
 //!   exactly those bytes.
 //! - **Decoded values are values of the type:** whatever a format accepts,
 //!   valid or mutated, passes [`check`].
@@ -24,7 +24,7 @@
 //!
 //! - **JSON has no NaN or infinity.** `serde_json` writes a non-finite `f32`
 //!   or `f64` as `null`, which then doesn't decode as a float, so JSON values
-//!   are finite. `packed@1` and MessagePack carry every bit pattern, NaN
+//!   are finite. `comline.packed@1` and MessagePack carry every bit pattern, NaN
 //!   payloads included, and get them all.
 //! - **JSON and MessagePack can't tell `Some(None)` from `None`,** nor
 //!   `Some(())` from `None`: `Option<Option<T>>` and `Option<()>` write
@@ -35,7 +35,7 @@
 //!   when `T` carries no data (unit, `T[0]`, a struct of only such fields),
 //!   at schema build, so no generated type has one (ComlineProject/core#141,
 //!   `validation::array-of-dataless-type`). The
-//!   generator gives such an element a `bool` field beside it. `packed@1`
+//!   generator gives such an element a `bool` field beside it. `comline.packed@1`
 //!   refuses a count past the bytes left even then, which the vector
 //!   `format-packed/reject-count-past-input` pins.
 
@@ -533,7 +533,7 @@ proptest! {
         round_trips(FORMAT_PACKED, &ty, &value)?;
     }
 
-    /// `packed@1` has one encoding per value: bytes that decode re-encode
+    /// `comline.packed@1` has one encoding per value: bytes that decode re-encode
     /// to themselves.
     #[test]
     fn packed_is_canonical((ty, value) in typed_value(FORMAT_PACKED), input in input()) {

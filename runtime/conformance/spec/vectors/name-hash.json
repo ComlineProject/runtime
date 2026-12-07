@@ -32,7 +32,7 @@
       "input": {
         "name": "comline.packed@1"
       },
-      "bytes": "e6960a0685106336"
+      "bytes": "8970e8de02981d44"
     },
     {
       "id": "name-hash/comline.call@1",
@@ -40,7 +40,7 @@
       "input": {
         "name": "comline.call@1"
       },
-      "bytes": "d153a199ba45a444"
+      "bytes": "65dd92f1f5567bc4"
     },
     {
       "id": "name-hash/comline.call@2",
@@ -48,7 +48,7 @@
       "input": {
         "name": "comline.call@2"
       },
-      "bytes": "b84ea199ba42a444"
+      "bytes": "4cd892f1f5537bc4"
     },
     {
       "id": "name-hash/comline.call@3",
@@ -56,7 +56,7 @@
       "input": {
         "name": "comline.call@3"
       },
-      "bytes": "6b50a199ba43a444"
+      "bytes": "ffd992f1f5547bc4"
     },
     {
       "id": "name-hash/jsonrpc@1",

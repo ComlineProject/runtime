@@ -7,8 +7,8 @@
       "op": "request",
       "input": {
         "call_id": 3,
-        "format": "json@1",
         "envelope": "comline.call@1",
+        "format": "json@1",
         "method": "greet",
         "params": {
           "array": [
@@ -29,8 +29,8 @@
       "op": "request",
       "input": {
         "call_id": 65535,
-        "format": "json@1",
         "envelope": "comline.call@1",
+        "format": "json@1",
         "method": "ping",
         "params": {
           "array": []
@@ -88,8 +88,8 @@
       "op": "request",
       "input": {
         "call_id": 3,
-        "format": "msgpack@1",
         "envelope": "comline.call@1",
+        "format": "msgpack@1",
         "method": "greet",
         "params": {
           "array": [
@@ -110,8 +110,8 @@
       "op": "request",
       "input": {
         "call_id": 3,
-        "format": "comline.packed@1",
         "envelope": "comline.call@1",
+        "format": "comline.packed@1",
         "method": "greet",
         "params": {
           "array": [

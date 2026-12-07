@@ -263,7 +263,7 @@ pub(super) fn bound_cases(feature_id: &str, format: &str) -> Vec<Case> {
 }
 
 /// What a newer or older peer wrote, read by today's types: the cases an
-/// encoding profile's facts point to.
+// format profile's facts point to.
 pub(super) fn decode_cases(feature_id: &str, format: &str) -> Vec<Case> {
     let structure = |name: &str, fields: Vec<(&str, Value)>| Value::Struct {
         name: name.into(),

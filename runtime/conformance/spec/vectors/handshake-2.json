@@ -7,20 +7,6 @@
       "op": "handshake2_message",
       "input": {
         "message": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -56,17 +42,7 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
-        },
-        "type": "hello"
-      },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
-    },
-    {
-      "id": "handshake-2/hello-symmetric-wide",
-      "op": "handshake2_message",
-      "input": {
-        "message": {
+          },
           "wire": [
             {
               "kind": "format",
@@ -80,7 +56,17 @@
               "kind": "handshake",
               "param_hash": "33333333333333333333333333333333"
             }
-          ],
+          ]
+        },
+        "type": "hello"
+      },
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+    },
+    {
+      "id": "handshake-2/hello-symmetric-wide",
+      "op": "handshake2_message",
+      "input": {
+        "message": {
           "exchange": "symmetric",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -127,17 +113,7 @@
             "minor": 200,
             "patch": 70000,
             "pre": "dev.2"
-          }
-        },
-        "type": "hello"
-      },
-      "bytes": "434f0201010123456789abcdef0123456789abcdef01c801f0a204056465762e320300111111111111111111111111111111110122222222222222222222222222222222023333333333333333333333333333333303000100000101010101010101010101010101010100ac0201c801000202020202020202020202020202020204007f8001ffff03ffff03000001030303030303030303030303030303030105"
-    },
-    {
-      "id": "handshake-2/hello-subset",
-      "op": "handshake2_message",
-      "input": {
-        "message": {
+          },
           "wire": [
             {
               "kind": "format",
@@ -151,7 +127,17 @@
               "kind": "handshake",
               "param_hash": "33333333333333333333333333333333"
             }
-          ],
+          ]
+        },
+        "type": "hello"
+      },
+      "bytes": "434f0201010123456789abcdef0123456789abcdef01c801f0a204056465762e320300111111111111111111111111111111110122222222222222222222222222222222023333333333333333333333333333333303000100000101010101010101010101010101010100ac0201c801000202020202020202020202020202020204007f8001ffff03ffff03000001030303030303030303030303030303030105"
+    },
+    {
+      "id": "handshake-2/hello-subset",
+      "op": "handshake2_message",
+      "input": {
+        "message": {
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -173,17 +159,7 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
-        },
-        "type": "hello"
-      },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330101000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
-    },
-    {
-      "id": "handshake-2/hello-set-admin",
-      "op": "handshake2_message",
-      "input": {
-        "message": {
+          },
           "wire": [
             {
               "kind": "format",
@@ -197,7 +173,17 @@
               "kind": "handshake",
               "param_hash": "33333333333333333333333333333333"
             }
-          ],
+          ]
+        },
+        "type": "hello"
+      },
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330101000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+    },
+    {
+      "id": "handshake-2/hello-set-admin",
+      "op": "handshake2_message",
+      "input": {
+        "message": {
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -232,17 +218,7 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
-        },
-        "type": "hello"
-      },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010202000100c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c00100"
-    },
-    {
-      "id": "handshake-2/hello-set-public",
-      "op": "handshake2_message",
-      "input": {
-        "message": {
+          },
           "wire": [
             {
               "kind": "format",
@@ -256,7 +232,17 @@
               "kind": "handshake",
               "param_hash": "33333333333333333333333333333333"
             }
-          ],
+          ]
+        },
+        "type": "hello"
+      },
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010202000100c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c00100"
+    },
+    {
+      "id": "handshake-2/hello-set-public",
+      "op": "handshake2_message",
+      "input": {
+        "message": {
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -290,7 +276,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "type": "hello"
       },
@@ -301,7 +301,6 @@
       "op": "handshake2_message",
       "input": {
         "message": {
-          "wire": [],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [],
@@ -309,7 +308,8 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": []
         },
         "type": "hello"
       },
@@ -566,7 +566,7 @@
     {
       "id": "handshake-2/reject-handshake1-frame",
       "op": "handshake2_message",
-      "bytes": "434f010100000000000000e6960a06851063366b50a199ba43a44400000000",
+      "bytes": "434f0101000000000000008970e8de02981d44ffd992f1f5547bc400000000",
       "expect": "reject"
     },
     {
@@ -634,20 +634,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -683,7 +669,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -759,20 +759,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -808,7 +794,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -886,20 +886,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -935,7 +921,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -1010,20 +1010,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -1059,7 +1045,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -1093,20 +1093,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -1142,7 +1128,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -1220,20 +1220,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -1269,7 +1255,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -1344,20 +1344,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -1393,7 +1379,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -1427,20 +1427,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -1476,7 +1462,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -1551,20 +1551,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -1600,7 +1586,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -1679,20 +1679,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -1728,7 +1714,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -1812,20 +1812,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -1861,7 +1847,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -1895,20 +1895,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -1944,7 +1930,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -2011,20 +2011,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -2046,7 +2032,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -2113,20 +2113,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -2160,7 +2146,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -2235,20 +2235,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -2284,7 +2270,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -2316,20 +2316,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -2365,7 +2351,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -2397,20 +2397,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -2446,7 +2432,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -2478,20 +2478,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -2527,7 +2513,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -2559,20 +2559,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -2608,7 +2594,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -2633,27 +2633,13 @@
         },
         "step": "answer_offer"
       },
-      "bytes": "434f010100000000000000e6960a06851063366b50a199ba43a44400000000"
+      "bytes": "434f0101000000000000008970e8de02981d44ffd992f1f5547bc400000000"
     },
     {
       "id": "handshake-2/conclude-accept",
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -2689,7 +2675,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -2741,20 +2741,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -2790,7 +2776,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -2844,20 +2844,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -2893,7 +2879,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -2950,20 +2950,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -2999,7 +2985,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -3033,20 +3033,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -3082,7 +3068,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -3139,20 +3139,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -3188,7 +3174,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -3243,20 +3243,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -3292,7 +3278,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -3344,20 +3344,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -3393,7 +3379,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -3417,20 +3417,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -3453,7 +3439,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -3497,20 +3497,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -3533,7 +3519,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -3565,20 +3565,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -3614,7 +3600,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -3646,20 +3646,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -3695,7 +3681,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "offer",
@@ -3727,20 +3727,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "symmetric",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -3776,7 +3762,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "symmetric",
@@ -3829,20 +3829,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "symmetric",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -3878,7 +3864,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "symmetric",
@@ -3933,20 +3933,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "symmetric",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -3982,7 +3968,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "symmetric",
@@ -4040,20 +4040,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "symmetric",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -4089,7 +4075,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "symmetric",
@@ -4147,20 +4147,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "symmetric",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -4196,7 +4182,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "symmetric",
@@ -4254,20 +4254,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "symmetric",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -4290,7 +4276,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "symmetric",
@@ -4340,20 +4340,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "symmetric",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -4389,7 +4375,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "symmetric",
@@ -4445,20 +4445,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "symmetric",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -4494,7 +4480,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "symmetric",
@@ -4527,20 +4527,6 @@
       "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "wire": [
-            {
-              "kind": "format",
-              "param_hash": "11111111111111111111111111111111"
-            },
-            {
-              "kind": "envelope",
-              "param_hash": "22222222222222222222222222222222"
-            },
-            {
-              "kind": "handshake",
-              "param_hash": "33333333333333333333333333333333"
-            }
-          ],
           "exchange": "symmetric",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [
@@ -4576,7 +4562,21 @@
             "major": 0,
             "minor": 3,
             "patch": 0
-          }
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
         },
         "params": {
           "exchange": "symmetric",

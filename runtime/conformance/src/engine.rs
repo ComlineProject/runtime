@@ -10,17 +10,17 @@ use serde::Serialize;
 use comline_runtime::contract::stream::{self, Split, PREFIX_LEN};
 use comline_runtime::contract::SliceBuf;
 use comline_runtime::contract::{
-    name_hash, Call, ConnectionFraming, Datagram2Framing, Datagram3Framing, DatagramFraming,
-    Outcome as ReplyOutcome, Frame, Framing, HandshakeFrame, RequestCall, WireFormat, FORMAT_JSON, FORMAT_MSGPACK,
-    FORMAT_PACKED, FRAMING_DATAGRAM, FRAMING_DATAGRAM2, FRAMING_DATAGRAM3, FRAMING_JSONRPC,
+    name_hash, Call, ConnectionEnvelope, Call2Envelope, Call3Envelope, Call1Envelope,
+    Outcome as ReplyOutcome, Frame, Envelope, HandshakeFrame, RequestCall, WireFormat, FORMAT_JSON, FORMAT_MSGPACK,
+    FORMAT_PACKED, ENVELOPE_CALL1, ENVELOPE_CALL2, ENVELOPE_CALL3, ENVELOPE_JSONRPC,
 };
 use comline_runtime::format::{Json, MsgPack, Packed};
-use comline_runtime::framing::JsonRpcFraming;
+use comline_runtime::envelope::JsonRpcEnvelope;
 
 use crate::runner::{judge, questions};
 use crate::profile::{official_output, official_payload};
 use crate::{
-    comline2, hex, intern, json_equal, seed, Case, Compare, DecodeIn, Expect, Framed, Hex, Input, Op,
+    handshake2, hex, intern, json_equal, seed, Case, Compare, DecodeIn, Expect, Framed, Hex, Input, Op,
     Outcome, Reply, RequestIn, ResponseIn, StreamPrefixIn, StreamSplit, StreamSplitIn, Type, TypeSeed,
     Value, Wire,
 };
@@ -78,47 +78,47 @@ macro_rules! with_params_format {
     };
 }
 
-fn framing_of(name: &str) -> Option<AnyFraming> {
+fn envelope_of(name: &str) -> Option<AnyEnvelope> {
     match name {
-        FRAMING_DATAGRAM => Some(AnyFraming::Datagram(DatagramFraming)),
-        FRAMING_JSONRPC => Some(AnyFraming::JsonRpc(JsonRpcFraming)),
+        ENVELOPE_CALL1 => Some(AnyEnvelope::Call1(Call1Envelope)),
+        ENVELOPE_JSONRPC => Some(AnyEnvelope::JsonRpc(JsonRpcEnvelope)),
         _ => None,
     }
 }
 
-enum AnyFraming {
-    Datagram(DatagramFraming),
-    JsonRpc(JsonRpcFraming),
+enum AnyEnvelope {
+    Call1(Call1Envelope),
+    JsonRpc(JsonRpcEnvelope),
 }
 
-macro_rules! with_framing {
+macro_rules! with_envelope {
     ($f:expr, |$x:ident| $body:expr) => {
         match $f {
-            AnyFraming::Datagram($x) => $body,
-            AnyFraming::JsonRpc($x) => $body,
+            AnyEnvelope::Call1($x) => $body,
+            AnyEnvelope::JsonRpc($x) => $body,
         }
     };
 }
 
 #[derive(Clone, Copy)]
-enum AnyDatagram {
-    D2(Datagram2Framing),
-    D3(Datagram3Framing),
+enum AnyConnectionEnvelope {
+    Call2(Call2Envelope),
+    Call3(Call3Envelope),
 }
 
-fn datagram_of(name: &str) -> Option<AnyDatagram> {
+fn connection_envelope_of(name: &str) -> Option<AnyConnectionEnvelope> {
     match name {
-        FRAMING_DATAGRAM2 => Some(AnyDatagram::D2(Datagram2Framing)),
-        FRAMING_DATAGRAM3 => Some(AnyDatagram::D3(Datagram3Framing)),
+        ENVELOPE_CALL2 => Some(AnyConnectionEnvelope::Call2(Call2Envelope)),
+        ENVELOPE_CALL3 => Some(AnyConnectionEnvelope::Call3(Call3Envelope)),
         _ => None,
     }
 }
 
-macro_rules! with_datagram {
+macro_rules! with_connection_envelope {
     ($f:expr, |$x:ident| $body:expr) => {
         match $f {
-            AnyDatagram::D2($x) => $body,
-            AnyDatagram::D3($x) => $body,
+            AnyConnectionEnvelope::Call2($x) => $body,
+            AnyConnectionEnvelope::Call3($x) => $body,
         }
     };
 }
@@ -157,7 +157,7 @@ fn reply_of(outcome: ReplyOutcome) -> Reply {
 
 /// A request's frame as a caller that serialises the params itself makes
 /// it: the params with the format alone, then `encode_request_body`, once
-/// per trait the framing frames requests through. Each must equal what
+/// per trait the envelope frames requests through. Each must equal what
 /// [`encode`] writes. The method name is borrowed, not interned, as a
 /// binding's is.
 fn encode_request_bodies(i: &RequestIn) -> Result<Vec<(&'static str, Vec<u8>)>, Outcome> {
@@ -171,38 +171,38 @@ fn encode_request_bodies(i: &RequestIn) -> Result<Vec<(&'static str, Vec<u8>)>, 
         out
     };
     let mut bodies = Vec::new();
-    match i.framing.as_str() {
-        FRAMING_DATAGRAM => bodies.push((
-            "Framing::encode_request_body",
-            framed(&|out| DatagramFraming.encode_request_body(call, name, id, &params, out)),
+    match i.envelope.as_str() {
+        ENVELOPE_CALL1 => bodies.push((
+            "Envelope::encode_request_body",
+            framed(&|out| Call1Envelope.encode_request_body(call, name, id, &params, out)),
         )),
-        FRAMING_DATAGRAM2 | FRAMING_DATAGRAM3 => {
+        ENVELOPE_CALL2 | ENVELOPE_CALL3 => {
             let protocol = i
                 .protocol
                 .ok_or_else(|| Outcome::Fail("no `protocol`".into()))?;
-            let dg = datagram_of(&i.framing).unwrap();
+            let ce = connection_envelope_of(&i.envelope).unwrap();
             bodies.push((
-                "ConnectionFraming::encode_request_body",
+                "ConnectionEnvelope::encode_request_body",
                 framed(&|out| {
-                    with_datagram!(dg, |f| f
+                    with_connection_envelope!(ce, |f| f
                         .encode_request_body(protocol, call, name, id, i.one_way, &params, out))
                 }),
             ));
         }
-        FRAMING_JSONRPC => {
+        ENVELOPE_JSONRPC => {
             if !i.one_way {
                 bodies.push((
-                    "Framing::encode_request_body",
+                    "Envelope::encode_request_body",
                     framed(&|out| {
-                        Framing::encode_request_body(&JsonRpcFraming, call, name, id, &params, out)
+                        Envelope::encode_request_body(&JsonRpcEnvelope, call, name, id, &params, out)
                     }),
                 ));
             }
             bodies.push((
-                "ConnectionFraming::encode_request_body",
+                "ConnectionEnvelope::encode_request_body",
                 framed(&|out| {
-                    ConnectionFraming::encode_request_body(
-                        &JsonRpcFraming,
+                    ConnectionEnvelope::encode_request_body(
+                        &JsonRpcEnvelope,
                         0,
                         call,
                         name,
@@ -214,16 +214,16 @@ fn encode_request_bodies(i: &RequestIn) -> Result<Vec<(&'static str, Vec<u8>)>, 
                 }),
             ));
         }
-        other => return Err(Outcome::NotImplemented(format!("framing `{other}`"))),
+        other => return Err(Outcome::NotImplemented(format!("envelope `{other}`"))),
     }
     Ok(bodies)
 }
 
-/// Refuses a request its framing can't carry, by the facts of the official
-/// profiles. An encoding without one is left to what comes next, which says
+/// Refuses a request its envelope can't carry, by the facts of the official
+/// profiles. A wire name without one is left to what comes next, which says
 /// it isn't implemented.
 fn fits(i: &RequestIn) -> Result<(), Outcome> {
-    let (Some(payload), Some(output)) = (official_payload(&i.framing), official_output(&i.format))
+    let (Some(payload), Some(output)) = (official_payload(&i.envelope), official_output(&i.format))
     else {
         return Ok(());
     };
@@ -231,7 +231,7 @@ fn fits(i: &RequestIn) -> Result<(), Outcome> {
         return Err(Outcome::NotImplemented(format!(
             "`{}` on `{}`: it takes `{}`, and that format writes `{}`",
             i.format,
-            i.framing,
+            i.envelope,
             payload.as_str(),
             output.as_str(),
         )));
@@ -239,7 +239,7 @@ fn fits(i: &RequestIn) -> Result<(), Outcome> {
     if encode_with(&i.format, &i.params).is_some_and(|params| !payload.carries_params(&params)) {
         return Err(Outcome::NotImplemented(format!(
             "these params in `{}` on `{}`: it takes an array, an object or `null`",
-            i.format, i.framing,
+            i.format, i.envelope,
         )));
     }
     Ok(())
@@ -256,18 +256,18 @@ pub(crate) fn encode(input: &Input) -> Result<Vec<u8>, Outcome> {
             out.extend_from_slice(&name_hash(&i.name).to_le_bytes());
         }
         Input::Handshake(Some(i)) => {
-            HandshakeFrame::new(i.ir_hash, &i.wire_format, &i.framing, i.capabilities)
+            HandshakeFrame::new(i.ir_hash, &i.wire_format, &i.envelope, i.capabilities)
                 .encode(&mut out);
         }
         Input::Outcome(Some(reply)) => encode_reply(reply, &mut out),
         Input::Request(Framed::Full(i)) => {
-            if let Some(dg) = datagram_of(&i.framing) {
+            if let Some(ce) = connection_envelope_of(&i.envelope) {
                 let protocol = i
                     .protocol
                     .ok_or_else(|| Outcome::Fail("no `protocol`".into()))?;
                 let call = Call::new(i.call_id, intern::name(&i.method));
-                let encoded = with_params_format!(i.format.as_str(), |format| with_datagram!(
-                    dg,
+                let encoded = with_params_format!(i.format.as_str(), |format| with_connection_envelope!(
+                    ce,
                     |f| f.encode_request(
                         protocol,
                         call,
@@ -281,12 +281,12 @@ pub(crate) fn encode(input: &Input) -> Result<Vec<u8>, Outcome> {
                 encoded.map_err(|e| Outcome::Fail(format!("encoding failed: {e:?}")))?;
                 return Ok(out);
             }
-            if i.one_way && i.framing == FRAMING_JSONRPC {
+            if i.one_way && i.envelope == ENVELOPE_JSONRPC {
                 // Only a connection sends one-way calls as notifications.
                 let call = Call::new(i.call_id, intern::name(&i.method));
-                let f = JsonRpcFraming;
+                let f = JsonRpcEnvelope;
                 let encoded = match i.format.as_str() {
-                    FORMAT_JSON => ConnectionFraming::encode_request(
+                    FORMAT_JSON => ConnectionEnvelope::encode_request(
                         &f,
                         0,
                         call,
@@ -301,12 +301,12 @@ pub(crate) fn encode(input: &Input) -> Result<Vec<u8>, Outcome> {
                 encoded.map_err(|e| Outcome::Fail(format!("encoding failed: {e:?}")))?;
                 return Ok(out);
             }
-            let framing = framing_of(&i.framing)
-                .ok_or_else(|| Outcome::NotImplemented(format!("framing `{}`", i.framing)))?;
+            let envelope = envelope_of(&i.envelope)
+                .ok_or_else(|| Outcome::NotImplemented(format!("envelope `{}`", i.envelope)))?;
             let call = Call::new(i.call_id, intern::name(&i.method));
-            let encoded = with_params_format!(i.format.as_str(), |format| with_framing!(
-                framing,
-                |f| Framing::encode_request(
+            let encoded = with_params_format!(i.format.as_str(), |format| with_envelope!(
+                envelope,
+                |f| Envelope::encode_request(
                     &f,
                     call,
                     i.request_id,
@@ -318,11 +318,11 @@ pub(crate) fn encode(input: &Input) -> Result<Vec<u8>, Outcome> {
             encoded.map_err(|e| Outcome::Fail(format!("encoding failed: {e:?}")))?;
         }
         Input::Response(Framed::Full(i)) => {
-            if let Some(dg) = datagram_of(&i.framing) {
+            if let Some(ce) = connection_envelope_of(&i.envelope) {
                 let protocol = i
                     .protocol
                     .ok_or_else(|| Outcome::Fail("no `protocol`".into()))?;
-                with_datagram!(dg, |f| f.encode_reply(
+                with_connection_envelope!(ce, |f| f.encode_reply(
                     protocol,
                     i.request_id,
                     &outcome_of(&i.reply),
@@ -330,9 +330,9 @@ pub(crate) fn encode(input: &Input) -> Result<Vec<u8>, Outcome> {
                 ));
                 return Ok(out);
             }
-            let framing = framing_of(&i.framing)
-                .ok_or_else(|| Outcome::NotImplemented(format!("framing `{}`", i.framing)))?;
-            with_framing!(framing, |f| match &i.reply {
+            let envelope = envelope_of(&i.envelope)
+                .ok_or_else(|| Outcome::NotImplemented(format!("envelope `{}`", i.envelope)))?;
+            with_envelope!(envelope, |f| match &i.reply {
                 Reply::Ok { payload } => f.encode_response_ok(i.request_id, &payload.0, &mut out),
                 Reply::Err { id, body } => {
                     f.encode_response_err(i.request_id, *id, &body.0, &mut out)
@@ -357,9 +357,9 @@ pub(crate) fn encode(input: &Input) -> Result<Vec<u8>, Outcome> {
                 "a `size` case asks for the encodes of its witnesses, not of itself".into(),
             ))
         }
-        Input::Comline2Message(Some(message)) => return Ok(message.to_bytes()),
-        Input::Comline2Negotiate(_) => {
-            return Err(Outcome::Fail("`comline2_negotiate` cases are decode only".into()))
+        Input::Handshake2Message(Some(message)) => return Ok(message.to_bytes()),
+        Input::Handshake2Negotiate(_) => {
+            return Err(Outcome::Fail("`handshake2_negotiate` cases are decode only".into()))
         }
         Input::HandshakeCheck(_) => {
             return Err(Outcome::Fail(
@@ -395,7 +395,7 @@ pub(crate) fn encode(input: &Input) -> Result<Vec<u8>, Outcome> {
         | Input::Response(Framed::Selector { .. })
         | Input::PeerRefusal(_)
         | Input::StreamSplit(StreamSplit::Limit { .. })
-        | Input::Comline2Message(None) => {
+        | Input::Handshake2Message(None) => {
             return Err(Outcome::Fail(format!(
                 "bad input: {} is only enough to decode",
                 to_json(input)
@@ -411,10 +411,10 @@ pub(crate) fn decode(input: &Input, bytes: &[u8]) -> Result<Option<serde_json::V
     let json = |v: serde_json::Value| -> Result<Option<serde_json::Value>, Outcome> { Ok(Some(v)) };
     match input {
         Input::NameHash(_) | Input::Encode(_) | Input::Size(_) => Ok(None),
-        Input::Comline2Message(_) => Ok(comline_runtime::handshake::comline2::Message::decode(bytes)
+        Input::Handshake2Message(_) => Ok(comline_runtime::handshake::v2::Message::decode(bytes)
             .ok()
             .map(|m| to_json(&m))),
-        Input::Comline2Negotiate(i) => Ok(Some(to_json(&comline2::negotiate(i.clone(), bytes)?))),
+        Input::Handshake2Negotiate(i) => Ok(Some(to_json(&handshake2::negotiate(i.clone(), bytes)?))),
         Input::StreamPrefix(i) => {
             let Ok(prefix) = <[u8; PREFIX_LEN]>::try_from(bytes) else {
                 return Ok(None);
@@ -467,12 +467,12 @@ pub(crate) fn decode(input: &Input, bytes: &[u8]) -> Result<Option<serde_json::V
             json(serde_json::json!({
                 "ir_hash": h.ir_hash.to_string(),
                 "wire_format": named(h.wire_format, i.as_ref().map(|i| &i.wire_format)),
-                "framing": named(h.framing, i.as_ref().map(|i| &i.framing)),
+                "envelope": named(h.envelope, i.as_ref().map(|i| &i.envelope)),
                 "capabilities": h.capabilities,
             }))
         }
         Input::HandshakeCheck(i) => {
-            let ours = HandshakeFrame::new(i.ir_hash, &i.wire_format, &i.framing, i.capabilities);
+            let ours = HandshakeFrame::new(i.ir_hash, &i.wire_format, &i.envelope, i.capabilities);
             match ours.check_bytes(bytes) {
                 Ok(_) => json(to_json(i)),
                 Err(_) => Ok(None),
@@ -482,24 +482,24 @@ pub(crate) fn decode(input: &Input, bytes: &[u8]) -> Result<Option<serde_json::V
             Some(e) => json(to_json(&reply_of(e))),
             None => Ok(None),
         },
-        Input::Request(Framed::Selector { framing }) => {
-            if let Some(dg) = datagram_of(framing) {
-                let frame = with_datagram!(dg, |f| f.decode(bytes));
+        Input::Request(Framed::Selector { envelope }) => {
+            if let Some(ce) = connection_envelope_of(envelope) {
+                let frame = with_connection_envelope!(ce, |f| f.decode(bytes));
                 return Ok(matches!(frame, Some(Frame::Request { protocol: Some(_), .. }))
                     .then(|| serde_json::json!({ "accepted": true })));
             }
-            let framing = framing_of(framing)
-                .ok_or_else(|| Outcome::NotImplemented(format!("framing `{framing}`")))?;
-            Ok(with_framing!(framing, |f| f.decode_request(bytes).is_some())
+            let envelope = envelope_of(envelope)
+                .ok_or_else(|| Outcome::NotImplemented(format!("envelope `{envelope}`")))?;
+            Ok(with_envelope!(envelope, |f| f.decode_request(bytes).is_some())
                 .then(|| serde_json::json!({ "accepted": true })))
         }
-        Input::Request(Framed::Full(i)) if datagram_of(&i.framing).is_some() => {
-            let dg = datagram_of(&i.framing).unwrap();
+        Input::Request(Framed::Full(i)) if connection_envelope_of(&i.envelope).is_some() => {
+            let ce = connection_envelope_of(&i.envelope).unwrap();
             let Some(Frame::Request {
                 protocol: Some(protocol),
                 request,
                 ..
-            }) = with_datagram!(dg, |f| f.decode(bytes))
+            }) = with_connection_envelope!(ce, |f| f.decode(bytes))
             else {
                 return Ok(None);
             };
@@ -514,7 +514,7 @@ pub(crate) fn decode(input: &Input, bytes: &[u8]) -> Result<Option<serde_json::V
                 return Ok(None);
             };
             json(serde_json::json!({
-                "framing": i.framing,
+                "envelope": i.envelope,
                 "protocol": protocol,
                 "call_id": call_id,
                 "method": i.method,
@@ -524,19 +524,19 @@ pub(crate) fn decode(input: &Input, bytes: &[u8]) -> Result<Option<serde_json::V
             }))
         }
         Input::Request(Framed::Full(i)) => {
-            let framing = framing_of(&i.framing)
-                .ok_or_else(|| Outcome::NotImplemented(format!("framing `{}`", i.framing)))?;
+            let envelope = envelope_of(&i.envelope)
+                .ok_or_else(|| Outcome::NotImplemented(format!("envelope `{}`", i.envelope)))?;
             // A notification is a connection's frame: read it as one, which
             // says whether the frame wanted a reply.
-            let (req, one_way) = if i.one_way && i.framing == FRAMING_JSONRPC {
-                match ConnectionFraming::decode(&JsonRpcFraming, bytes) {
+            let (req, one_way) = if i.one_way && i.envelope == ENVELOPE_JSONRPC {
+                match ConnectionEnvelope::decode(&JsonRpcEnvelope, bytes) {
                     Some(Frame::Request {
                         request, one_way, ..
                     }) => (request, one_way),
                     _ => return Ok(None),
                 }
             } else {
-                match with_framing!(framing, |f| f.decode_request(bytes)) {
+                match with_envelope!(envelope, |f| f.decode_request(bytes)) {
                     Some(req) => (req, false),
                     None => return Ok(None),
                 }
@@ -555,7 +555,7 @@ pub(crate) fn decode(input: &Input, bytes: &[u8]) -> Result<Option<serde_json::V
                 serde_json::json!({ "undecoded": to_json(&Hex(req.params.to_vec())) })
             };
             let mut decoded = serde_json::json!({
-                "framing": i.framing,
+                "envelope": i.envelope,
                 "call_id": call_id,
                 "method": method,
                 "request_id": req.request_id.to_string(),
@@ -568,27 +568,27 @@ pub(crate) fn decode(input: &Input, bytes: &[u8]) -> Result<Option<serde_json::V
             json(decoded)
         }
         Input::PeerRefusal(i) => {
-            let framing = framing_of(&i.framing)
-                .ok_or_else(|| Outcome::NotImplemented(format!("framing `{}`", i.framing)))?;
-            if with_framing!(framing, |f| Framing::is_peer_refusal(&f, bytes)) {
+            let envelope = envelope_of(&i.envelope)
+                .ok_or_else(|| Outcome::NotImplemented(format!("envelope `{}`", i.envelope)))?;
+            if with_envelope!(envelope, |f| Envelope::is_peer_refusal(&f, bytes)) {
                 json(to_json(i))
             } else {
                 Ok(None)
             }
         }
         Input::Response(i) => {
-            let framing_name = match i {
-                Framed::Full(i) => &i.framing,
-                Framed::Selector { framing } => framing,
+            let envelope_name = match i {
+                Framed::Full(i) => &i.envelope,
+                Framed::Selector { envelope } => envelope,
             };
-            if let Some(dg) = datagram_of(framing_name) {
-                return match with_datagram!(dg, |f| f.decode(bytes)) {
+            if let Some(ce) = connection_envelope_of(envelope_name) {
+                return match with_connection_envelope!(ce, |f| f.decode(bytes)) {
                     Some(Frame::Reply {
                         protocol,
                         request_id,
                         outcome,
                     }) => json(to_json(&ResponseIn {
-                        framing: framing_name.clone(),
+                        envelope: envelope_name.clone(),
                         protocol,
                         request_id,
                         reply: reply_of(outcome),
@@ -596,11 +596,11 @@ pub(crate) fn decode(input: &Input, bytes: &[u8]) -> Result<Option<serde_json::V
                     _ => Ok(None),
                 };
             }
-            let framing = framing_of(framing_name)
-                .ok_or_else(|| Outcome::NotImplemented(format!("framing `{framing_name}`")))?;
-            match with_framing!(framing, |x| x.decode_response(bytes)) {
+            let envelope = envelope_of(envelope_name)
+                .ok_or_else(|| Outcome::NotImplemented(format!("envelope `{envelope_name}`")))?;
+            match with_envelope!(envelope, |x| x.decode_response(bytes)) {
                 Some((request_id, outcome)) => json(to_json(&ResponseIn {
-                    framing: framing_name.clone(),
+                    envelope: envelope_name.clone(),
                     protocol: None,
                     request_id,
                     reply: reply_of(outcome),
@@ -767,7 +767,7 @@ mod tests {
         ));
         // JSON-RPC's params are JSON, whatever the format says.
         let binary = json!({
-            "framing": "jsonrpc@1", "call_id": 1, "method": "m", "request_id": "1",
+            "envelope": "jsonrpc@1", "call_id": 1, "method": "m", "request_id": "1",
             "format": "msgpack@1", "params": { "u8": 1 },
         });
         assert!(matches!(
@@ -782,13 +782,13 @@ mod tests {
         ));
     }
 
-    /// A format that can't fit its framing, and params that can't in a format
+    /// A format that can't fit its envelope, and params that can't in a format
     /// that can, are refused for different reasons, and each says its own.
     #[test]
     fn fits_says_why_it_refuses() {
         let request = |format: &str| {
             json!({
-                "framing": "jsonrpc@1", "call_id": 1, "method": "m", "request_id": "1",
+                "envelope": "jsonrpc@1", "call_id": 1, "method": "m", "request_id": "1",
                 "format": format, "params": { "u8": 1 },
             })
         };

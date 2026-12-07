@@ -16,11 +16,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use comline_runtime::contract::{
-    FORMAT_JSON, FORMAT_MSGPACK, FORMAT_PACKED, FRAMING_DATAGRAM, FRAMING_DATAGRAM2,
-    FRAMING_DATAGRAM3, FRAMING_JSONRPC, HANDSHAKE_COMLINE, HANDSHAKE_COMLINE2,
+    ENVELOPE_CALL1, ENVELOPE_CALL2, ENVELOPE_CALL3, ENVELOPE_JSONRPC, FORMAT_JSON, FORMAT_MSGPACK,
+    FORMAT_PACKED, HANDSHAKE_1, HANDSHAKE_2,
 };
 use comline_runtime_conformance::{
-    case_framing, fact_shown, reference_cases, render, run, Case, Fact, Facts, Features, Op,
+    case_envelope, fact_shown, reference_cases, render, run, Case, Fact, Facts, Features, Op,
     Outcome, Output, Payload, Profile, ProvenClaim, Report, SchemaComparison, State, Support,
     Vectors,
 };
@@ -226,7 +226,7 @@ fn rust_support_is_proven() {
     );
 }
 
-/// Every official encoding has a profile (reading one holds it to its kind's
+/// Every official wire name has a profile (reading one holds it to its kind's
 /// facts and their values), and every fact is proven: its cases exist, pass
 /// against `comline-runtime`, and show the stated value.
 #[test]
@@ -240,12 +240,12 @@ fn profiles_are_proven() {
         FORMAT_JSON,
         FORMAT_MSGPACK,
         FORMAT_PACKED,
-        FRAMING_DATAGRAM,
-        FRAMING_DATAGRAM2,
-        FRAMING_DATAGRAM3,
-        FRAMING_JSONRPC,
-        HANDSHAKE_COMLINE,
-        HANDSHAKE_COMLINE2,
+        ENVELOPE_CALL1,
+        ENVELOPE_CALL2,
+        ENVELOPE_CALL3,
+        ENVELOPE_JSONRPC,
+        HANDSHAKE_1,
+        HANDSHAKE_2,
     ];
     for name in names {
         let path = spec().join("profiles").join(format!("{name}.json"));
@@ -275,9 +275,9 @@ fn profiles_are_proven() {
                 if let Err(e) = fact_shown(fact, &proving) {
                     problems.push(format!("`{name}`: `{label}`: {e}"));
                 }
-                // A framing's `protocol` is shown by cases of that framing.
+                // An envelope's `protocol` is shown by cases of that envelope.
                 if matches!(fact, Fact::Protocol(_)) {
-                    for c in proving.iter().filter(|c| case_framing(c) != Some(name)) {
+                    for c in proving.iter().filter(|c| case_envelope(c) != Some(name)) {
                         problems.push(format!(
                             "`{name}`: `{label}`'s case `{}` isn't for it",
                             c.id
@@ -393,32 +393,32 @@ fn the_runner_passes_the_reference() {
     }
 }
 
-/// The one rule on a framing and a format, over the official encodings'
-/// facts: JSON-RPC takes `json@1` only, and a datagram anything.
+/// The one rule on an envelope and a format, over the official wire names'
+/// facts: JSON-RPC takes `json@1` only, and a `comline.call` envelope anything.
 #[test]
 fn official_pairs_follow_their_facts() {
     let fact = |name: &str| -> Facts {
         read::<Profile>(&spec().join("profiles").join(format!("{name}.json"))).facts
     };
     let payload = |name: &str| match fact(name) {
-        Facts::Framing(f) => f.payload.value,
-        _ => panic!("`{name}` isn't a framing"),
+        Facts::Envelope(f) => f.payload.value,
+        _ => panic!("`{name}` isn't an envelope"),
     };
     let output = |name: &str| match fact(name) {
         Facts::Format(f) => f.output.value,
         _ => panic!("`{name}` isn't a format"),
     };
-    for framing in [FRAMING_DATAGRAM, FRAMING_DATAGRAM2, FRAMING_DATAGRAM3] {
+    for envelope in [ENVELOPE_CALL1, ENVELOPE_CALL2, ENVELOPE_CALL3] {
         for format in [FORMAT_JSON, FORMAT_MSGPACK, FORMAT_PACKED] {
             assert!(
-                payload(framing).carries(output(format)),
-                "{format} on {framing}"
+                payload(envelope).carries(output(format)),
+                "{format} on {envelope}"
             );
         }
     }
-    assert!(payload(FRAMING_JSONRPC).carries(output(FORMAT_JSON)));
-    assert!(!payload(FRAMING_JSONRPC).carries(output(FORMAT_MSGPACK)));
-    assert!(!payload(FRAMING_JSONRPC).carries(output(FORMAT_PACKED)));
+    assert!(payload(ENVELOPE_JSONRPC).carries(output(FORMAT_JSON)));
+    assert!(!payload(ENVELOPE_JSONRPC).carries(output(FORMAT_MSGPACK)));
+    assert!(!payload(ENVELOPE_JSONRPC).carries(output(FORMAT_PACKED)));
 }
 
 /// The rule goes by the fact, so a custom format that writes JSON fits.
@@ -469,10 +469,10 @@ fn payload_and_output_facts_need_their_cases() {
             .find(|c| c.id == id)
             .unwrap_or_else(|| panic!("{id}"))
     };
-    let exact = case("framing-jsonrpc/request");
-    let msgpack = case("framing-jsonrpc/reject-request-params-msgpack");
-    let scalar = case("framing-jsonrpc/reject-request-scalar-params");
-    let unrelated = case("framing-jsonrpc/reject-request-not-json");
+    let exact = case("envelope-jsonrpc/request");
+    let msgpack = case("envelope-jsonrpc/reject-request-params-msgpack");
+    let scalar = case("envelope-jsonrpc/reject-request-scalar-params");
+    let unrelated = case("envelope-jsonrpc/reject-request-not-json");
     let json = Fact::Payload(Payload::Json);
     assert_eq!(fact_shown(json, &[exact, msgpack]), Ok(()));
     assert!(fact_shown(json, &[exact]).is_err());
@@ -485,21 +485,18 @@ fn payload_and_output_facts_need_their_cases() {
         fact_shown(json, &[exact, unrelated]).is_err(),
         "not that frame"
     );
-    // A datagram has no refusal of that kind to name: its short frame isn't
+    // A `comline.call` envelope has no refusal of that kind to name: its short frame isn't
     // a frame with another payload.
-    let datagram = case("framing-datagram/request");
-    let short = case("framing-datagram/reject-short-request");
-    assert!(fact_shown(json, &[datagram, short]).is_err());
+    let call1 = case("envelope-call1/request");
+    let short = case("envelope-call1/reject-short-request");
+    assert!(fact_shown(json, &[call1, short]).is_err());
 
     let opaque = Fact::Payload(Payload::Opaque);
     assert_eq!(
-        fact_shown(opaque, &[case("framing-datagram/request-params-msgpack")]),
+        fact_shown(opaque, &[case("envelope-call1/request-params-msgpack")]),
         Ok(())
     );
-    assert!(
-        fact_shown(opaque, &[datagram]).is_err(),
-        "its params are JSON"
-    );
+    assert!(fact_shown(opaque, &[call1]).is_err(), "its params are JSON");
     assert!(fact_shown(opaque, &[exact]).is_err());
 
     let (writes_json, writes_bytes) = (Fact::Output(Output::Json), Fact::Output(Output::Bytes));
@@ -539,10 +536,10 @@ fn handshake_facts_need_their_refusals() {
             .find(|c| c.id == id)
             .unwrap()
     };
-    let agree = case("handshake/check-agree");
-    let ir_hash = case("handshake/check-reject-ir-hash");
-    let format = case("handshake/check-reject-format");
-    let framing = case("handshake/check-reject-framing");
+    let agree = case("handshake-1/check-agree");
+    let ir_hash = case("handshake-1/check-reject-ir-hash");
+    let format = case("handshake-1/check-reject-format");
+    let envelope = case("handshake-1/check-reject-envelope");
     assert_eq!(
         fact_shown(Fact::SchemaAgreement(true), &[agree, ir_hash]),
         Ok(())
@@ -550,18 +547,18 @@ fn handshake_facts_need_their_refusals() {
     assert!(fact_shown(Fact::SchemaAgreement(true), &[agree]).is_err());
     assert!(fact_shown(Fact::SchemaAgreement(true), &[agree, format]).is_err());
     assert_eq!(
-        fact_shown(Fact::EncodingAgreement(true), &[agree, format, framing]),
+        fact_shown(Fact::WireAgreement(true), &[agree, format, envelope]),
         Ok(())
     );
-    assert!(fact_shown(Fact::EncodingAgreement(true), &[agree, format]).is_err());
+    assert!(fact_shown(Fact::WireAgreement(true), &[agree, format]).is_err());
 
-    // comline@2: an accepted negotiation, and a refusal for each thing the
+    // comline.handshake@2: an accepted negotiation, and a refusal for each thing the
     // fact covers.
-    let accept = case("handshake-comline2/offer-accept");
-    let line = case("handshake-comline2/offer-line-mismatch");
-    let package = case("handshake-comline2/offer-package-mismatch");
-    let encoding = case("handshake-comline2/offer-encoding-mismatch");
-    let exchange = case("handshake-comline2/offer-exchange-mismatch");
+    let accept = case("handshake-2/offer-accept");
+    let line = case("handshake-2/offer-line-mismatch");
+    let package = case("handshake-2/offer-package-mismatch");
+    let wire = case("handshake-2/offer-wire-mismatch");
+    let exchange = case("handshake-2/offer-exchange-mismatch");
     assert_eq!(
         fact_shown(Fact::SchemaAgreement(true), &[accept, line, package]),
         Ok(())
@@ -569,10 +566,10 @@ fn handshake_facts_need_their_refusals() {
     assert!(fact_shown(Fact::SchemaAgreement(true), &[accept, line]).is_err());
     assert!(fact_shown(Fact::SchemaAgreement(true), &[line, package]).is_err());
     assert_eq!(
-        fact_shown(Fact::EncodingAgreement(true), &[accept, encoding, exchange]),
+        fact_shown(Fact::WireAgreement(true), &[accept, wire, exchange]),
         Ok(())
     );
-    assert!(fact_shown(Fact::EncodingAgreement(true), &[accept, encoding]).is_err());
+    assert!(fact_shown(Fact::WireAgreement(true), &[accept, wire]).is_err());
 }
 
 /// `schema_comparison` takes a value, and each is shown by cases of its own
@@ -593,25 +590,25 @@ fn schema_comparison_is_shown_by_the_cases_of_its_value() {
     let each = Fact::SchemaComparison(SchemaComparison::PerProtocol);
 
     let (agree, ir_hash) = (
-        case("handshake/check-agree"),
-        case("handshake/check-reject-ir-hash"),
+        case("handshake-1/check-agree"),
+        case("handshake-1/check-reject-ir-hash"),
     );
-    let (format, framing) = (
-        case("handshake/check-reject-format"),
-        case("handshake/check-reject-framing"),
+    let (format, envelope) = (
+        case("handshake-1/check-reject-format"),
+        case("handshake-1/check-reject-envelope"),
     );
     assert_eq!(fact_shown(whole, &[agree, ir_hash]), Ok(()));
     assert!(fact_shown(whole, &[agree]).is_err(), "no refusal");
     assert!(fact_shown(whole, &[ir_hash]).is_err(), "no agreeing peer");
     assert!(
-        fact_shown(whole, &[agree, format, framing]).is_err(),
+        fact_shown(whole, &[agree, format, envelope]).is_err(),
         "not the fingerprint"
     );
     assert!(fact_shown(whole, &[]).is_err());
 
-    let accept = case("handshake-comline2/offer-accept");
-    let line = case("handshake-comline2/offer-line-mismatch");
-    let package = case("handshake-comline2/offer-package-mismatch");
+    let accept = case("handshake-2/offer-accept");
+    let line = case("handshake-2/offer-line-mismatch");
+    let package = case("handshake-2/offer-package-mismatch");
     assert_eq!(fact_shown(each, &[accept, line]), Ok(()));
     assert!(fact_shown(each, &[accept]).is_err(), "nothing refused");
     assert!(
@@ -646,22 +643,22 @@ fn the_official_handshakes_state_their_schema_comparison() {
         (stated.value, stated.proven_by)
     };
     assert_eq!(
-        comparison_of(HANDSHAKE_COMLINE),
+        comparison_of(HANDSHAKE_1),
         (
             SchemaComparison::WholeSchema,
             vec![
-                "handshake/check-agree".to_string(),
-                "handshake/check-reject-ir-hash".to_string()
+                "handshake-1/check-agree".to_string(),
+                "handshake-1/check-reject-ir-hash".to_string()
             ],
         )
     );
     assert_eq!(
-        comparison_of(HANDSHAKE_COMLINE2),
+        comparison_of(HANDSHAKE_2),
         (
             SchemaComparison::PerProtocol,
             vec![
-                "handshake-comline2/offer-accept".to_string(),
-                "handshake-comline2/offer-line-mismatch".to_string(),
+                "handshake-2/offer-accept".to_string(),
+                "handshake-2/offer-line-mismatch".to_string(),
             ],
         )
     );

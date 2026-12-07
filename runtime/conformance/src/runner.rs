@@ -8,7 +8,7 @@
 //! An implementation is anything that answers the ops protocol's questions
 //! (see [`Implementation`]): `comline-runtime` in process ([`InProcess`]), or
 //! a process speaking the protocol on stdin and stdout ([`Lines`]), such as
-//! `comline-reference` or a third party's own encoding. The questions are
+//! `comline-reference` or a third party's own format or envelope. The questions are
 //! fixed by the cases alone ([`questions`]), never by earlier answers, so a
 //! caller can send all of them in one go and judge afterwards ([`judge`]):
 //! `comline conformance` does, to run an untrusted process once, with a
@@ -21,7 +21,7 @@
 //! use comline_runtime_conformance::runner::{load_corpus, run_all, InProcess};
 //!
 //! let corpus = load_corpus("runtime/conformance/spec".as_ref()).unwrap();
-//! let profile = &corpus.profiles["packed@1"];
+//! let profile = &corpus.profiles["comline.packed@1"];
 //! let cases = corpus.cases_for(profile);
 //! let outcomes = run_all(&cases, &mut InProcess).unwrap();
 //! for proof in corpus.prove(profile, &outcomes) {
@@ -37,7 +37,7 @@ use serde::Deserialize;
 use serde_json::{json, Value as Json};
 
 use crate::{
-    answer, case_framing, fact_shown, hex, json_equal, to_json, Answer, Case, Compare, EncodeIn, Expect, Hex,
+    answer, case_envelope, fact_shown, hex, json_equal, to_json, Answer, Case, Compare, EncodeIn, Expect, Hex,
     Input, Op, SizeIn,
 };
 use crate::{Fact, Outcome, Profile, Vectors};
@@ -51,7 +51,7 @@ pub const SPEC_VERSION: &str = include_str!("../spec/VERSION").trim_ascii();
 
 /// The ops protocol's number, as a `version` reply states it. Ops and reply
 /// fields are only ever added under it.
-pub const OPS_PROTOCOL: u64 = 1;
+pub const OPS_PROTOCOL: u64 = 2;
 
 // --- Loading ---
 
@@ -154,9 +154,9 @@ impl Corpus {
             .collect()
     }
 
-    /// The cases that bear on an encoding: every case of each feature its
+    /// The cases that bear on a wire name: every case of each feature its
     /// profile's facts are proven from (a case id is `<feature>/<name>`).
-    /// For the official `packed@1`, all of `format-packed`.
+    /// For the official `comline.packed@1`, all of `format-packed`.
     pub fn cases_for(&self, profile: &Profile) -> Vec<&Case> {
         let mut features: Vec<&str> = profile
             .facts
@@ -214,7 +214,7 @@ pub fn prove<'a>(
                     }
                 }
                 if matches!(fact, Fact::Protocol(_)) {
-                    let elsewhere = |c: &&&Case| case_framing(c) != Some(&profile.name);
+                    let elsewhere = |c: &&&Case| case_envelope(c) != Some(&profile.name);
                     if let Some(c) = proving.iter().find(elsewhere) {
                         return Err(format!("case `{}` isn't for `{}`", c.id, profile.name));
                     }
@@ -290,7 +290,7 @@ pub fn parse_reply(reply: &Json) -> Result<(Json, Answer), String> {
 /// - A rejection asks to decode `bytes`; a `stream_prefix` rejection also
 ///   asks to encode its input, which must fail too.
 /// - Otherwise, every op but the decode-only ones (`decode`,
-///   `handshake_check`, `comline2_negotiate`) asks to encode
+///   `handshake_check`, `handshake2_negotiate`) asks to encode
 ///   the input, and every
 ///   op but `name_hash` and `encode` asks to decode `bytes`.
 pub fn questions(case: &Case) -> Vec<Question> {
@@ -524,7 +524,7 @@ impl<W: Write, R: BufRead> Lines<W, R> {
     }
 
     /// Asks `version`: the reply's `version` object (`protocol`, `ops`,
-    /// `formats`, `framings`).
+    /// `formats`, `envelopes`).
     pub fn version(&mut self) -> Result<Json, String> {
         let reply = self.round_trip(&json!({ "id": "version", "op": "version" }))?;
         reply

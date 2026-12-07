@@ -10,16 +10,16 @@
 //!   `decode_typed` in every format.
 //! - Each hand-written mirror type in `core/benches/definitions` encodes to
 //!   exactly the bytes its shape's value does, in every format.
-//! - The framing, handshake and connection definitions match the constants
+//! - The envelope, handshake and connection definitions match the constants
 //!   the benches use.
 
 use std::path::{Path, PathBuf};
 
 use comline_runtime::contract::{
-    FORMAT_JSON, FORMAT_MSGPACK, FORMAT_PACKED, FRAMING_DATAGRAM, FRAMING_DATAGRAM2,
-    FRAMING_DATAGRAM3, FRAMING_JSONRPC,
+    FORMAT_JSON, FORMAT_MSGPACK, FORMAT_PACKED, ENVELOPE_CALL1, ENVELOPE_CALL2,
+    ENVELOPE_CALL3, ENVELOPE_JSONRPC,
 };
-use comline_runtime::handshake::comline2::Hello;
+use comline_runtime::handshake::v2::Hello;
 use comline_runtime_conformance::{
     check, decimal, decode_typed, encode_as, HandshakeIn, Hex, Reply, Type, Value, Wire,
 };
@@ -111,15 +111,15 @@ fn instantiate(item: &JsonValue, index: i64) -> Result<JsonValue, String> {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Framings {
-    framings: Vec<String>,
+struct Envelopes {
+    envelopes: Vec<String>,
     payload_sizes: Vec<usize>,
-    frame: FramingFrame,
+    frame: EnvelopeFrame,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct FramingFrame {
+struct EnvelopeFrame {
     kind: String,
     #[serde(with = "decimal")]
     request_id: u64,
@@ -144,14 +144,14 @@ enum HandshakeOp {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Comline2Bench {
+struct Handshake2Bench {
     hello: Hello,
-    ops: Vec<Comline2Op>,
+    ops: Vec<Handshake2Op>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum Comline2Op {
+enum Handshake2Op {
     Encode,
     Decode,
     Answer,
@@ -160,7 +160,7 @@ enum Comline2Op {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Connection {
-    framing: String,
+    envelope: String,
     format: String,
     protocol: u16,
     call: ConnectionCall,
@@ -267,17 +267,17 @@ fn mirrors_encode_as_their_definitions() {
 }
 
 #[test]
-fn framing_definitions_match_the_benches() {
-    let framings: Framings = read("framings.json");
+fn envelope_definitions_match_the_benches() {
+    let envelopes: Envelopes = read("envelopes.json");
     assert_eq!(
-        framings.framings,
-        [FRAMING_DATAGRAM, FRAMING_DATAGRAM2, FRAMING_DATAGRAM3, FRAMING_JSONRPC]
+        envelopes.envelopes,
+        [ENVELOPE_CALL1, ENVELOPE_CALL2, ENVELOPE_CALL3, ENVELOPE_JSONRPC]
     );
-    assert_eq!(framings.payload_sizes, definitions::PAYLOAD_SIZES);
-    assert_eq!(framings.frame.kind, "ok");
-    assert_eq!(framings.frame.request_id, definitions::FRAME_REQUEST_ID);
-    assert_eq!(framings.frame.protocol, definitions::FRAME_PROTOCOL);
-    assert_eq!(framings.frame.payload_fill, "a");
+    assert_eq!(envelopes.payload_sizes, definitions::PAYLOAD_SIZES);
+    assert_eq!(envelopes.frame.kind, "ok");
+    assert_eq!(envelopes.frame.request_id, definitions::FRAME_REQUEST_ID);
+    assert_eq!(envelopes.frame.protocol, definitions::FRAME_PROTOCOL);
+    assert_eq!(envelopes.frame.payload_fill, "a");
     for size in definitions::PAYLOAD_SIZES {
         let payload = definitions::payload(size);
         assert_eq!(payload.len(), size);
@@ -293,7 +293,7 @@ fn handshake_definition_matches_the_benches() {
     let frame = &handshake.frame;
     assert_eq!(frame.ir_hash, definitions::HANDSHAKE_IR_HASH);
     assert_eq!(frame.wire_format, definitions::HANDSHAKE_WIRE_FORMAT);
-    assert_eq!(frame.framing, definitions::HANDSHAKE_FRAMING);
+    assert_eq!(frame.envelope, definitions::HANDSHAKE_ENVELOPE);
     assert_eq!(frame.capabilities, definitions::HANDSHAKE_CAPABILITIES);
     assert_eq!(
         handshake.ops,
@@ -302,13 +302,13 @@ fn handshake_definition_matches_the_benches() {
 }
 
 #[test]
-fn comline2_definition_matches_the_benches() {
-    let comline2: Comline2Bench = read("comline2.json");
-    assert_eq!(comline2.hello, definitions::comline2_hello());
-    assert_eq!(comline2.hello, comline2.hello.clone().canonical());
+fn handshake2_definition_matches_the_benches() {
+    let handshake2: Handshake2Bench = read("handshake2.json");
+    assert_eq!(handshake2.hello, definitions::handshake2_hello());
+    assert_eq!(handshake2.hello, handshake2.hello.clone().canonical());
     assert_eq!(
-        comline2.ops,
-        [Comline2Op::Encode, Comline2Op::Decode, Comline2Op::Answer]
+        handshake2.ops,
+        [Handshake2Op::Encode, Handshake2Op::Decode, Handshake2Op::Answer]
     );
 }
 
@@ -322,7 +322,7 @@ fn connection_definition_matches_the_benches() {
         "no shape `{}`",
         connection.params
     );
-    assert_eq!(connection.framing, definitions::CONNECTION_FRAMING);
+    assert_eq!(connection.envelope, definitions::CONNECTION_ENVELOPE);
     assert_eq!(connection.format, definitions::CONNECTION_FORMAT);
     assert_eq!(connection.protocol, definitions::CONNECTION_PROTOCOL);
     assert_eq!(

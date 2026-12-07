@@ -18,16 +18,16 @@ use serde_json::{json, Map, Value as Json};
 
 use comline_runtime::connection::{Event, State};
 use comline_runtime::contract::{
-    BufMut, Call, ConnectionFraming, Datagram2Framing, Outcome, ProtocolNumber, RequestCall,
-    RuntimeError, WireFormat, FRAMING_DATAGRAM2, FRAMING_JSONRPC,
+    BufMut, Call, Call2Envelope, ConnectionEnvelope, Outcome, ProtocolNumber, RequestCall,
+    RuntimeError, WireFormat, ENVELOPE_CALL2, ENVELOPE_JSONRPC,
 };
-use comline_runtime::framing::JsonRpcFraming;
+use comline_runtime::envelope::JsonRpcEnvelope;
 use comline_runtime_conformance::{decimal, Hex, Reply};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SessionIn {
-    framing: String,
+    envelope: String,
     ordered: bool,
     events: Vec<EventIn>,
 }
@@ -70,14 +70,14 @@ struct ReplyIn {
 /// `Err` with an `error` reply's message.
 pub fn session(input: &Json) -> Result<Map<String, Json>, String> {
     let input = SessionIn::deserialize(input).map_err(|e| format!("bad `session` input: {e}"))?;
-    let steps = match input.framing.as_str() {
-        FRAMING_DATAGRAM2 => run::<Datagram2Framing>(input.ordered, &input.events),
-        FRAMING_JSONRPC => run::<JsonRpcFraming>(input.ordered, &input.events),
+    let steps = match input.envelope.as_str() {
+        ENVELOPE_CALL2 => run::<Call2Envelope>(input.ordered, &input.events),
+        ENVELOPE_JSONRPC => run::<JsonRpcEnvelope>(input.ordered, &input.events),
         other => {
             let mut reply = Map::new();
             reply.insert(
                 "not_implemented".into(),
-                format!("framing `{other}` on a connection").into(),
+                format!("envelope `{other}` on a connection").into(),
             );
             return Ok(reply);
         }
@@ -87,8 +87,8 @@ pub fn session(input: &Json) -> Result<Map<String, Json>, String> {
     Ok(reply)
 }
 
-fn run<F: ConnectionFraming>(ordered: bool, events: &[EventIn]) -> Vec<Json> {
-    let framing = F::default();
+fn run<F: ConnectionEnvelope>(ordered: bool, events: &[EventIn]) -> Vec<Json> {
+    let envelope = F::default();
     let mut state = if ordered {
         State::default()
     } else {
@@ -101,7 +101,7 @@ fn run<F: ConnectionFraming>(ordered: bool, events: &[EventIn]) -> Vec<Json> {
             EventIn::Call(c) => {
                 let call = Call::new(c.call_id, intern(&c.method));
                 match state.encode_request(
-                    &framing,
+                    &envelope,
                     c.protocol,
                     call,
                     &(),
@@ -116,7 +116,7 @@ fn run<F: ConnectionFraming>(ordered: bool, events: &[EventIn]) -> Vec<Json> {
                     Err(e) => json!({ "error": error_name(e) }),
                 }
             }
-            EventIn::Receive(frame) => match state.receive(&framing, &frame.0) {
+            EventIn::Receive(frame) => match state.receive(&envelope, &frame.0) {
                 Ok(event) => json!({ "event": event_json(event) }),
                 Err(e) => json!({ "error": error_name(e) }),
             },
@@ -133,7 +133,7 @@ fn run<F: ConnectionFraming>(ordered: bool, events: &[EventIn]) -> Vec<Json> {
                     },
                     Reply::Fault => Outcome::Fault,
                 };
-                state.encode_reply(&framing, r.protocol, r.request_id, &outcome, &mut out);
+                state.encode_reply(&envelope, r.protocol, r.request_id, &outcome, &mut out);
                 json!({ "frame": Hex(out.clone()) })
             }
         })
@@ -185,7 +185,7 @@ fn error_name(error: RuntimeError) -> &'static str {
     match error {
         RuntimeError::Transport => "transport",
         RuntimeError::Serialization => "serialization",
-        RuntimeError::Framing => "framing",
+        RuntimeError::Envelope => "envelope",
         RuntimeError::Timeout => "timeout",
         RuntimeError::UnknownCall => "unknown_call",
         RuntimeError::Remote { .. } => "remote",

@@ -2,7 +2,7 @@
 
 The Rust runtime's proof that it implements the
 [Comline specification](https://github.com/ComlineProject/specification): its
-byte-exact vectors, the profiles of the official encodings, and the ops
+byte-exact vectors, the profiles of the official wire names, and the ops
 protocol. The case format, the ops, how answers are judged and the spec's
 changes are all in the specification's README.
 
@@ -66,10 +66,10 @@ A fact takes a value, or, for a handshake's `schema_comparison`, may be left
 out, which reads as the catalog's default (`whole_schema`:
 `HandshakeFacts::schema_comparison` gives either). It is shown by cases of its
 value's own kind: `whole_schema` by `handshake_check` cases, one agreeing and
-one refused for the fingerprint alone (`comline@1`); `per_protocol` by a
-`comline2_negotiate` that is accepted with one protocol refused for its line
-and another accepted (`comline@2`). A handshake's other facts
-(`schema_agreement`, `encoding_agreement`) are booleans.
+one refused for the fingerprint alone (`comline.handshake@1`); `per_protocol` by a
+`handshake2_negotiate` that is accepted with one protocol refused for its line
+and another accepted (`comline.handshake@2`). A handshake's other facts
+(`schema_agreement`, `wire_agreement`) are booleans.
 
 The exception to "computed here" is the `sizes-*` features: their cases (a
 type, its byte range, and values that reach the ends of it with the bytes they

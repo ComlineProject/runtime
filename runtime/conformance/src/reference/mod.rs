@@ -11,13 +11,13 @@ mod jsonrpc;
 mod rejections;
 
 use comline_runtime::contract::{
-    FORMAT_JSON, FORMAT_MSGPACK, FORMAT_PACKED, FRAMING_DATAGRAM, FRAMING_DATAGRAM2,
-    FRAMING_DATAGRAM3, FRAMING_JSONRPC,
+    ENVELOPE_CALL1, ENVELOPE_CALL2, ENVELOPE_CALL3, ENVELOPE_JSONRPC, FORMAT_JSON, FORMAT_MSGPACK,
+    FORMAT_PACKED,
 };
 
 use crate::engine::encode;
 use crate::{
-    comline2, Case, Compare, Expect, Framed, Hex, Input, NameHashIn, Reply, Value, Vectors,
+    handshake2, Case, Compare, Expect, Framed, Hex, Input, NameHashIn, Reply, Value, Vectors,
 };
 
 use decode::{bound_cases, char_cases, decode_cases, found_cases};
@@ -51,10 +51,10 @@ pub fn reference_cases() -> Vec<Vectors> {
             FORMAT_JSON,
             FORMAT_MSGPACK,
             FORMAT_PACKED,
-            FRAMING_DATAGRAM,
-            FRAMING_DATAGRAM2,
-            FRAMING_DATAGRAM3,
-            FRAMING_JSONRPC,
+            ENVELOPE_CALL1,
+            ENVELOPE_CALL2,
+            ENVELOPE_CALL3,
+            ENVELOPE_JSONRPC,
             "com.acme.custom-format",
         ]
         .iter()
@@ -71,48 +71,48 @@ pub fn reference_cases() -> Vec<Vectors> {
     );
 
     feature(
-        "handshake",
+        "handshake-1",
         vec![
             handshake(
-                "handshake/json-datagram",
+                "handshake-1/json-call1",
                 0x0102_0304_0506_0708,
                 FORMAT_JSON,
-                FRAMING_DATAGRAM,
+                ENVELOPE_CALL1,
                 0,
             ),
             handshake(
-                "handshake/msgpack-datagram",
+                "handshake-1/msgpack-call1",
                 0xdead_beef_0102_0304,
                 FORMAT_MSGPACK,
-                FRAMING_DATAGRAM,
+                ENVELOPE_CALL1,
                 0b101,
             ),
             handshake(
-                "handshake/msgpack-datagram2",
+                "handshake-1/msgpack-call2",
                 0x0102_0304_0506_0708,
                 FORMAT_MSGPACK,
-                FRAMING_DATAGRAM2,
+                ENVELOPE_CALL2,
                 0,
             ),
             handshake(
-                "handshake/packed-datagram2",
+                "handshake-1/packed-call2",
                 0x0102_0304_0506_0708,
                 FORMAT_PACKED,
-                FRAMING_DATAGRAM2,
+                ENVELOPE_CALL2,
                 0,
             ),
             handshake(
-                "handshake/packed-datagram3",
+                "handshake-1/packed-call3",
                 0x0102_0304_0506_0708,
                 FORMAT_PACKED,
-                FRAMING_DATAGRAM3,
+                ENVELOPE_CALL3,
                 0,
             ),
             handshake(
-                "handshake/json-jsonrpc",
+                "handshake-1/json-jsonrpc",
                 u64::MAX,
                 FORMAT_JSON,
-                FRAMING_JSONRPC,
+                ENVELOPE_JSONRPC,
                 u32::MAX,
             ),
         ],
@@ -136,19 +136,19 @@ pub fn reference_cases() -> Vec<Vectors> {
     );
 
     let params = Value::Array(vec![Value::U32(7), Value::String("x".into())]);
-    for (feature_id, framing) in [
-        ("framing-datagram", FRAMING_DATAGRAM),
-        ("framing-jsonrpc", FRAMING_JSONRPC),
+    for (feature_id, envelope) in [
+        ("envelope-call1", ENVELOPE_CALL1),
+        ("envelope-jsonrpc", ENVELOPE_JSONRPC),
     ] {
         let p = |id: &str| format!("{feature_id}/{id}");
         let mut connection = Vec::new();
-        if framing == FRAMING_JSONRPC {
+        if envelope == ENVELOPE_JSONRPC {
             // On a connection: a qualified method names its protocol, and a
             // one-way call is a notification, with no `id`.
             let said = Value::Array(vec![Value::String("hi".into())]);
             connection.push(request(
                 p("request-qualified-method"),
-                framing,
+                envelope,
                 0,
                 "chat.Chat/send",
                 5,
@@ -156,7 +156,7 @@ pub fn reference_cases() -> Vec<Vectors> {
             ));
             let (id, mut input) = request(
                 p("notification"),
-                framing,
+                envelope,
                 0,
                 "chat.ChatClient/pushed",
                 0,
@@ -170,7 +170,7 @@ pub fn reference_cases() -> Vec<Vectors> {
             // call without arguments, and never `null`.
             connection.push(request(
                 p("request-no-params"),
-                framing,
+                envelope,
                 0,
                 "ping",
                 8,
@@ -178,7 +178,7 @@ pub fn reference_cases() -> Vec<Vectors> {
             ));
             let (id, mut input) = request(
                 p("notification-no-params"),
-                framing,
+                envelope,
                 0,
                 "ping",
                 0,
@@ -192,7 +192,7 @@ pub fn reference_cases() -> Vec<Vectors> {
             // name a JSON string can hold only escaped is written escaped.
             connection.push(request(
                 p("found-request-method-needs-escapes"),
-                framing,
+                envelope,
                 0,
                 "app.Chat/say \"hi\" \\ \n\t\u{1}\u{1f}\u{7f} \u{e9}\u{1f600}",
                 6,
@@ -200,11 +200,11 @@ pub fn reference_cases() -> Vec<Vectors> {
             ));
         }
         let mut binary = Vec::new();
-        if framing == FRAMING_DATAGRAM {
+        if envelope == ENVELOPE_CALL1 {
             for (name, format) in [("msgpack", FORMAT_MSGPACK), ("packed", FORMAT_PACKED)] {
                 let id = p(&format!("request-params-{name}"));
                 binary.push(with_format(
-                    request(id, framing, 3, "greet", 42, &params),
+                    request(id, envelope, 3, "greet", 42, &params),
                     format,
                 ));
             }
@@ -213,25 +213,25 @@ pub fn reference_cases() -> Vec<Vectors> {
             feature_id,
             [
                 vec![
-                    request(p("request"), framing, 3, "greet", 42, &params),
+                    request(p("request"), envelope, 3, "greet", 42, &params),
                     request(
                         p("request-large-id"),
-                        framing,
+                        envelope,
                         u16::MAX,
                         "ping",
                         u64::MAX,
                         &Value::Array(vec![]),
                     ),
-                    response(p("response-ok"), framing, 7, ok(br#"{"body":"hi"}"#)),
+                    response(p("response-ok"), envelope, 7, ok(br#"{"body":"hi"}"#)),
                     // Payloads pass through as written, digits and all.
                     response(
                         p("response-ok-exact-numbers"),
-                        framing,
+                        envelope,
                         8,
                         ok(br#"{"n":9007199254740993,"f":1.0}"#),
                     ),
-                    response(p("response-err"), framing, 7, err(2, br#"{"why":"no"}"#)),
-                    response(p("response-fault"), framing, 9, Reply::Fault),
+                    response(p("response-err"), envelope, 7, err(2, br#"{"why":"no"}"#)),
+                    response(p("response-fault"), envelope, 9, Reply::Fault),
                 ],
                 connection,
                 binary,
@@ -240,7 +240,7 @@ pub fn reference_cases() -> Vec<Vectors> {
         );
     }
 
-    let p = |id: &str| format!("framing-datagram2/{id}");
+    let p = |id: &str| format!("envelope-call2/{id}");
     let on = |(id, mut input): (String, Input), protocol: u16| {
         match &mut input {
             Input::Request(Framed::Full(i)) => i.protocol = Some(protocol),
@@ -250,17 +250,17 @@ pub fn reference_cases() -> Vec<Vectors> {
         (id, input)
     };
     feature(
-        "framing-datagram2",
+        "envelope-call2",
         vec![
             on(
-                request(p("request"), FRAMING_DATAGRAM2, 3, "greet", 42, &params),
+                request(p("request"), ENVELOPE_CALL2, 3, "greet", 42, &params),
                 0,
             ),
             // 300 is two varint bytes, the largest protocol number three.
             on(
                 request(
                     p("request-two-byte-protocol"),
-                    FRAMING_DATAGRAM2,
+                    ENVELOPE_CALL2,
                     1,
                     "ping",
                     5,
@@ -271,7 +271,7 @@ pub fn reference_cases() -> Vec<Vectors> {
             on(
                 request(
                     p("request-large-ids"),
-                    FRAMING_DATAGRAM2,
+                    ENVELOPE_CALL2,
                     u16::MAX,
                     "ping",
                     u64::MAX,
@@ -283,7 +283,7 @@ pub fn reference_cases() -> Vec<Vectors> {
                 with_format(
                     request(
                         p("request-params-msgpack"),
-                        FRAMING_DATAGRAM2,
+                        ENVELOPE_CALL2,
                         3,
                         "greet",
                         42,
@@ -297,7 +297,7 @@ pub fn reference_cases() -> Vec<Vectors> {
                 with_format(
                     request(
                         p("request-params-packed"),
-                        FRAMING_DATAGRAM2,
+                        ENVELOPE_CALL2,
                         3,
                         "greet",
                         42,
@@ -308,38 +308,33 @@ pub fn reference_cases() -> Vec<Vectors> {
                 0,
             ),
             on(
-                response(
-                    p("response-ok"),
-                    FRAMING_DATAGRAM2,
-                    7,
-                    ok(br#"{"body":"hi"}"#),
-                ),
+                response(p("response-ok"), ENVELOPE_CALL2, 7, ok(br#"{"body":"hi"}"#)),
                 0,
             ),
             on(
                 response(
                     p("response-err"),
-                    FRAMING_DATAGRAM2,
+                    ENVELOPE_CALL2,
                     7,
                     err(2, br#"{"why":"no"}"#),
                 ),
                 1,
             ),
             on(
-                response(p("response-fault"), FRAMING_DATAGRAM2, 9, Reply::Fault),
+                response(p("response-fault"), ENVELOPE_CALL2, 9, Reply::Fault),
                 200,
             ),
         ],
     );
 
-    // datagram@3: calls by wire number, both numbers varints.
-    let p = |id: &str| format!("framing-datagram3/{id}");
+    // comline.call@3: calls by wire number, both numbers varints.
+    let p = |id: &str| format!("envelope-call3/{id}");
     let d3 = on;
     feature(
-        "framing-datagram3",
+        "envelope-call3",
         vec![
             d3(
-                request(p("request"), FRAMING_DATAGRAM3, 3, "greet", 42, &params),
+                request(p("request"), ENVELOPE_CALL3, 3, "greet", 42, &params),
                 0,
             ),
             // The protocol is 300, two varint bytes, and the call 1, one: no
@@ -347,7 +342,7 @@ pub fn reference_cases() -> Vec<Vectors> {
             d3(
                 request(
                     p("request-two-byte-protocol"),
-                    FRAMING_DATAGRAM3,
+                    ENVELOPE_CALL3,
                     1,
                     "ping",
                     5,
@@ -359,7 +354,7 @@ pub fn reference_cases() -> Vec<Vectors> {
             d3(
                 request(
                     p("request-two-byte-numbers"),
-                    FRAMING_DATAGRAM3,
+                    ENVELOPE_CALL3,
                     300,
                     "ping",
                     5,
@@ -370,7 +365,7 @@ pub fn reference_cases() -> Vec<Vectors> {
             d3(
                 request(
                     p("request-large-ids"),
-                    FRAMING_DATAGRAM3,
+                    ENVELOPE_CALL3,
                     u16::MAX,
                     "ping",
                     u64::MAX,
@@ -382,7 +377,7 @@ pub fn reference_cases() -> Vec<Vectors> {
                 with_format(
                     request(
                         p("request-params-msgpack"),
-                        FRAMING_DATAGRAM3,
+                        ENVELOPE_CALL3,
                         3,
                         "greet",
                         42,
@@ -396,7 +391,7 @@ pub fn reference_cases() -> Vec<Vectors> {
                 with_format(
                     request(
                         p("request-params-packed"),
-                        FRAMING_DATAGRAM3,
+                        ENVELOPE_CALL3,
                         3,
                         "greet",
                         42,
@@ -407,25 +402,20 @@ pub fn reference_cases() -> Vec<Vectors> {
                 0,
             ),
             d3(
-                response(
-                    p("response-ok"),
-                    FRAMING_DATAGRAM3,
-                    7,
-                    ok(br#"{"body":"hi"}"#),
-                ),
+                response(p("response-ok"), ENVELOPE_CALL3, 7, ok(br#"{"body":"hi"}"#)),
                 0,
             ),
             d3(
                 response(
                     p("response-err"),
-                    FRAMING_DATAGRAM3,
+                    ENVELOPE_CALL3,
                     7,
                     err(2, br#"{"why":"no"}"#),
                 ),
                 1,
             ),
             d3(
-                response(p("response-fault"), FRAMING_DATAGRAM3, 9, Reply::Fault),
+                response(p("response-fault"), ENVELOPE_CALL3, 9, Reply::Fault),
                 200,
             ),
         ],
@@ -465,19 +455,19 @@ pub fn reference_cases() -> Vec<Vectors> {
                 .cases
                 .extend(decode_cases("format-msgpack", FORMAT_MSGPACK)),
             "format-packed" => v.cases.extend(decode_cases("format-packed", FORMAT_PACKED)),
-            "framing-jsonrpc" => {
+            "envelope-jsonrpc" => {
                 v.cases.extend(found_jsonrpc_cases());
                 v.cases.extend(jsonrpc_unknown_members());
                 v.cases.extend(jsonrpc_peer_refusals());
             }
-            "handshake" => v.cases.extend(handshake_check_cases()),
+            "handshake-1" => v.cases.extend(handshake_check_cases()),
             _ => {}
         }
     }
     vectors.push(Vectors {
         schema: Some(VECTORS_SCHEMA.into()),
-        feature: "handshake-comline2".into(),
-        cases: comline2::cases(),
+        feature: "handshake-2".into(),
+        cases: handshake2::cases(),
     });
     vectors
 }
@@ -489,8 +479,8 @@ pub(super) fn exact(id: String, input: Input) -> Case {
     };
     let json_text = match &input {
         Input::Encode(i) => i.format == FORMAT_JSON,
-        Input::Request(Framed::Full(i)) => i.framing == FRAMING_JSONRPC,
-        Input::Response(Framed::Full(i)) => i.framing == FRAMING_JSONRPC,
+        Input::Request(Framed::Full(i)) => i.envelope == ENVELOPE_JSONRPC,
+        Input::Response(Framed::Full(i)) => i.envelope == ENVELOPE_JSONRPC,
         _ => false,
     };
     Case {
@@ -529,15 +519,15 @@ pub(super) fn err(id: u16, body: &[u8]) -> Reply {
     }
 }
 
-/// A framing's own frames read the other way, which `directions` is proven by.
-/// `datagram@1`'s don't say which way they go: its request has a response's
+/// An envelope's own frames read the other way, which `directions` is proven by.
+/// `comline.call@1`'s don't say which way they go: its request has a response's
 /// shape, so it reads as one. The others' say, so each is refused as the other.
 fn directions(feature: &str, cases: &[Case]) -> Vec<Case> {
-    let framing = match feature {
-        "framing-datagram" => FRAMING_DATAGRAM,
-        "framing-datagram2" => FRAMING_DATAGRAM2,
-        "framing-datagram3" => FRAMING_DATAGRAM3,
-        "framing-jsonrpc" => FRAMING_JSONRPC,
+    let envelope = match feature {
+        "envelope-call1" => ENVELOPE_CALL1,
+        "envelope-call2" => ENVELOPE_CALL2,
+        "envelope-call3" => ENVELOPE_CALL3,
+        "envelope-jsonrpc" => ENVELOPE_JSONRPC,
         _ => return vec![],
     };
     let p = |id: &str| format!("{feature}/{id}");
@@ -546,11 +536,11 @@ fn directions(feature: &str, cases: &[Case]) -> Vec<Case> {
         let case = cases
             .iter()
             .find(|c| c.id == id)
-            .expect("the framing's frame");
+            .expect("the envelope's frame");
         case.bytes.0.clone()
     };
     let (request_frame, response_frame) = (bytes_of("request"), bytes_of("response-ok"));
-    if framing == FRAMING_DATAGRAM {
+    if envelope == ENVELOPE_CALL1 {
         let (head, rest) = request_frame.split_at(8);
         let request_id = u64::from_le_bytes(head.try_into().expect("eight bytes"));
         let Some((&0, payload)) = rest.split_first() else {
@@ -558,7 +548,7 @@ fn directions(feature: &str, cases: &[Case]) -> Vec<Case> {
         };
         let (id, input) = response(
             p("accept-request-as-response"),
-            framing,
+            envelope,
             request_id,
             ok(payload),
         );
@@ -570,16 +560,20 @@ fn directions(feature: &str, cases: &[Case]) -> Vec<Case> {
             compare: Compare::Bytes,
         }];
     }
-    let framing = || framing.to_string();
+    let envelope = || envelope.to_string();
     vec![
         reject(
             &p("reject-response-as-request"),
-            Input::Request(Framed::Selector { framing: framing() }),
+            Input::Request(Framed::Selector {
+                envelope: envelope(),
+            }),
             &response_frame,
         ),
         reject(
             &p("reject-request-as-response"),
-            Input::Response(Framed::Selector { framing: framing() }),
+            Input::Response(Framed::Selector {
+                envelope: envelope(),
+            }),
             &request_frame,
         ),
     ]

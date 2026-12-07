@@ -32,7 +32,7 @@ A request is `{"id": ..., "op": ..., "input": {...}, "bytes": "..."}`:
 - `id` is any JSON value, echoed in the reply;
 - `op` is a corpus op (`name_hash`, `handshake`, `handshake_check`,
   `outcome`, `request`, `response`, `peer_refusal`, `encode`, `decode`, `stream_prefix`,
-  `stream_split`, `comline2_message`, `comline2_negotiate`), `check`,
+  `stream_split`, `handshake2_message`, `handshake2_negotiate`), `check`,
   `version` or `session`;
 - `input` is the op's input, as a vector case states it;
 - `bytes`, lowercase hex, is optional.
@@ -55,7 +55,7 @@ input:
 {"id": 2, "op": "outcome", "input": {"kind": "err", "id": 258, "body": "6669656c6473"}, "bytes": "0102016669656c6473"}
 → {"id": 2, "accept": true, "input": {"kind": "err", "id": 258, "body": "6669656c6473"}}
 
-{"id": 3, "op": "request", "input": {"framing": "datagram@1"}, "bytes": ""}
+{"id": 3, "op": "request", "input": {"envelope": "comline.call@1"}, "bytes": ""}
 → {"id": 3, "accept": false}
 ```
 
@@ -63,8 +63,8 @@ input:
   bytes are refused.
 - The input selects the decoder, and supplies what the bytes don't carry, as
   in the corpus: a `decode` needs `format` and `type`, a rejection needs only
-  the framing, a datagram request takes its method name from the input.
-- `decode`, `handshake_check` and `comline2_negotiate` are decode-only: with no `bytes` they get an
+  the envelope, a `comline.call` request takes its method name from the input.
+- `decode`, `handshake_check` and `handshake2_negotiate` are decode-only: with no `bytes` they get an
   `error`. `name_hash` and
   `encode` are encode-only: given `bytes`, they get an `error`
   (`"name_hash is encode-only: send it without bytes"`), never a refusal.
@@ -74,7 +74,7 @@ input:
 ### Other replies
 
 - `{"id": ..., "not_implemented": "..."}`: the reference has no
-  implementation of a format or framing the request names.
+  implementation of a format or envelope the request names.
 - `{"id": ..., "error": "..."}`: the request is malformed. A line that isn't
   JSON, or a batch element that isn't an object, gets one with `id` `null`.
   A malformed line never stops the process.
@@ -99,12 +99,12 @@ it:
 
 ```json
 {"id": 6, "op": "version"}
-→ {"id": 6, "version": {"protocol": 1, "crate": "0.1.0",
+→ {"id": 6, "version": {"protocol": 2, "crate": "0.1.0",
      "ops": ["name_hash", "handshake", "handshake_check", "outcome", "request", "response",
-             "peer_refusal", "encode", "decode", "stream_prefix", "stream_split", "comline2_message",
-             "comline2_negotiate", "check", "version", "session"],
-     "formats": ["json@1", "msgpack@1", "packed@1"],
-     "framings": ["datagram@1", "datagram@2", "datagram@3", "jsonrpc@1"]}}
+             "peer_refusal", "encode", "decode", "stream_prefix", "stream_split", "handshake2_message",
+             "handshake2_negotiate", "check", "version", "session"],
+     "formats": ["json@1", "msgpack@1", "comline.packed@1"],
+     "envelopes": ["comline.call@1", "comline.call@2", "comline.call@3", "jsonrpc@1"]}}
 ```
 
 ### `session`
@@ -116,7 +116,7 @@ means. A runtime in another language runs the same events through its own
 connection and compares the steps, which must be identical.
 
 ```json
-{"id": 7, "op": "session", "input": {"framing": "datagram@2", "ordered": true, "events": [
+{"id": 7, "op": "session", "input": {"envelope": "comline.call@2", "ordered": true, "events": [
   {"call": {"protocol": 1, "call_id": 2, "method": "outer", "params": "aa"}},
   {"call": {"protocol": 1, "call_id": 3, "method": "inner", "params": "bb"}},
   {"call": {"protocol": 1, "call_id": 4, "method": "note", "one_way": true, "params": ""}},
@@ -132,13 +132,13 @@ connection and compares the steps, which must be identical.
   {"frame": "000102000000000000000000aa", "request_id": "0"},
   {"frame": "000103000100000000000000bb", "request_id": "1"},
   {"frame": "000104000200000000000000", "request_id": "2"},
-  {"error": "framing"},
+  {"error": "envelope"},
   {"event": {"request": {"protocol": 1, "call_id": 5, "request_id": "7", "one_way": false, "params": "cc"}}},
   {"frame": "01010700000000000000010300ee"},
   {"event": {"reply": {"request_id": "1", "outcome": {"kind": "ok", "payload": "11"}}}},
   {},
   {"event": "stale"},
-  {"error": "framing"}
+  {"error": "envelope"}
 ]}
 ```
 
@@ -148,7 +148,7 @@ it was abandoned.)
 
 The input:
 
-- `framing`: `datagram@2` or `jsonrpc@1`, the framings a connection uses.
+- `envelope`: `comline.call@2` or `jsonrpc@1`, the envelopes a connection uses.
   Any other is `not_implemented`.
 - `ordered`: `true` for the nested, blocking connection, where a reply must
   answer the innermost waiting call (Rust's `State::default()`); `false`
@@ -159,7 +159,7 @@ The input:
     local call. `params` is the body already encoded in the session's
     format, in hex, and goes into the frame as it is: under `jsonrpc@1` it
     has to be JSON text. `one_way` is optional (`false`); a one-way call is
-    never waited on, and under `jsonrpc@1` it's a notification. `datagram@2`
+    never waited on, and under `jsonrpc@1` it's a notification. `comline.call@2`
     puts `protocol` and `call_id` on the wire, `jsonrpc@1` only `method`; all
     three are required either way.
   - `{"receive": "<hex frame>"}`: a frame from the peer.
@@ -178,8 +178,8 @@ The reply's `steps` has one entry per event:
 - a `call`: `{"frame": "<hex>", "request_id": "<decimal>"}`;
 - a `receive`:
   - `{"event": {"request": {"protocol", "call_id" | "method", "request_id", "one_way", "params"}}}`:
-    the peer calls this side. `protocol` is there when the framing carries
-    it (`datagram@2`). The call is `call_id` under `datagram@2` and `method`
+    the peer calls this side. `protocol` is there when the envelope carries
+    it (`comline.call@2`). The call is `call_id` under `comline.call@2` and `method`
     under `jsonrpc@1`. `one_way` is whether the frame asked for no reply,
     which only `jsonrpc@1` can say (a notification, whose `request_id` is
     `"0"`). `params` is the body as the frame carries it.
@@ -187,14 +187,14 @@ The reply's `steps` has one entry per event:
     waiting call, which stops waiting. `outcome` is in the vectors' form.
   - `{"event": "stale"}`: a reply to an id nobody waits on: never handed
     out, already answered, abandoned, or a one-way call's.
-  - `{"error": "framing"}`: a malformed frame, or, when `ordered`, a reply
+  - `{"error": "envelope"}`: a malformed frame, or, when `ordered`, a reply
     that skips the innermost waiting call (both calls keep waiting). Either
     way nothing changes.
 - an `abandon`: `{}`;
 - a `reply`: `{"frame": "<hex>"}`.
 
 `error` names a `RuntimeError` in snake case; `receive` only ever gives
-`framing`. A malformed event (an unknown key, bad hex, a missing field)
+`envelope`. A malformed event (an unknown key, bad hex, a missing field)
 makes the whole request an `error` reply, with no steps.
 
 ### Batches
@@ -209,9 +209,14 @@ line.
 
 ## Stability
 
-The protocol is `protocol: 1`. Under it, ops and reply fields are only ever
+The protocol is `protocol: 2`. Under it, ops and reply fields are only ever
 added. A change to an existing op's request or reply is a new protocol
-version. `ops`, `formats` and `framings` in `version` say what this build
+version. Protocol 2 (spec 0.17, core#341) renamed protocol 1's names: the
+`version` reply's `framings` is `envelopes`, the `framing` input field
+`envelope`, the `envelope` op `outcome`, the `comline2_message` and
+`comline2_negotiate` ops `handshake2_message` and `handshake2_negotiate`, and
+in `session` a reply's `envelope` is `outcome` and the error `framing` is
+`envelope`. `ops`, `formats` and `envelopes` in `version` say what this build
 answers.
 
 The answers are `comline-runtime`'s, the same ones the vectors are blessed

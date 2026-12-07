@@ -4,9 +4,9 @@
 
 use comline_runtime::contract::stream::DEFAULT_MAX_FRAME;
 use comline_runtime::contract::{
-    Call, ConnectionFraming, Datagram2Framing, Datagram3Framing, Outcome, HandshakeFrame,
-    FORMAT_JSON, FORMAT_MSGPACK, FORMAT_PACKED, FRAMING_DATAGRAM, FRAMING_DATAGRAM2,
-    FRAMING_DATAGRAM3, FRAMING_JSONRPC,
+    Call, Call2Envelope, Call3Envelope, ConnectionEnvelope, HandshakeFrame, Outcome,
+    ENVELOPE_CALL1, ENVELOPE_CALL2, ENVELOPE_CALL3, ENVELOPE_JSONRPC, FORMAT_JSON, FORMAT_MSGPACK,
+    FORMAT_PACKED,
 };
 use comline_runtime::format::Json;
 
@@ -19,37 +19,37 @@ use super::reject;
 /// Bytes a runtime must refuse, per feature.
 pub(super) fn rejections(feature: &str) -> Vec<Case> {
     let mut handshake = Vec::new();
-    HandshakeFrame::new(1, FORMAT_JSON, FRAMING_DATAGRAM, 0).encode(&mut handshake);
+    HandshakeFrame::new(1, FORMAT_JSON, ENVELOPE_CALL1, 0).encode(&mut handshake);
     let request_for = |name: &str| {
         Input::Request(Framed::Selector {
-            framing: name.into(),
+            envelope: name.into(),
         })
     };
     let response_for = |name: &str| {
         Input::Response(Framed::Selector {
-            framing: name.into(),
+            envelope: name.into(),
         })
     };
     match feature {
-        "handshake" => {
+        "handshake-1" => {
             let mut bad_magic = handshake.clone();
             bad_magic[0] = b'X';
             let mut bad_version = handshake.clone();
             bad_version[2] = 2;
             vec![
-                reject("handshake/reject-empty", Input::Handshake(None), &[]),
+                reject("handshake-1/reject-empty", Input::Handshake(None), &[]),
                 reject(
-                    "handshake/reject-truncated",
+                    "handshake-1/reject-truncated",
                     Input::Handshake(None),
                     &handshake[..30],
                 ),
                 reject(
-                    "handshake/reject-bad-magic",
+                    "handshake-1/reject-bad-magic",
                     Input::Handshake(None),
                     &bad_magic,
                 ),
                 reject(
-                    "handshake/reject-bad-version",
+                    "handshake-1/reject-bad-version",
                     Input::Handshake(None),
                     &bad_version,
                 ),
@@ -107,38 +107,38 @@ pub(super) fn rejections(feature: &str) -> Vec<Case> {
             ),
             reject("outcome/reject-truncated-err", Input::Outcome(None), &[1, 0]),
         ],
-        "framing-datagram" => vec![
+        "envelope-call1" => vec![
             reject(
-                "framing-datagram/reject-short-request",
-                request_for(FRAMING_DATAGRAM),
+                "envelope-call1/reject-short-request",
+                request_for(ENVELOPE_CALL1),
                 &[3, 0, 42, 0, 0, 0, 0, 0, 0],
             ),
             reject(
-                "framing-datagram/reject-short-response",
-                response_for(FRAMING_DATAGRAM),
+                "envelope-call1/reject-short-response",
+                response_for(ENVELOPE_CALL1),
                 &[7, 0, 0, 0, 0, 0, 0],
             ),
             reject(
-                "framing-datagram/reject-response-without-outcome",
-                response_for(FRAMING_DATAGRAM),
+                "envelope-call1/reject-response-without-outcome",
+                response_for(ENVELOPE_CALL1),
                 &[7, 0, 0, 0, 0, 0, 0, 0],
             ),
         ],
-        "framing-datagram3" => {
+        "envelope-call3" => {
             let mut request = Vec::new();
-            Datagram3Framing
+            Call3Envelope
                 .encode_request(0, Call::from(3), 42, false, &(), &Json, &mut request)
                 .unwrap();
             let mut reply = Vec::new();
-            Datagram3Framing.encode_reply(0, 7, &Outcome::Fault, &mut reply);
-            let d3 = || request_for(FRAMING_DATAGRAM3);
-            let d3_reply = || response_for(FRAMING_DATAGRAM3);
+            Call3Envelope.encode_reply(0, 7, &Outcome::Fault, &mut reply);
+            let d3 = || request_for(ENVELOPE_CALL3);
+            let d3_reply = || response_for(ENVELOPE_CALL3);
             let raw = |head: &[u8]| {
                 let mut b = head.to_vec();
                 b.extend_from_slice(&request[3..]);
                 b
             };
-            let p = |id: &str| format!("framing-datagram3/{id}");
+            let p = |id: &str| format!("envelope-call3/{id}");
             vec![
                 reject(&p("reject-unknown-kind"), d3(), &raw(&[2, 0, 3])),
                 reject(&p("reject-overlong-protocol"), d3(), &raw(&[0, 0x80, 0x00, 3])),
@@ -150,47 +150,47 @@ pub(super) fn rejections(feature: &str) -> Vec<Case> {
                 reject(&p("reject-reply-without-outcome"), d3_reply(), &reply[..10]),
             ]
         }
-        "framing-datagram2" => {
+        "envelope-call2" => {
             let mut request = Vec::new();
-            Datagram2Framing
+            Call2Envelope
                 .encode_request(0, Call::from(3), 42, false, &(), &Json, &mut request)
                 .unwrap();
             let mut reply = Vec::new();
-            Datagram2Framing.encode_reply(0, 7, &Outcome::Fault, &mut reply);
+            Call2Envelope.encode_reply(0, 7, &Outcome::Fault, &mut reply);
             let mut overlong = vec![0, 0x80, 0x00];
             overlong.extend_from_slice(&request[2..]);
             let mut unknown_kind = request.clone();
             unknown_kind[0] = 2;
-            let d2 = || request_for(FRAMING_DATAGRAM2);
-            let d2_reply = || response_for(FRAMING_DATAGRAM2);
+            let d2 = || request_for(ENVELOPE_CALL2);
+            let d2_reply = || response_for(ENVELOPE_CALL2);
             vec![
                 reject(
-                    "framing-datagram2/reject-unknown-kind",
+                    "envelope-call2/reject-unknown-kind",
                     d2(),
                     &unknown_kind,
                 ),
                 reject(
-                    "framing-datagram2/reject-overlong-protocol",
+                    "envelope-call2/reject-overlong-protocol",
                     d2(),
                     &overlong,
                 ),
                 reject(
-                    "framing-datagram2/reject-reply-as-request",
+                    "envelope-call2/reject-reply-as-request",
                     d2(),
                     &reply,
                 ),
                 reject(
-                    "framing-datagram2/reject-request-as-reply",
+                    "envelope-call2/reject-request-as-reply",
                     d2_reply(),
                     &request,
                 ),
                 reject(
-                    "framing-datagram2/reject-short-request",
+                    "envelope-call2/reject-short-request",
                     d2(),
                     &request[..9],
                 ),
                 reject(
-                    "framing-datagram2/reject-reply-without-outcome",
+                    "envelope-call2/reject-reply-without-outcome",
                     d2_reply(),
                     &reply[..10],
                 ),
@@ -288,57 +288,57 @@ pub(super) fn rejections(feature: &str) -> Vec<Case> {
                 ),
             ]
         }
-        "framing-jsonrpc" => vec![
+        "envelope-jsonrpc" => vec![
             reject(
-                "framing-jsonrpc/reject-request-not-json",
-                request_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/reject-request-not-json",
+                request_for(ENVELOPE_JSONRPC),
                 b"{\"jsonrpc\":\"2.0\",",
             ),
             reject(
-                "framing-jsonrpc/reject-request-without-method",
-                request_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/reject-request-without-method",
+                request_for(ENVELOPE_JSONRPC),
                 br#"{"jsonrpc":"2.0","params":[],"id":1}"#,
             ),
             reject(
-                "framing-jsonrpc/reject-response-without-id",
-                response_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/reject-response-without-id",
+                response_for(ENVELOPE_JSONRPC),
                 br#"{"jsonrpc":"2.0","result":1}"#,
             ),
             // JSON-RPC 2.0's own rules (runtime#75): the version, structured
             // params, a reply to a null id, one outcome, an error's message.
             reject(
-                "framing-jsonrpc/reject-request-other-version",
-                request_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/reject-request-other-version",
+                request_for(ENVELOPE_JSONRPC),
                 br#"{"jsonrpc":"1.0","method":"greet","params":[],"id":1}"#,
             ),
             reject(
-                "framing-jsonrpc/reject-request-without-version",
-                request_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/reject-request-without-version",
+                request_for(ENVELOPE_JSONRPC),
                 br#"{"method":"greet","params":[],"id":1}"#,
             ),
             reject(
-                "framing-jsonrpc/reject-request-scalar-params",
-                request_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/reject-request-scalar-params",
+                request_for(ENVELOPE_JSONRPC),
                 br#"{"jsonrpc":"2.0","method":"greet","params":"x","id":1}"#,
             ),
             reject(
-                "framing-jsonrpc/reject-request-null-id",
-                request_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/reject-request-null-id",
+                request_for(ENVELOPE_JSONRPC),
                 br#"{"jsonrpc":"2.0","method":"greet","params":[],"id":null}"#,
             ),
             reject(
-                "framing-jsonrpc/reject-response-result-and-error",
-                response_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/reject-response-result-and-error",
+                response_for(ENVELOPE_JSONRPC),
                 br#"{"jsonrpc":"2.0","result":1,"error":{"code":1,"message":"x"},"id":1}"#,
             ),
             reject(
-                "framing-jsonrpc/reject-response-error-without-message",
-                response_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/reject-response-error-without-message",
+                response_for(ENVELOPE_JSONRPC),
                 br#"{"jsonrpc":"2.0","error":{"code":1},"id":1}"#,
             ),
             reject(
-                "framing-jsonrpc/reject-response-without-version",
-                response_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/reject-response-without-version",
+                response_for(ENVELOPE_JSONRPC),
                 br#"{"result":1,"id":1}"#,
             ),
             // A member written twice, which JSON leaves to the reader and a
@@ -347,91 +347,91 @@ pub(super) fn rejections(feature: &str) -> Vec<Case> {
             // Written before 0.8, and by other peers: read as none.
             accept_params_null(),
             reject(
-                "framing-jsonrpc/reject-request-repeated-jsonrpc",
-                request_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/reject-request-repeated-jsonrpc",
+                request_for(ENVELOPE_JSONRPC),
                 br#"{"jsonrpc":"2.0","jsonrpc":"2.0","method":"greet","params":[],"id":1}"#,
             ),
             reject(
-                "framing-jsonrpc/reject-request-repeated-method",
-                request_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/reject-request-repeated-method",
+                request_for(ENVELOPE_JSONRPC),
                 br#"{"jsonrpc":"2.0","method":"greet","params":[],"method":"other","id":1}"#,
             ),
             reject(
-                "framing-jsonrpc/reject-request-repeated-params",
-                request_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/reject-request-repeated-params",
+                request_for(ENVELOPE_JSONRPC),
                 br#"{"jsonrpc":"2.0","method":"greet","params":[],"params":[1],"id":1}"#,
             ),
             reject(
-                "framing-jsonrpc/reject-request-repeated-id",
-                request_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/reject-request-repeated-id",
+                request_for(ENVELOPE_JSONRPC),
                 br#"{"jsonrpc":"2.0","method":"greet","id":1,"params":[],"id":2}"#,
             ),
             reject(
-                "framing-jsonrpc/reject-response-repeated-jsonrpc",
-                response_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/reject-response-repeated-jsonrpc",
+                response_for(ENVELOPE_JSONRPC),
                 br#"{"jsonrpc":"2.0","jsonrpc":"2.0","result":1,"id":1}"#,
             ),
             reject(
-                "framing-jsonrpc/reject-response-repeated-result",
-                response_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/reject-response-repeated-result",
+                response_for(ENVELOPE_JSONRPC),
                 br#"{"jsonrpc":"2.0","result":1,"result":2,"id":1}"#,
             ),
             reject(
-                "framing-jsonrpc/reject-response-repeated-id",
-                response_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/reject-response-repeated-id",
+                response_for(ENVELOPE_JSONRPC),
                 br#"{"jsonrpc":"2.0","result":1,"id":1,"id":2}"#,
             ),
             reject(
-                "framing-jsonrpc/reject-response-repeated-error",
-                response_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/reject-response-repeated-error",
+                response_for(ENVELOPE_JSONRPC),
                 br#"{"jsonrpc":"2.0","error":{"code":1,"message":"x"},"error":{"code":2,"message":"y"},"id":1}"#,
             ),
             reject(
-                "framing-jsonrpc/reject-response-repeated-error-code",
-                response_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/reject-response-repeated-error-code",
+                response_for(ENVELOPE_JSONRPC),
                 br#"{"jsonrpc":"2.0","error":{"code":1,"code":2,"message":"x"},"id":1}"#,
             ),
             reject(
-                "framing-jsonrpc/reject-response-repeated-error-message",
-                response_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/reject-response-repeated-error-message",
+                response_for(ENVELOPE_JSONRPC),
                 br#"{"jsonrpc":"2.0","error":{"code":1,"message":"x","message":"y"},"id":1}"#,
             ),
             reject(
-                "framing-jsonrpc/reject-response-repeated-error-data",
-                response_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/reject-response-repeated-error-data",
+                response_for(ENVELOPE_JSONRPC),
                 br#"{"jsonrpc":"2.0","error":{"code":1,"message":"x","data":1,"data":2},"id":1}"#,
             ),
             // Found by comline-typescript's differential tests (#42): JSON
             // text is UTF-8 throughout, so `\xff` is refused even in a member
-            // the framing ignores.
+            // the envelope ignores.
             reject(
-                "framing-jsonrpc/found-reject-request-invalid-utf8-in-jsonrpc",
-                request_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/found-reject-request-invalid-utf8-in-jsonrpc",
+                request_for(ENVELOPE_JSONRPC),
                 b"{\"jsonrpc\":\"2.\xff\",\"method\":\"greet\",\"params\":[],\"id\":1}",
             ),
             reject(
-                "framing-jsonrpc/found-reject-request-invalid-utf8-in-unknown-member",
-                request_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/found-reject-request-invalid-utf8-in-unknown-member",
+                request_for(ENVELOPE_JSONRPC),
                 b"{\"jsonrpc\":\"2.0\",\"method\":\"greet\",\"params\":[],\"x\":\"\xff\",\"id\":1}",
             ),
             reject(
-                "framing-jsonrpc/found-reject-response-invalid-utf8-in-jsonrpc",
-                response_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/found-reject-response-invalid-utf8-in-jsonrpc",
+                response_for(ENVELOPE_JSONRPC),
                 b"{\"jsonrpc\":\"2.\xff\",\"result\":1,\"id\":1}",
             ),
             reject(
-                "framing-jsonrpc/reject-response-no-outcome",
-                response_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/reject-response-no-outcome",
+                response_for(ENVELOPE_JSONRPC),
                 br#"{"jsonrpc":"2.0","id":1}"#,
             ),
             reject(
-                "framing-jsonrpc/found-reject-response-invalid-utf8-in-unknown-member",
-                response_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/found-reject-response-invalid-utf8-in-unknown-member",
+                response_for(ENVELOPE_JSONRPC),
                 b"{\"jsonrpc\":\"2.0\",\"result\":1,\"x\":\"\xff\",\"id\":1}",
             ),
             reject(
-                "framing-jsonrpc/found-reject-response-invalid-utf8-in-error-message",
-                response_for(FRAMING_JSONRPC),
+                "envelope-jsonrpc/found-reject-response-invalid-utf8-in-error-message",
+                response_for(ENVELOPE_JSONRPC),
                 b"{\"jsonrpc\":\"2.0\",\"error\":{\"code\":1,\"message\":\"\xff\"},\"id\":1}",
             ),
         ]

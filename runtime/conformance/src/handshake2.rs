@@ -2,18 +2,18 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! `comline@2` (runtime#15): its messages (`comline2_message`) and its
-//! negotiation steps (`comline2_negotiate`), and the reference's cases for
+//! `comline.handshake@2` (runtime#15): its messages (`handshake2_message`) and its
+//! negotiation steps (`handshake2_negotiate`), and the reference's cases for
 //! both.
 
 use serde::{Deserialize, Serialize};
 
-use comline_runtime::contract::{HandshakeFrame, Reason, Side, FORMAT_PACKED, FRAMING_DATAGRAM3};
-use comline_runtime::handshake::comline2::*;
+use comline_runtime::contract::{HandshakeFrame, Reason, Side, ENVELOPE_CALL3, FORMAT_PACKED};
+use comline_runtime::handshake::v2::*;
 
 use crate::{Case, Compare, Expect, Hex, Input, Outcome};
 
-/// A negotiation step, as a `comline2_negotiate` case states it.
+/// A negotiation step, as a `handshake2_negotiate` case states it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Step {
@@ -71,8 +71,8 @@ where
 pub fn negotiate(mut i: NegotiateIn, bytes: &[u8]) -> Result<NegotiateIn, Outcome> {
     let need = |what: &str| Outcome::Fail(format!("a `{:?}` step needs `{what}`", i.step));
     let side = || i.side.ok_or_else(|| need("side"));
-    let local = || -> Result<Comline2, Outcome> {
-        Ok(Comline2::new(
+    let local = || -> Result<V2, Outcome> {
+        Ok(V2::new(
             i.params.ok_or_else(|| need("params"))?,
             i.local.clone().ok_or_else(|| need("local"))?,
         ))
@@ -83,7 +83,7 @@ pub fn negotiate(mut i: NegotiateIn, bytes: &[u8]) -> Result<NegotiateIn, Outcom
         Step::JudgeHello => local()?.judge_hello(side()?, bytes),
         Step::Finish => {
             let pending = i.pending.clone().ok_or_else(|| need("pending"))?;
-            let result = Comline2::finish(side()?, pending, bytes);
+            let result = V2::finish(side()?, pending, bytes);
             i.result = result_of(result);
             return Ok(i);
         }
@@ -100,15 +100,15 @@ fn result_of(result: Result<Negotiated, Refusal>) -> NegotiateResult {
     }
 }
 
-/// Whether `cases` show a `comline@2` handshake fact: an accepted
+/// Whether `cases` show a `comline.handshake@2` handshake fact: an accepted
 /// negotiation, and refusals for what the fact covers: a line that differs
-/// and another package (`schema`: `schema_agreement`); encodings that differ
-/// (`encoding_agreement`).
+/// and another package (`schema`: `schema_agreement`); wire entries that differ
+/// (`wire_agreement`).
 pub(crate) fn agreement_shown(schema: bool, cases: &[&Case]) -> bool {
     let results: Vec<NegotiateResult> = cases
         .iter()
         .filter_map(|c| match &c.input {
-            Input::Comline2Negotiate(i) => Some(i.result.clone()),
+            Input::Handshake2Negotiate(i) => Some(i.result.clone()),
             _ => None,
         })
         .collect();
@@ -131,16 +131,16 @@ pub(crate) fn agreement_shown(schema: bool, cases: &[&Case]) -> bool {
         && if schema {
             refused(Reason::LineMismatch) && refused(Reason::PackageMismatch)
         } else {
-            refused(Reason::EncodingMismatch) && refused(Reason::ExchangeMismatch)
+            refused(Reason::WireMismatch) && refused(Reason::ExchangeMismatch)
         }
 }
 
-/// Whether `cases` show a `comline@2` negotiation that is accepted with a
+/// Whether `cases` show a `comline.handshake@2` negotiation that is accepted with a
 /// protocol refused for its line and another protocol accepted: each
 /// protocol judged on its own (`schema_comparison`: `per_protocol`).
 pub(crate) fn protocol_refused_alone(cases: &[&Case]) -> bool {
     cases.iter().any(|c| match &c.input {
-        Input::Comline2Negotiate(NegotiateIn {
+        Input::Handshake2Negotiate(NegotiateIn {
             result: NegotiateResult::Accepted(n),
             ..
         }) => {
@@ -180,17 +180,17 @@ fn base(exchange: Exchange) -> Hello {
         exchange,
         package_id: Hash128::from_hex("0123456789abcdef0123456789abcdef").unwrap(),
         version: PackageVersion::release(0, 3, 0),
-        encodings: vec![
-            Encoding {
-                kind: EncodingKind::Format,
+        wire: vec![
+            WireEntry {
+                kind: WireKind::Format,
                 param_hash: hash(0x11),
             },
-            Encoding {
-                kind: EncodingKind::Framing,
+            WireEntry {
+                kind: WireKind::Envelope,
                 param_hash: hash(0x22),
             },
-            Encoding {
-                kind: EncodingKind::Handshake,
+            WireEntry {
+                kind: WireKind::Handshake,
                 param_hash: hash(0x33),
             },
         ],
@@ -223,9 +223,9 @@ fn set(exchange: Exchange, keep: &[u16]) -> Hello {
 
 fn message_case(id: &str, message: Message) -> Case {
     Case {
-        id: format!("handshake-comline2/{id}"),
+        id: format!("handshake-2/{id}"),
         bytes: Hex(message.to_bytes()),
-        input: Input::Comline2Message(Some(message)),
+        input: Input::Handshake2Message(Some(message)),
         expect: Expect::Exact,
         compare: Compare::Bytes,
     }
@@ -233,8 +233,8 @@ fn message_case(id: &str, message: Message) -> Case {
 
 fn reject_case(id: &str, bytes: Vec<u8>) -> Case {
     Case {
-        id: format!("handshake-comline2/{id}"),
-        input: Input::Comline2Message(None),
+        id: format!("handshake-2/{id}"),
+        input: Input::Handshake2Message(None),
         bytes: Hex(bytes),
         expect: Expect::Reject,
         compare: Compare::Bytes,
@@ -260,7 +260,7 @@ fn negotiate_case_for(
         step,
         side,
         params: Some(params),
-        local: Some(Comline2::new(params, local).hello),
+        local: Some(V2::new(params, local).hello),
         pending: None,
         reply: None,
         result: NegotiateResult::Refused(Refusal {
@@ -271,8 +271,8 @@ fn negotiate_case_for(
     };
     let input = negotiate(input, &peer).unwrap_or_else(|o| panic!("reference case `{id}`: {o:?}"));
     Case {
-        id: format!("handshake-comline2/{id}"),
-        input: Input::Comline2Negotiate(input),
+        id: format!("handshake-2/{id}"),
+        input: Input::Handshake2Negotiate(input),
         bytes: Hex(peer),
         expect: Expect::Exact,
         compare: Compare::Bytes,
@@ -296,8 +296,8 @@ fn finish_case(id: &str, side: Side, pending: Negotiated, verdict: Message) -> C
     let bytes = verdict.to_bytes();
     let input = negotiate(input, &bytes).unwrap();
     Case {
-        id: format!("handshake-comline2/{id}"),
-        input: Input::Comline2Negotiate(input),
+        id: format!("handshake-2/{id}"),
+        input: Input::Handshake2Negotiate(input),
         bytes: Hex(bytes),
         expect: Expect::Exact,
         compare: Compare::Bytes,
@@ -308,7 +308,7 @@ fn hello_bytes(h: Hello) -> Vec<u8> {
     Message::Hello(h.canonical()).to_bytes()
 }
 
-/// Every case of the `handshake-comline2` feature.
+/// Every case of the `handshake-2` feature.
 pub fn cases() -> Vec<Case> {
     let mut cases = Vec::new();
 
@@ -344,7 +344,7 @@ pub fn cases() -> Vec<Case> {
         Message::Hello(set(Exchange::Offer, &[1, 2])),
     ));
     let mut empty = base(Exchange::Offer);
-    empty.encodings.clear();
+    empty.wire.clear();
     empty.protocols.clear();
     cases.push(message_case("hello-empty", Message::Hello(empty)));
     cases.push(message_case(
@@ -424,8 +424,8 @@ pub fn cases() -> Vec<Case> {
 
     // ── malformed messages ──
     let good = Message::Hello(hello.clone()).to_bytes();
-    let mut comline1 = Vec::new();
-    HandshakeFrame::new(1, FORMAT_PACKED, FRAMING_DATAGRAM3, 0).encode(&mut comline1);
+    let mut handshake1 = Vec::new();
+    HandshakeFrame::new(1, FORMAT_PACKED, ENVELOPE_CALL3, 0).encode(&mut handshake1);
     let with = |at: usize, byte: u8| {
         let mut b = good.clone();
         b[at] = byte;
@@ -439,7 +439,7 @@ pub fn cases() -> Vec<Case> {
     repeated.protocols[0].functions = vec![1, 1];
     cases.extend([
         reject_case("reject-empty", Vec::new()),
-        reject_case("reject-comline1-frame", comline1.clone()),
+        reject_case("reject-handshake1-frame", handshake1.clone()),
         reject_case("reject-bad-magic", with(0, b'X')),
         reject_case("reject-unknown-type", with(3, 9)),
         reject_case("reject-unknown-exchange", with(4, 2)),
@@ -571,9 +571,9 @@ pub fn cases() -> Vec<Case> {
             peer(&|h| h.package_id = hash(0xee)),
         ),
         answer(
-            "offer-encoding-mismatch",
+            "offer-wire-mismatch",
             offer,
-            peer(&|h| h.encodings[0].param_hash = hash(0x12)),
+            peer(&|h| h.wire[0].param_hash = hash(0x12)),
         ),
         answer(
             "offer-exchange-mismatch",
@@ -581,7 +581,7 @@ pub fn cases() -> Vec<Case> {
             peer(&|h| h.exchange = Exchange::Symmetric),
         ),
         answer("offer-malformed", offer, b"hello".to_vec()),
-        answer("offer-handshake-version", offer, comline1),
+        answer("offer-handshake-version", offer, handshake1),
     ]);
 
     // ── negotiation: offer, the initiator ──
@@ -673,7 +673,7 @@ pub fn cases() -> Vec<Case> {
             "conclude-refused",
             offer,
             Answer::Refuse(Refusal {
-                reason: Reason::EncodingMismatch,
+                reason: Reason::WireMismatch,
                 side: Side::Responder,
                 protocol: None,
             }),
