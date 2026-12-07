@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use comline_runtime::connection::Connection;
 use comline_runtime::contract::{
-    Call, Dispatch, Envelope, Kind, Peer, Reply, RuntimeError, WireFormat,
+    Call, Dispatch, Outcome, Kind, Peer, Reply, RuntimeError, WireFormat,
 };
 use comline_runtime::format::MsgPack;
 use comline_runtime::transport::duplex;
@@ -46,12 +46,12 @@ fn ok<W: WireFormat, T: Serialize>(fmt: &W, value: &T, reply: &mut Reply) -> Res
 }
 
 fn decode_ok<'a, T: Deserialize<'a>, W: WireFormat>(
-    (envelope, fmt): (Envelope<'a>, &W),
+    (outcome, fmt): (Outcome<'a>, &W),
 ) -> Result<T, RuntimeError> {
-    match envelope {
-        Envelope::Ok(payload) => fmt.decode(payload),
-        Envelope::Fault => Err(RuntimeError::Provider),
-        Envelope::Err { id, .. } => Err(RuntimeError::Remote { id }),
+    match outcome {
+        Outcome::Ok(payload) => fmt.decode(payload),
+        Outcome::Fault => Err(RuntimeError::Provider),
+        Outcome::Err { id, .. } => Err(RuntimeError::Remote { id }),
     }
 }
 
@@ -190,8 +190,8 @@ fn the_accepting_side_starts_calls_of_its_own() {
 fn a_protocol_this_side_does_not_provide_is_a_fault() {
     let (mut client, _, server) = pair(|conn| conn.serve().unwrap());
 
-    let (envelope, _) = client.call(7, Call::new(0, "anything"), &()).unwrap();
-    assert_eq!(envelope, Envelope::Fault);
+    let (outcome, _) = client.call(7, Call::new(0, "anything"), &()).unwrap();
+    assert_eq!(outcome, Outcome::Fault);
     // The connection survives it.
     let count: u64 = decode_ok(client.call(CHAT, Call::new(1, "count"), &()).unwrap()).unwrap();
     assert_eq!(count, 0);

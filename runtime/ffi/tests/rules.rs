@@ -83,7 +83,7 @@ fn request_into(
 fn reply_into(
     conn: &Conn,
     request_id: u64,
-    envelope: u8,
+    outcome: u8,
     body: &[u8],
     out: &mut [u8],
 ) -> (comline_status, usize) {
@@ -93,7 +93,7 @@ fn reply_into(
             conn.0,
             3,
             request_id,
-            envelope,
+            outcome,
             9,
             body.as_ptr(),
             body.len(),
@@ -192,15 +192,15 @@ fn two_ends_call_each_other_over_a_stream() {
         let back = b.request(1, 0, b"chat.ChatClient/ping", true, b"[]", 256);
         let at_a = a.feed(&back.bytes);
         assert_eq!(at_a.ev.kind, COMLINE_EVENT_REQUEST);
-        let pong = a.reply(1, at_a.ev.request_id, COMLINE_ENVELOPE_OK, 0, b"true", 256);
+        let pong = a.reply(1, at_a.ev.request_id, COMLINE_OUTCOME_OK, 0, b"true", 256);
         let at_b2 = b.feed(&pong.bytes);
         assert_eq!(at_b2.ev.kind, COMLINE_EVENT_REPLY);
         assert_eq!(at(&pong.bytes, at_b2.ev.body), b"true");
 
-        let answer = b.reply(4, at_b.ev.request_id, COMLINE_ENVELOPE_ERR, 3, b"{}", 256);
+        let answer = b.reply(4, at_b.ev.request_id, COMLINE_OUTCOME_ERR, 3, b"{}", 256);
         let done = a.feed(&answer.bytes);
         assert_eq!(done.ev.kind, COMLINE_EVENT_REPLY);
-        assert_eq!(done.ev.envelope, COMLINE_ENVELOPE_ERR);
+        assert_eq!(done.ev.outcome, COMLINE_OUTCOME_ERR);
         assert_eq!(done.ev.error_id, 3);
         assert_eq!(done.ev.request_id, 0);
         assert_eq!(a.is_waiting(), Ok(false));
@@ -214,10 +214,10 @@ fn ordered_replies_must_answer_the_innermost_call() {
     let mut peer = Conn::new(&Setup::plain("datagram@2")).unwrap();
     conn.request(0, 0, b"", true, b"", 64); // 0, outer
     conn.request(0, 0, b"", true, b"", 64); // 1, innermost
-    let to_outer = peer.reply(0, 0, COMLINE_ENVELOPE_OK, 0, b"", 64);
+    let to_outer = peer.reply(0, 0, COMLINE_OUTCOME_OK, 0, b"", 64);
     assert_eq!(conn.feed(&to_outer.bytes).status, COMLINE_ERR_FRAMING);
     // A framing error leaves the connection usable.
-    let to_inner = peer.reply(0, 1, COMLINE_ENVELOPE_OK, 0, b"", 64);
+    let to_inner = peer.reply(0, 1, COMLINE_OUTCOME_OK, 0, b"", 64);
     assert_eq!(conn.feed(&to_inner.bytes).ev.kind, COMLINE_EVENT_REPLY);
     assert_eq!(conn.feed(&to_outer.bytes).ev.kind, COMLINE_EVENT_REPLY);
 }
@@ -229,7 +229,7 @@ fn an_abandoned_call_gets_a_stale_reply() {
     let sent = conn.request(0, 0, b"slow", true, b"[]", 128);
     assert_eq!(conn.abandon(sent.request_id), COMLINE_OK);
     assert_eq!(conn.is_waiting(), Ok(false));
-    let late = peer.reply(0, sent.request_id, COMLINE_ENVELOPE_OK, 0, b"", 128);
+    let late = peer.reply(0, sent.request_id, COMLINE_OUTCOME_OK, 0, b"", 128);
     let fed = conn.feed(&late.bytes);
     assert_eq!((fed.status, fed.ev.kind), (COMLINE_OK, COMLINE_EVENT_STALE));
     assert_eq!(at(&late.bytes, fed.ev.frame), late.bytes.as_slice());
@@ -350,7 +350,7 @@ fn a_panic_poisons_the_handle() {
         conn.request(0, 0, b"", true, b"", 64).status,
         COMLINE_ERR_POISONED
     );
-    let reply = conn.reply(0, 0, COMLINE_ENVELOPE_OK, 0, b"", 64);
+    let reply = conn.reply(0, 0, COMLINE_OUTCOME_OK, 0, b"", 64);
     assert_eq!(reply.status, COMLINE_ERR_POISONED);
     assert_eq!(conn.abandon(0), COMLINE_ERR_POISONED);
     assert_eq!(conn.is_waiting(), Err(COMLINE_ERR_POISONED));
@@ -399,9 +399,9 @@ fn buffer_too_small_reports_the_exact_size_and_spends_nothing() {
                 }
             }
 
-            let size = conn.reply(5, 1234, COMLINE_ENVELOPE_ERR, 2, b"{}", 0);
+            let size = conn.reply(5, 1234, COMLINE_OUTCOME_ERR, 2, b"{}", 0);
             assert_eq!(size.status, COMLINE_BUFFER_TOO_SMALL);
-            let sent = conn.reply(5, 1234, COMLINE_ENVELOPE_ERR, 2, b"{}", size.written);
+            let sent = conn.reply(5, 1234, COMLINE_OUTCOME_ERR, 2, b"{}", size.written);
             assert_eq!((sent.status, sent.bytes.len()), (COMLINE_OK, size.written));
         }
     }
@@ -446,7 +446,7 @@ fn busy_when_max_waiting_calls_wait() {
         let one_way = conn.request(0, 0, b"", false, b"", 64);
         assert_eq!((one_way.status, one_way.request_id), (COMLINE_OK, 2));
         // A reply makes room; the busy call spent no id.
-        let reply = peer.reply(0, 1, COMLINE_ENVELOPE_OK, 0, b"", 64);
+        let reply = peer.reply(0, 1, COMLINE_OUTCOME_OK, 0, b"", 64);
         assert_eq!(conn.feed(&reply.bytes).ev.kind, COMLINE_EVENT_REPLY);
         assert_eq!(conn.request(0, 0, b"", true, b"", 64).request_id, 3);
     }
@@ -486,9 +486,9 @@ fn an_oversized_frame_is_refused_on_send_and_spends_nothing() {
         assert_eq!(at_max.bytes.len(), 32 + if stream { 4 } else { 0 });
 
         // A reply is 11 bytes and the payload.
-        let over = conn.reply(0, 0, COMLINE_ENVELOPE_OK, 0, &[1; 22], 4096);
+        let over = conn.reply(0, 0, COMLINE_OUTCOME_OK, 0, &[1; 22], 4096);
         assert_eq!(over.status, COMLINE_ERR_FRAME_TOO_LARGE);
-        let at_max = conn.reply(0, 0, COMLINE_ENVELOPE_OK, 0, &[1; 21], 4096);
+        let at_max = conn.reply(0, 0, COMLINE_OUTCOME_OK, 0, &[1; 21], 4096);
         assert_eq!(at_max.status, COMLINE_OK);
         // The connection keeps working.
         assert_eq!(conn.request(0, 0, b"", true, b"", 4096).request_id, 1);
@@ -635,7 +635,7 @@ fn calls_wait_for_the_handshake() {
         COMLINE_ERR_STATE
     );
     assert_eq!(
-        conn.reply(0, 0, COMLINE_ENVELOPE_OK, 0, b"", 64).status,
+        conn.reply(0, 0, COMLINE_OUTCOME_OK, 0, b"", 64).status,
         COMLINE_ERR_STATE
     );
     let hello = conn.start(64).bytes;
@@ -817,10 +817,10 @@ fn bad_arguments_are_refused() {
     assert_eq!(
         conn.reply(0, 0, 3, 0, b"", 64).status,
         invalid,
-        "an envelope kind"
+        "an outcome kind"
     );
     assert_eq!(
-        conn.reply(0, 0, COMLINE_ENVELOPE_FAULT, 0, b"x", 64).status,
+        conn.reply(0, 0, COMLINE_OUTCOME_FAULT, 0, b"x", 64).status,
         invalid,
         "a fault has no body"
     );
@@ -900,7 +900,7 @@ fn the_happy_path_allocates_nothing() {
                 let (s, n) = reply_into(
                     &b,
                     ev.request_id,
-                    COMLINE_ENVELOPE_OK,
+                    COMLINE_OUTCOME_OK,
                     b"{\"ok\":1}",
                     &mut out_b,
                 );
@@ -913,13 +913,13 @@ fn the_happy_path_allocates_nothing() {
                 assert_eq!(s, COMLINE_OK);
                 let (s, _, ev) = feed_raw(&b, &out_a[..n]);
                 assert_eq!((s, ev.kind), (COMLINE_OK, COMLINE_EVENT_REQUEST));
-                for envelope in [COMLINE_ENVELOPE_ERR, COMLINE_ENVELOPE_FAULT] {
-                    let body: &[u8] = if envelope == COMLINE_ENVELOPE_ERR {
+                for outcome in [COMLINE_OUTCOME_ERR, COMLINE_OUTCOME_FAULT] {
+                    let body: &[u8] = if outcome == COMLINE_OUTCOME_ERR {
                         b"{}"
                     } else {
                         b""
                     };
-                    let (s, _) = reply_into(&b, 99, envelope, body, &mut out_b);
+                    let (s, _) = reply_into(&b, 99, outcome, body, &mut out_b);
                     assert_eq!(s, COMLINE_OK);
                 }
 
@@ -934,7 +934,7 @@ fn the_happy_path_allocates_nothing() {
                     assert_eq!(comline_connection_is_waiting(a.0, &mut waiting), COMLINE_OK);
                     assert_eq!(comline_connection_abandon(a.0, id), COMLINE_OK);
                 }
-                let (s, n) = reply_into(&b, id, COMLINE_ENVELOPE_OK, b"1", &mut out_b);
+                let (s, n) = reply_into(&b, id, COMLINE_OUTCOME_OK, b"1", &mut out_b);
                 assert_eq!(s, COMLINE_OK);
                 let (s, _, ev) = feed_raw(&a, &out_b[..n]);
                 assert_eq!((s, ev.kind), (COMLINE_OK, COMLINE_EVENT_STALE));
@@ -1118,7 +1118,7 @@ fn overlapping_inputs_and_outputs_are_refused() {
             conn.0,
             0,
             1,
-            COMLINE_ENVELOPE_OK,
+            COMLINE_OUTCOME_OK,
             0,
             p.add(4),
             8,

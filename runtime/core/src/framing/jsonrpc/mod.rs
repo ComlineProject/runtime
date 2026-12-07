@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 use crate::contract::{
-    BufMut, Call, ConnectionFraming, Envelope, Frame, Framing, ProtocolNumber, Request,
+    BufMut, Call, ConnectionFraming, Outcome, Frame, Framing, ProtocolNumber, Request,
     RequestCall, RuntimeError, WireFormat,
 };
 
@@ -10,7 +10,7 @@ mod read;
 mod write;
 
 use read::{
-    envelope_of, is_peer_refusal, method_of, one_outcome, params_of, parse, present, request_id,
+    outcome_of, is_peer_refusal, method_of, one_outcome, params_of, parse, present, request_id,
     ErrIn, Version,
 };
 use write::{put_request, put_request_body, put_u64};
@@ -125,7 +125,7 @@ impl Framing for JsonRpcFraming {
         out.put_slice(b"}");
     }
 
-    fn decode_response<'f>(&self, frame: &'f [u8]) -> Option<(u64, Envelope<'f>)> {
+    fn decode_response<'f>(&self, frame: &'f [u8]) -> Option<(u64, Outcome<'f>)> {
         #[derive(Deserialize)]
         struct RespIn<'a> {
             #[serde(rename = "jsonrpc")]
@@ -138,7 +138,7 @@ impl Framing for JsonRpcFraming {
         }
         let r: RespIn = parse(frame)?;
         one_outcome(r.result, r.error.as_ref())?;
-        Some((r.id, envelope_of(r.result, r.error)))
+        Some((r.id, outcome_of(r.result, r.error)))
     }
 
     fn is_peer_refusal(&self, frame: &[u8]) -> bool {
@@ -188,13 +188,13 @@ impl ConnectionFraming for JsonRpcFraming {
         &self,
         _protocol: ProtocolNumber,
         request_id: u64,
-        reply: &Envelope<'_>,
+        reply: &Outcome<'_>,
         out: &mut dyn BufMut,
     ) {
         match *reply {
-            Envelope::Ok(payload) => self.encode_response_ok(request_id, payload, out),
-            Envelope::Err { id, body } => self.encode_response_err(request_id, id, body, out),
-            Envelope::Fault => self.encode_response_fault(request_id, out),
+            Outcome::Ok(payload) => self.encode_response_ok(request_id, payload, out),
+            Outcome::Err { id, body } => self.encode_response_err(request_id, id, body, out),
+            Outcome::Fault => self.encode_response_fault(request_id, out),
         }
     }
 
@@ -230,7 +230,7 @@ impl ConnectionFraming for JsonRpcFraming {
                 Frame::Reply {
                     protocol: None,
                     request_id: m.id?,
-                    envelope: envelope_of(m.result, m.error),
+                    outcome: outcome_of(m.result, m.error),
                 }
             }
         })

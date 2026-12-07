@@ -142,7 +142,7 @@ fn ok_response_round_trips() {
     f.encode_response_ok(9, br#"{"body":"hi"}"#, &mut frame);
     assert_eq!(
         f.decode_response(&frame),
-        Some((9, Envelope::Ok(br#"{"body":"hi"}"#)))
+        Some((9, Outcome::Ok(br#"{"body":"hi"}"#)))
     );
 }
 
@@ -155,7 +155,7 @@ fn fault_response_uses_the_jsonrpc_internal_error_code() {
         str::from_utf8(&frame).unwrap(),
         r#"{"jsonrpc":"2.0","error":{"code":-32603,"message":"Internal error"},"id":9}"#
     );
-    assert_eq!(f.decode_response(&frame), Some((9, Envelope::Fault)));
+    assert_eq!(f.decode_response(&frame), Some((9, Outcome::Fault)));
 }
 
 /// Frames JSON-RPC 2.0 forbids, refused by every decoder (runtime#75).
@@ -217,7 +217,7 @@ fn a_code_that_cannot_be_an_ordinal_decodes_as_a_fault() {
         br#"{"jsonrpc":"2.0","error":{"code":-32700,"message":"Parse error"},"id":1}"#.to_vec(),
         br#"{"jsonrpc":"2.0","error":{"code":70000,"message":"x"},"id":1}"#.to_vec(),
     ] {
-        assert_eq!(f.decode_response(&frame), Some((1, Envelope::Fault)));
+        assert_eq!(f.decode_response(&frame), Some((1, Outcome::Fault)));
     }
 }
 
@@ -282,22 +282,22 @@ fn on_a_connection_a_one_way_call_is_a_notification() {
 #[test]
 fn on_a_connection_anything_without_a_method_is_a_reply() {
     let f = JsonRpcFraming;
-    for envelope in [
-        Envelope::Ok(br#"{"body":"hi"}"#),
-        Envelope::Err {
+    for outcome in [
+        Outcome::Ok(br#"{"body":"hi"}"#),
+        Outcome::Err {
             id: 3,
             body: br#"{"why":"no"}"#,
         },
-        Envelope::Fault,
+        Outcome::Fault,
     ] {
         let mut frame = Vec::new();
-        f.encode_reply(0, 9, &envelope, &mut frame);
+        f.encode_reply(0, 9, &outcome, &mut frame);
         assert_eq!(
             f.decode(&frame),
             Some(Frame::Reply {
                 protocol: None,
                 request_id: 9,
-                envelope
+                outcome
             })
         );
     }
@@ -306,7 +306,7 @@ fn on_a_connection_anything_without_a_method_is_a_reply() {
         Some(Frame::Reply {
             protocol: None,
             request_id: 2,
-            envelope: Envelope::Ok(b"null")
+            outcome: Outcome::Ok(b"null")
         })
     );
     // A reply has to say which call it answers.
@@ -326,7 +326,7 @@ fn err_response_carries_the_ordinal() {
         f.decode_response(&frame),
         Some((
             9,
-            Envelope::Err {
+            Outcome::Err {
                 id: 3,
                 body: br#"{"why":"no"}"#
             }

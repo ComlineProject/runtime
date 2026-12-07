@@ -3,7 +3,7 @@ use super::status::bit;
 use super::Config;
 use comline_runtime::connection::{Event, State};
 use comline_runtime::contract::{
-    ConnectionFraming, Datagram2Framing, Datagram3Framing, Envelope, HandshakeFrame, RequestCall,
+    ConnectionFraming, Datagram2Framing, Datagram3Framing, Outcome, HandshakeFrame, RequestCall,
     RuntimeError, SliceBuf, FRAMING_DATAGRAM2, FRAMING_DATAGRAM3, FRAMING_JSONRPC,
 };
 use comline_runtime::framing::JsonRpcFraming;
@@ -272,25 +272,25 @@ impl Reference {
         &mut self,
         protocol: u16,
         request_id: u64,
-        envelope: u8,
+        outcome: u8,
         error_id: u16,
         body: &[u8],
         cap: usize,
     ) -> Encoded {
-        let envelope = match envelope {
-            COMLINE_ENVELOPE_OK => Some(Envelope::Ok(body)),
-            COMLINE_ENVELOPE_ERR => Some(Envelope::Err { id: error_id, body }),
-            COMLINE_ENVELOPE_FAULT if body.is_empty() => Some(Envelope::Fault),
+        let outcome = match outcome {
+            COMLINE_OUTCOME_OK => Some(Outcome::Ok(body)),
+            COMLINE_OUTCOME_ERR => Some(Outcome::Err { id: error_id, body }),
+            COMLINE_OUTCOME_FAULT if body.is_empty() => Some(Outcome::Fault),
             _ => None,
         };
-        let either = self.before(envelope.is_none());
-        let (Some(envelope), 0) = (envelope, either) else {
+        let either = self.before(outcome.is_none());
+        let (Some(outcome), 0) = (outcome, either) else {
             return Self::refused(either);
         };
         let mut frame = Vec::new();
         framed!(self.fr, |f| self
             .state
-            .encode_reply(f, protocol, request_id, &envelope, &mut frame));
+            .encode_reply(f, protocol, request_id, &outcome, &mut frame));
         self.sized(&frame, cap)
     }
 
@@ -413,21 +413,21 @@ impl Reference {
             }
             Event::Reply {
                 request_id,
-                envelope,
+                outcome,
             } => {
                 ev.kind = COMLINE_EVENT_REPLY;
                 ev.request_id = request_id;
-                match envelope {
-                    Envelope::Ok(payload) => {
-                        ev.envelope = COMLINE_ENVELOPE_OK;
+                match outcome {
+                    Outcome::Ok(payload) => {
+                        ev.outcome = COMLINE_OUTCOME_OK;
                         body(ev, payload);
                     }
-                    Envelope::Err { id, body: fields } => {
-                        ev.envelope = COMLINE_ENVELOPE_ERR;
+                    Outcome::Err { id, body: fields } => {
+                        ev.outcome = COMLINE_OUTCOME_ERR;
                         ev.error_id = id;
                         body(ev, fields);
                     }
-                    Envelope::Fault => ev.envelope = COMLINE_ENVELOPE_FAULT,
+                    Outcome::Fault => ev.outcome = COMLINE_OUTCOME_FAULT,
                 }
             }
             Event::Stale => ev.kind = COMLINE_EVENT_STALE,

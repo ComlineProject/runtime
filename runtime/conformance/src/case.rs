@@ -153,7 +153,7 @@ pub enum Op {
     /// Decode only. A handshake profile's facts are about this.
     HandshakeCheck,
     /// A [`Reply`].
-    Envelope,
+    Outcome,
     /// `{framing}`, and `bytes`, a frame that isn't a response to any one
     /// call: the peer saying it couldn't read a request (JSON-RPC's error with
     /// a `null` id). Decoding accepts it and gives the input back. Decode only.
@@ -261,7 +261,7 @@ impl Compare {
     }
 }
 
-/// A response's outcome, as `envelope` and `response` inputs carry it.
+/// A response's outcome, as `outcome` and `response` inputs carry it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Reply {
@@ -281,7 +281,7 @@ pub enum Input {
     Handshake(Option<HandshakeIn>),
     HandshakeCheck(HandshakeIn),
     /// `None` for a rejection, which only decodes.
-    Envelope(Option<Reply>),
+    Outcome(Option<Reply>),
     Request(Framed<RequestIn>),
     Response(Framed<ResponseIn>),
     PeerRefusal(PeerRefusalIn),
@@ -301,7 +301,7 @@ impl Input {
             Input::NameHash(_) => Op::NameHash,
             Input::Handshake(_) => Op::Handshake,
             Input::HandshakeCheck(_) => Op::HandshakeCheck,
-            Input::Envelope(_) => Op::Envelope,
+            Input::Outcome(_) => Op::Outcome,
             Input::Request(_) => Op::Request,
             Input::Response(_) => Op::Response,
             Input::PeerRefusal(_) => Op::PeerRefusal,
@@ -326,7 +326,7 @@ impl Input {
             Op::NameHash => Input::NameHash(read(input)?),
             Op::Handshake => Input::Handshake(read(input)?),
             Op::HandshakeCheck => Input::HandshakeCheck(read(input)?),
-            Op::Envelope => Input::Envelope(read(input)?),
+            Op::Outcome => Input::Outcome(read(input)?),
             Op::Request if only_key(input, "framing") => Input::Request(read(input)?),
             Op::Request => Input::Request(Framed::Full(read(input)?)),
             Op::Response if only_key(input, "framing") => Input::Response(read(input)?),
@@ -635,8 +635,8 @@ mod tests {
             Input::StreamSplit(StreamSplit::Limit { max: 2 })
         );
         assert_eq!(
-            Input::parse(Op::Envelope, &Json::Null).unwrap(),
-            Input::Envelope(None)
+            Input::parse(Op::Outcome, &Json::Null).unwrap(),
+            Input::Outcome(None)
         );
         // A malformed full input isn't taken for a selector.
         assert!(Input::parse(Op::Request, &json!({ "framing": "f", "method": "m" })).is_err());

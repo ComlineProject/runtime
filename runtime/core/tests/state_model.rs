@@ -34,7 +34,7 @@ use std::collections::BTreeSet;
 
 use comline_runtime::connection::{Event, State};
 use comline_runtime::contract::{
-    BufMut, Call, ConnectionFraming, Datagram2Framing, Envelope, Frame, ProtocolNumber, Request,
+    BufMut, Call, ConnectionFraming, Datagram2Framing, Outcome, Frame, ProtocolNumber, Request,
     RequestCall, RuntimeError, SliceBuf, WireFormat,
 };
 use comline_runtime::framing::JsonRpcFraming;
@@ -117,7 +117,7 @@ impl Body {
 }
 
 #[derive(Debug, Clone)]
-enum EnvelopeKind {
+enum OutcomeKind {
     Ok(Body),
     Err(u16, Body),
     Fault,
@@ -172,7 +172,7 @@ enum Step {
     Reply {
         to: ReplyTo,
         protocol: ProtocolNumber,
-        envelope: EnvelopeKind,
+        outcome: OutcomeKind,
     },
     /// Give up on a waiting call, or (`ReplyTo::Spent`/`Never`) on an id
     /// nobody waits on, which changes nothing.
@@ -189,7 +189,7 @@ enum Malformed {
     BadStart(u8, Vec<u8>),
     /// A valid reply frame cut short by at least one byte.
     Truncated(Index),
-    /// `datagram@2`: a reply whose envelope tag is unknown. `jsonrpc@1`: a
+    /// `datagram@2`: a reply whose outcome tag is unknown. `jsonrpc@1`: a
     /// reply with no `id`.
     BadReply(u64),
 }
@@ -199,11 +199,11 @@ fn body() -> impl Strategy<Value = Body> {
         .prop_map(|(raw, json)| Body { raw, json })
 }
 
-fn envelope() -> impl Strategy<Value = EnvelopeKind> {
+fn outcome() -> impl Strategy<Value = OutcomeKind> {
     prop_oneof![
-        body().prop_map(EnvelopeKind::Ok),
-        (any::<u16>(), body()).prop_map(|(id, b)| EnvelopeKind::Err(id, b)),
-        Just(EnvelopeKind::Fault),
+        body().prop_map(OutcomeKind::Ok),
+        (any::<u16>(), body()).prop_map(|(id, b)| OutcomeKind::Err(id, b)),
+        Just(OutcomeKind::Fault),
     ]
 }
 
@@ -244,8 +244,8 @@ fn step() -> impl Strategy<Value = Step> {
             .prop_map(|(protocol, call_id, method, request_id, one_way, params)| Step::Request {
                 protocol, call_id, method, request_id, one_way, params,
             }),
-        6 => (reply_to(), protocol(), envelope())
-            .prop_map(|(to, protocol, envelope)| Step::Reply { to, protocol, envelope }),
+        6 => (reply_to(), protocol(), outcome())
+            .prop_map(|(to, protocol, outcome)| Step::Reply { to, protocol, outcome }),
         2 => reply_to().prop_map(Step::Abandon),
         1 => prop_oneof![
             Just(Malformed::Empty),
@@ -348,14 +348,14 @@ impl Model {
     }
 }
 
-fn envelope_of<'a>(kind: &EnvelopeKind, bytes: &'a [u8]) -> Envelope<'a> {
+fn outcome_of<'a>(kind: &OutcomeKind, bytes: &'a [u8]) -> Outcome<'a> {
     match kind {
-        EnvelopeKind::Ok(_) => Envelope::Ok(bytes),
-        EnvelopeKind::Err(id, _) => Envelope::Err {
+        OutcomeKind::Ok(_) => Outcome::Ok(bytes),
+        OutcomeKind::Err(id, _) => Outcome::Err {
             id: *id,
             body: bytes,
         },
-        EnvelopeKind::Fault => Envelope::Fault,
+        OutcomeKind::Fault => Outcome::Fault,
     }
 }
 
@@ -535,14 +535,14 @@ fn run<F: ConnectionFraming>(
             Step::Reply {
                 to,
                 protocol,
-                envelope,
+                outcome,
             } => {
                 let (id, deeper) = model.resolve(to);
-                let body = match envelope {
-                    EnvelopeKind::Ok(b) | EnvelopeKind::Err(_, b) => b.bytes(json),
-                    EnvelopeKind::Fault => Vec::new(),
+                let body = match outcome {
+                    OutcomeKind::Ok(b) | OutcomeKind::Err(_, b) => b.bytes(json),
+                    OutcomeKind::Fault => Vec::new(),
                 };
-                let sent = envelope_of(envelope, &body);
+                let sent = outcome_of(outcome, &body);
                 let mut frame = Vec::new();
                 framing.encode_reply(*protocol, id, &sent, &mut frame);
                 let got = state.receive(&framing, &frame);
@@ -557,7 +557,7 @@ fn run<F: ConnectionFraming>(
                             got,
                             Ok(Event::Reply {
                                 request_id: id,
-                                envelope: sent
+                                outcome: sent
                             }),
                             "step {}",
                             n
@@ -606,12 +606,12 @@ fn run<F: ConnectionFraming>(
     // nothing is.
     while let Some(&id) = model.waiting.last() {
         let mut frame = Vec::new();
-        framing.encode_reply(0, id, &Envelope::Fault, &mut frame);
+        framing.encode_reply(0, id, &Outcome::Fault, &mut frame);
         prop_assert_eq!(
             state.receive(&framing, &frame),
             Ok(Event::Reply {
                 request_id: id,
-                envelope: Envelope::Fault
+                outcome: Outcome::Fault
             }),
             "draining {}",
             id
@@ -639,7 +639,7 @@ fn malformed(json: bool, what: &Malformed, replies: &[Vec<u8>]) -> Vec<u8> {
         Malformed::Truncated(index) => match replies {
             [] => Vec::new(),
             _ => {
-                // Under `datagram@2` a reply's envelope ends wherever the
+                // Under `datagram@2` a reply's outcome ends wherever the
                 // frame does, so only a cut inside the header (at least 10
                 // bytes: kind, protocol, request id) is sure to be malformed.
                 // Any cut of a JSON object is.
@@ -707,7 +707,7 @@ mod rules {
 
     fn reply(id: u64) -> Vec<u8> {
         let mut frame = Vec::new();
-        Datagram2Framing.encode_reply(0, id, &Envelope::Ok(b""), &mut frame);
+        Datagram2Framing.encode_reply(0, id, &Outcome::Ok(b""), &mut frame);
         frame
     }
 

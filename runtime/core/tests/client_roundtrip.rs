@@ -9,7 +9,7 @@ use std::thread;
 
 use comline_runtime::client::Client;
 use comline_runtime::contract::{
-    CallError, Dispatch, Envelope, Fault, Kind, Reply, RuntimeError, WireFormat,
+    CallError, Dispatch, Outcome, Fault, Kind, Reply, RuntimeError, WireFormat,
 };
 use comline_runtime::format::MsgPack;
 use comline_runtime::serve::Server;
@@ -114,13 +114,13 @@ impl<T: Transport, W: WireFormat> GreetClient<T, W> {
     fn hello(&mut self, name: &str) -> Result<String, CallError<GreetHelloError>> {
         let (reply, fmt) = self.0.call(0, &HelloParams { name })?;
         match reply {
-            Envelope::Ok(payload) => fmt.decode(payload).map_err(CallError::Runtime),
-            Envelope::Err { id: ERR_RUDE, body } => {
+            Outcome::Ok(payload) => fmt.decode(payload).map_err(CallError::Runtime),
+            Outcome::Err { id: ERR_RUDE, body } => {
                 let e: Rude = fmt.decode(body)?;
                 Err(CallError::App(GreetHelloError::Rude(e)))
             }
-            Envelope::Err { id, .. } => Err(CallError::Runtime(RuntimeError::Remote { id })),
-            Envelope::Fault => Err(CallError::Runtime(RuntimeError::Provider)),
+            Outcome::Err { id, .. } => Err(CallError::Runtime(RuntimeError::Remote { id })),
+            Outcome::Fault => Err(CallError::Runtime(RuntimeError::Provider)),
         }
     }
 }

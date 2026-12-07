@@ -27,7 +27,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 use comline_runtime_ffi::*;
-use drive::{Cap, Config, Hello, Mode, Op, Ours, PeerEnvelope, Theirs};
+use drive::{Cap, Config, Hello, Mode, Op, Ours, PeerOutcome, Theirs};
 use proptest::prelude::*;
 
 // ── a counting allocator, as in `rules.rs` ─────────────────────────────────
@@ -117,11 +117,11 @@ fn ours() -> impl Strategy<Value = Ours> {
     ]
 }
 
-fn envelope() -> impl Strategy<Value = PeerEnvelope> {
+fn outcome() -> impl Strategy<Value = PeerOutcome> {
     prop_oneof![
-        Just(PeerEnvelope::Ok),
-        any::<u16>().prop_map(PeerEnvelope::Err),
-        Just(PeerEnvelope::Fault),
+        Just(PeerOutcome::Ok),
+        any::<u16>().prop_map(PeerOutcome::Err),
+        Just(PeerOutcome::Fault),
     ]
 }
 
@@ -136,7 +136,7 @@ fn deliver() -> impl Strategy<Value = Option<Op>> {
 }
 
 /// A frame no framing reads, as `state_model.rs`'s `Malformed`, written
-/// raw: empty, a bad first byte, or a reply with a bad envelope or no id.
+/// raw: empty, a bad first byte, or a reply with a bad outcome or no id.
 fn malformed(json: bool) -> impl Strategy<Value = Vec<u8>> {
     let bad_start =
         (any::<u8>(), prop::collection::vec(any::<u8>(), 0..12)).prop_map(move |(byte, rest)| {
@@ -205,9 +205,9 @@ fn step(json: bool) -> impl Strategy<Value = Vec<Op>> {
                 ops
             },
         );
-    let reply = (ours(), protocol(), envelope(), body(json), deliver()).prop_map(
-        |(to, protocol, envelope, body, deliver)| {
-            let body = if envelope == PeerEnvelope::Fault {
+    let reply = (ours(), protocol(), outcome(), body(json), deliver()).prop_map(
+        |(to, protocol, outcome, body, deliver)| {
+            let body = if outcome == PeerOutcome::Fault {
                 Vec::new()
             } else {
                 body
@@ -215,7 +215,7 @@ fn step(json: bool) -> impl Strategy<Value = Vec<Op>> {
             let mut ops = vec![Op::PeerReply {
                 to,
                 protocol,
-                envelope,
+                outcome,
                 body,
             }];
             ops.extend(deliver);
@@ -236,9 +236,9 @@ fn step(json: bool) -> impl Strategy<Value = Vec<Op>> {
         body(json),
         cap(),
     )
-        .prop_map(|(protocol, to, envelope, error_id, body, cap)| {
+        .prop_map(|(protocol, to, outcome, error_id, body, cap)| {
             // A fault takes no body; one now and then is refused.
-            let body = if envelope == COMLINE_ENVELOPE_FAULT && body.len() % 4 != 0 {
+            let body = if outcome == COMLINE_OUTCOME_FAULT && body.len() % 4 != 0 {
                 Vec::new()
             } else {
                 body
@@ -246,7 +246,7 @@ fn step(json: bool) -> impl Strategy<Value = Vec<Op>> {
             vec![Op::Answer {
                 protocol,
                 to,
-                envelope,
+                outcome,
                 error_id,
                 body,
                 cap,

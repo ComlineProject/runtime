@@ -119,19 +119,19 @@ pub fn reference_cases() -> Vec<Vectors> {
     );
 
     feature(
-        "envelope",
+        "outcome",
         vec![
-            ("envelope/ok".into(), Input::Envelope(Some(ok(b"payload")))),
-            ("envelope/ok-empty".into(), Input::Envelope(Some(ok(b"")))),
+            ("outcome/ok".into(), Input::Outcome(Some(ok(b"payload")))),
+            ("outcome/ok-empty".into(), Input::Outcome(Some(ok(b"")))),
             (
-                "envelope/err".into(),
-                Input::Envelope(Some(err(0x0102, b"fields"))),
+                "outcome/err".into(),
+                Input::Outcome(Some(err(0x0102, b"fields"))),
             ),
             (
-                "envelope/err-empty-body".into(),
-                Input::Envelope(Some(err(0, b""))),
+                "outcome/err-empty-body".into(),
+                Input::Outcome(Some(err(0, b""))),
             ),
-            ("envelope/fault".into(), Input::Envelope(Some(Reply::Fault))),
+            ("outcome/fault".into(), Input::Outcome(Some(Reply::Fault))),
         ],
     );
 

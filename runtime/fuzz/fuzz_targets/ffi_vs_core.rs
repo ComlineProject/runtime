@@ -7,7 +7,7 @@
 //! `comline-runtime`'s public API (`State`, the connection framings,
 //! `HandshakeFrame`), as a Rust host would. Both must give the same status,
 //! bytes, `*written`, request id, `*consumed` and event: kind, flags, ids,
-//! envelope, and spans at the same offsets. `ffi_feed`'s checks run too.
+//! outcome, and spans at the same offsets. `ffi_feed`'s checks run too.
 //!
 //! `runtime/ffi/tests/differential.rs` is the same comparison on proptest's
 //! sequences, which mirror the core's `State` model test.

@@ -4,7 +4,7 @@ use alloc::vec::Vec;
 use serde::Serialize;
 
 use crate::contract::{
-    Call, ConnectionFraming, Datagram2Framing, Envelope, RuntimeError, WireFormat,
+    Call, ConnectionFraming, Datagram2Framing, Outcome, RuntimeError, WireFormat,
 };
 
 #[test]
@@ -21,7 +21,7 @@ fn a_reply_must_answer_the_innermost_waiting_call() {
 
     let reply = |id| {
         let mut frame = Vec::new();
-        framing.encode_reply(0, id, &Envelope::Ok(b""), &mut frame);
+        framing.encode_reply(0, id, &Outcome::Ok(b""), &mut frame);
         frame
     };
     assert_eq!(
@@ -53,7 +53,7 @@ fn an_unordered_state_takes_replies_in_any_order() {
         .unwrap();
     let reply = |id| {
         let mut frame = Vec::new();
-        framing.encode_reply(0, id, &Envelope::Ok(b""), &mut frame);
+        framing.encode_reply(0, id, &Outcome::Ok(b""), &mut frame);
         frame
     };
     assert!(
@@ -77,7 +77,7 @@ fn an_abandoned_call_s_late_reply_is_stale() {
         .unwrap();
     state.abandon(id);
     let mut frame = Vec::new();
-    framing.encode_reply(0, id, &Envelope::Fault, &mut frame);
+    framing.encode_reply(0, id, &Outcome::Fault, &mut frame);
     assert_eq!(state.receive(&framing, &frame), Ok(Event::Stale));
 }
 

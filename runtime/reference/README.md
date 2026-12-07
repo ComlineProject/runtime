@@ -31,7 +31,7 @@ A request is `{"id": ..., "op": ..., "input": {...}, "bytes": "..."}`:
 
 - `id` is any JSON value, echoed in the reply;
 - `op` is a corpus op (`name_hash`, `handshake`, `handshake_check`,
-  `envelope`, `request`, `response`, `peer_refusal`, `encode`, `decode`, `stream_prefix`,
+  `outcome`, `request`, `response`, `peer_refusal`, `encode`, `decode`, `stream_prefix`,
   `stream_split`, `comline2_message`, `comline2_negotiate`), `check`,
   `version` or `session`;
 - `input` is the op's input, as a vector case states it;
@@ -42,7 +42,7 @@ A request is `{"id": ..., "op": ..., "input": {...}, "bytes": "..."}`:
 With no `bytes`, the reply is what `input` encodes to:
 
 ```json
-{"id": 1, "op": "envelope", "input": {"kind": "err", "id": 258, "body": "6669656c6473"}}
+{"id": 1, "op": "outcome", "input": {"kind": "err", "id": 258, "body": "6669656c6473"}}
 → {"id": 1, "bytes": "0102016669656c6473"}
 ```
 
@@ -52,7 +52,7 @@ With `bytes`, the reply says whether they decode and, if they do, to what
 input:
 
 ```json
-{"id": 2, "op": "envelope", "input": {"kind": "err", "id": 258, "body": "6669656c6473"}, "bytes": "0102016669656c6473"}
+{"id": 2, "op": "outcome", "input": {"kind": "err", "id": 258, "body": "6669656c6473"}, "bytes": "0102016669656c6473"}
 → {"id": 2, "accept": true, "input": {"kind": "err", "id": 258, "body": "6669656c6473"}}
 
 {"id": 3, "op": "request", "input": {"framing": "datagram@1"}, "bytes": ""}
@@ -100,7 +100,7 @@ it:
 ```json
 {"id": 6, "op": "version"}
 → {"id": 6, "version": {"protocol": 1, "crate": "0.1.0",
-     "ops": ["name_hash", "handshake", "handshake_check", "envelope", "request", "response",
+     "ops": ["name_hash", "handshake", "handshake_check", "outcome", "request", "response",
              "peer_refusal", "encode", "decode", "stream_prefix", "stream_split", "comline2_message",
              "comline2_negotiate", "check", "version", "session"],
      "formats": ["json@1", "msgpack@1", "packed@1"],
@@ -122,7 +122,7 @@ connection and compares the steps, which must be identical.
   {"call": {"protocol": 1, "call_id": 4, "method": "note", "one_way": true, "params": ""}},
   {"receive": "0101000000000000000000"},
   {"receive": "000105000700000000000000cc"},
-  {"reply": {"protocol": 1, "request_id": "7", "envelope": {"kind": "err", "id": 3, "body": "ee"}}},
+  {"reply": {"protocol": 1, "request_id": "7", "outcome": {"kind": "err", "id": 3, "body": "ee"}}},
   {"receive": "010101000000000000000011"},
   {"abandon": "0"},
   {"receive": "010100000000000000000022"},
@@ -135,7 +135,7 @@ connection and compares the steps, which must be identical.
   {"error": "framing"},
   {"event": {"request": {"protocol": 1, "call_id": 5, "request_id": "7", "one_way": false, "params": "cc"}}},
   {"frame": "01010700000000000000010300ee"},
-  {"event": {"reply": {"request_id": "1", "envelope": {"kind": "ok", "payload": "11"}}}},
+  {"event": {"reply": {"request_id": "1", "outcome": {"kind": "ok", "payload": "11"}}}},
   {},
   {"event": "stale"},
   {"error": "framing"}
@@ -165,8 +165,8 @@ The input:
   - `{"receive": "<hex frame>"}`: a frame from the peer.
   - `{"abandon": "<request id>"}`: stop waiting on a call (a timeout). An id
     nobody waits on changes nothing.
-  - `{"reply": {"protocol", "request_id", "envelope"}}`: this side answers
-    the peer's request `request_id`. `envelope` is in the vectors' form
+  - `{"reply": {"protocol", "request_id", "outcome"}}`: this side answers
+    the peer's request `request_id`. `outcome` is in the vectors' form
     (`{"kind": "ok", "payload": "<hex>"}`, `{"kind": "err", "id": n, "body":
     "<hex>"}`, `{"kind": "fault"}`).
 
@@ -183,8 +183,8 @@ The reply's `steps` has one entry per event:
     under `jsonrpc@1`. `one_way` is whether the frame asked for no reply,
     which only `jsonrpc@1` can say (a notification, whose `request_id` is
     `"0"`). `params` is the body as the frame carries it.
-  - `{"event": {"reply": {"request_id", "envelope"}}}`: the reply to a
-    waiting call, which stops waiting. `envelope` is in the vectors' form.
+  - `{"event": {"reply": {"request_id", "outcome"}}}`: the reply to a
+    waiting call, which stops waiting. `outcome` is in the vectors' form.
   - `{"event": "stale"}`: a reply to an id nobody waits on: never handed
     out, already answered, abandoned, or a one-way call's.
   - `{"error": "framing"}`: a malformed frame, or, when `ordered`, a reply

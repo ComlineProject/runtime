@@ -9,7 +9,7 @@
 mod buf;
 mod call;
 mod dispatch;
-mod envelope;
+mod outcome;
 mod error;
 mod framing;
 mod handshake;
@@ -22,8 +22,8 @@ mod wire;
 
 pub use buf::{BufMut, CountBuf, SliceBuf};
 pub use call::{CallError, Fault};
-pub use dispatch::{Dispatch, Kind, Outcome, Reply};
-pub use envelope::Envelope;
+pub use dispatch::{Dispatch, Kind, OutcomeKind, Reply};
+pub use outcome::Outcome;
 pub use error::RuntimeError;
 pub use framing::{
     put_varint, take_varint, Call, ConnectionFraming, Datagram2Framing, Datagram3Framing,

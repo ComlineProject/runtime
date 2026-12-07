@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::contract::{BufMut, Call, Envelope, Request, RuntimeError, WireFormat};
+use crate::contract::{BufMut, Call, Outcome, Request, RuntimeError, WireFormat};
 
 /// A protocol's number on one connection. Under `comline@1` it's the
 /// protocol's position in the schema, which both ends share because their
@@ -60,7 +60,7 @@ pub trait ConnectionFraming: Default {
         &self,
         protocol: ProtocolNumber,
         request_id: u64,
-        reply: &Envelope<'_>,
+        reply: &Outcome<'_>,
         out: &mut dyn BufMut,
     );
 
@@ -95,7 +95,7 @@ pub enum Frame<'f> {
     Reply {
         protocol: Option<ProtocolNumber>,
         request_id: u64,
-        envelope: Envelope<'f>,
+        outcome: Outcome<'f>,
     },
 }
 

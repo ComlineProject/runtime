@@ -29,7 +29,7 @@
 //! |---|---|---|
 //! | 0 | `Start` | a cap |
 //! | 1, 2 | `Call` | protocol `u16`, call id `u16`, a name, `expects_reply` (a byte `% 8`: 0–5 one, 6 zero, 7 the next byte as it is), a body, a cap |
-//! | 3 | `Answer` | protocol `u16`, theirs, envelope (a byte `% 16`: below 12 that `% 3`, else the next byte as it is), error id `u16`, a body, a cap |
+//! | 3 | `Answer` | protocol `u16`, theirs, outcome (a byte `% 16`: below 12 that `% 3`, else the next byte as it is), error id `u16`, a body, a cap |
 //! | 4 | `Abandon` | ours |
 //! | 5 | `IsWaiting` | |
 //! | 6 | `PeerHello` | a byte `% 6` (agree, ir hash, wire format, framing, short + a byte, trailing + a byte), capabilities `u32` |
@@ -56,7 +56,7 @@ use std::cell::Cell;
 
 use comline_runtime_ffi::{COMLINE_HANDSHAKE_NONE, COMLINE_MAX_FRAME_CEILING};
 use drive::{
-    Cap, Config, Hello, Op, Ours, PeerEnvelope, Theirs, JSON_TEXTS, METHODS, WIRE_FORMATS,
+    Cap, Config, Hello, Op, Ours, PeerOutcome, Theirs, JSON_TEXTS, METHODS, WIRE_FORMATS,
 };
 
 /// The system allocator, counting this thread's allocations, for a target
@@ -252,7 +252,7 @@ impl Reader<'_> {
             3 => Op::Answer {
                 protocol: self.u16(),
                 to: self.theirs(),
-                envelope: match self.u8() % 16 {
+                outcome: match self.u8() % 16 {
                     e @ 0..=11 => e % 3,
                     _ => self.u8(),
                 },
@@ -284,10 +284,10 @@ impl Reader<'_> {
             9 | 10 => Op::PeerReply {
                 to: self.ours(),
                 protocol: self.u16(),
-                envelope: match self.u8() % 3 {
-                    0 => PeerEnvelope::Ok,
-                    1 => PeerEnvelope::Err(self.u16()),
-                    _ => PeerEnvelope::Fault,
+                outcome: match self.u8() % 3 {
+                    0 => PeerOutcome::Ok,
+                    1 => PeerOutcome::Err(self.u16()),
+                    _ => PeerOutcome::Fault,
                 },
                 body: self.body(),
             },
@@ -457,7 +457,7 @@ pub fn write(config: &Config, ops: &[Op]) -> Vec<u8> {
             Op::Answer {
                 protocol,
                 to,
-                envelope,
+                outcome,
                 error_id,
                 body,
                 cap,
@@ -471,7 +471,7 @@ pub fn write(config: &Config, ops: &[Op]) -> Vec<u8> {
                         out.extend(id.to_le_bytes());
                     }
                 }
-                match envelope {
+                match outcome {
                     e @ 0..=2 => out.push(*e),
                     other => out.extend([12, *other]),
                 }
@@ -518,19 +518,19 @@ pub fn write(config: &Config, ops: &[Op]) -> Vec<u8> {
             Op::PeerReply {
                 to,
                 protocol,
-                envelope,
+                outcome,
                 body,
             } => {
                 out.push(9);
                 write_ours(*to, &mut out);
                 out.extend(protocol.to_le_bytes());
-                match envelope {
-                    PeerEnvelope::Ok => out.push(0),
-                    PeerEnvelope::Err(id) => {
+                match outcome {
+                    PeerOutcome::Ok => out.push(0),
+                    PeerOutcome::Err(id) => {
                         out.push(1);
                         out.extend(id.to_le_bytes());
                     }
-                    PeerEnvelope::Fault => out.push(2),
+                    PeerOutcome::Fault => out.push(2),
                 }
                 write_body(body, &mut out);
             }

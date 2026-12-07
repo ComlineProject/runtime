@@ -1,7 +1,7 @@
 # comline-runtime
 
 The Comline RPC/IPC runtime — the surface-4 contract (`Dispatch`, `WireFormat`,
-`Envelope`, `Handshake`, …), framing, transports, the `Client` / `Server`
+`Outcome`, `Handshake`, …), framing, transports, the `Client` / `Server`
 call path, and `Connection`, which carries calls in both directions and several
 protocols over `datagram@2`. `no_std`-first; `alloc` and `std` are additive
 features.

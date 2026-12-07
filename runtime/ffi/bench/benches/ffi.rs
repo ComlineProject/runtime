@@ -33,7 +33,7 @@ use iai_callgrind::{library_benchmark, library_benchmark_group, main};
 use comline_runtime::connection::{Event, State};
 use comline_runtime::contract::stream::{self, Split, DEFAULT_MAX_FRAME, PREFIX_LEN};
 use comline_runtime::contract::{
-    name_hash, ConnectionFraming, Datagram2Framing, Envelope, HandshakeFrame, SliceBuf,
+    name_hash, ConnectionFraming, Datagram2Framing, Outcome, HandshakeFrame, SliceBuf,
 };
 use comline_runtime::framing::JsonRpcFraming;
 use comline_runtime_ffi::*;
@@ -155,7 +155,7 @@ fn reply_frame<F: ConnectionFraming>(
     framing.encode_reply(
         FRAME_PROTOCOL,
         request_id,
-        &Envelope::Ok(&payload(size)),
+        &Outcome::Ok(&payload(size)),
         &mut frame,
     );
     if mode == Mode::Message {
@@ -245,7 +245,7 @@ macro_rules! abi_benches {
                     conn.0,
                     FRAME_PROTOCOL,
                     FRAME_REQUEST_ID,
-                    COMLINE_ENVELOPE_OK,
+                    COMLINE_OUTCOME_OK,
                     0,
                     body.as_ptr(),
                     body.len(),
@@ -522,7 +522,7 @@ macro_rules! core_benches {
             framing.encode_reply(
                 FRAME_PROTOCOL,
                 FRAME_REQUEST_ID,
-                &Envelope::Ok(&body),
+                &Outcome::Ok(&body),
                 &mut buf,
             );
             assert!(!buf.overflowed());

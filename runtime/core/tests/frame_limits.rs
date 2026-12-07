@@ -21,7 +21,7 @@ use comline_runtime::client::Client;
 use comline_runtime::connection::Connection;
 use comline_runtime::contract::stream::DEFAULT_MAX_FRAME;
 use comline_runtime::contract::{
-    Call, Dispatch, Envelope, Kind, Peer, Reply, RuntimeError, WireFormat,
+    Call, Dispatch, Outcome, Kind, Peer, Reply, RuntimeError, WireFormat,
 };
 use comline_runtime::format::MsgPack;
 use comline_runtime::serve::Server;
@@ -77,12 +77,12 @@ fn text(len: usize) -> TextParams {
 }
 
 fn decode_text<W: WireFormat>(
-    (envelope, format): (Envelope<'_>, &W),
+    (outcome, format): (Outcome<'_>, &W),
 ) -> Result<String, RuntimeError> {
-    match envelope {
-        Envelope::Ok(payload) => format.decode(payload),
-        Envelope::Fault => Err(RuntimeError::Provider),
-        Envelope::Err { id, .. } => Err(RuntimeError::Remote { id }),
+    match outcome {
+        Outcome::Ok(payload) => format.decode(payload),
+        Outcome::Fault => Err(RuntimeError::Provider),
+        Outcome::Err { id, .. } => Err(RuntimeError::Remote { id }),
     }
 }
 
@@ -326,9 +326,9 @@ mod tokio_tcp {
     }
 
     fn decode_owned(
-        reply: Result<comline_runtime::connection::OwnedEnvelope, RuntimeError>,
+        reply: Result<comline_runtime::connection::OwnedOutcome, RuntimeError>,
     ) -> Result<String, RuntimeError> {
-        decode_text((reply?.envelope(), &MsgPack))
+        decode_text((reply?.outcome(), &MsgPack))
     }
 
     #[tokio::test(flavor = "multi_thread")]

@@ -11,7 +11,7 @@ use comline_runtime::contract::stream::{self, Split, PREFIX_LEN};
 use comline_runtime::contract::SliceBuf;
 use comline_runtime::contract::{
     name_hash, Call, ConnectionFraming, Datagram2Framing, Datagram3Framing, DatagramFraming,
-    Envelope, Frame, Framing, HandshakeFrame, RequestCall, WireFormat, FORMAT_JSON, FORMAT_MSGPACK,
+    Outcome as ReplyOutcome, Frame, Framing, HandshakeFrame, RequestCall, WireFormat, FORMAT_JSON, FORMAT_MSGPACK,
     FORMAT_PACKED, FRAMING_DATAGRAM, FRAMING_DATAGRAM2, FRAMING_DATAGRAM3, FRAMING_JSONRPC,
 };
 use comline_runtime::format::{Json, MsgPack, Packed};
@@ -125,33 +125,33 @@ macro_rules! with_datagram {
 
 fn encode_reply(reply: &Reply, out: &mut Vec<u8>) {
     match reply {
-        Reply::Ok { payload } => Envelope::encode_ok(&payload.0, out),
-        Reply::Err { id, body } => Envelope::encode_err(*id, &body.0, out),
-        Reply::Fault => Envelope::encode_fault(out),
+        Reply::Ok { payload } => ReplyOutcome::encode_ok(&payload.0, out),
+        Reply::Err { id, body } => ReplyOutcome::encode_err(*id, &body.0, out),
+        Reply::Fault => ReplyOutcome::encode_fault(out),
     }
 }
 
-fn envelope_of(reply: &Reply) -> Envelope<'_> {
+fn outcome_of(reply: &Reply) -> ReplyOutcome<'_> {
     match reply {
-        Reply::Ok { payload } => Envelope::Ok(&payload.0),
-        Reply::Err { id, body } => Envelope::Err {
+        Reply::Ok { payload } => ReplyOutcome::Ok(&payload.0),
+        Reply::Err { id, body } => ReplyOutcome::Err {
             id: *id,
             body: &body.0,
         },
-        Reply::Fault => Envelope::Fault,
+        Reply::Fault => ReplyOutcome::Fault,
     }
 }
 
-fn reply_of(envelope: Envelope) -> Reply {
-    match envelope {
-        Envelope::Ok(payload) => Reply::Ok {
+fn reply_of(outcome: ReplyOutcome) -> Reply {
+    match outcome {
+        ReplyOutcome::Ok(payload) => Reply::Ok {
             payload: Hex(payload.to_vec()),
         },
-        Envelope::Err { id, body } => Reply::Err {
+        ReplyOutcome::Err { id, body } => Reply::Err {
             id,
             body: Hex(body.to_vec()),
         },
-        Envelope::Fault => Reply::Fault,
+        ReplyOutcome::Fault => Reply::Fault,
     }
 }
 
@@ -259,7 +259,7 @@ pub(crate) fn encode(input: &Input) -> Result<Vec<u8>, Outcome> {
             HandshakeFrame::new(i.ir_hash, &i.wire_format, &i.framing, i.capabilities)
                 .encode(&mut out);
         }
-        Input::Envelope(Some(reply)) => encode_reply(reply, &mut out),
+        Input::Outcome(Some(reply)) => encode_reply(reply, &mut out),
         Input::Request(Framed::Full(i)) => {
             if let Some(dg) = datagram_of(&i.framing) {
                 let protocol = i
@@ -325,7 +325,7 @@ pub(crate) fn encode(input: &Input) -> Result<Vec<u8>, Outcome> {
                 with_datagram!(dg, |f| f.encode_reply(
                     protocol,
                     i.request_id,
-                    &envelope_of(&i.reply),
+                    &outcome_of(&i.reply),
                     &mut out,
                 ));
                 return Ok(out);
@@ -390,7 +390,7 @@ pub(crate) fn encode(input: &Input) -> Result<Vec<u8>, Outcome> {
         }
         // A rejection's input selects a decoder; there's nothing to encode.
         Input::Handshake(None)
-        | Input::Envelope(None)
+        | Input::Outcome(None)
         | Input::Request(Framed::Selector { .. })
         | Input::Response(Framed::Selector { .. })
         | Input::PeerRefusal(_)
@@ -478,7 +478,7 @@ pub(crate) fn decode(input: &Input, bytes: &[u8]) -> Result<Option<serde_json::V
                 Err(_) => Ok(None),
             }
         }
-        Input::Envelope(_) => match Envelope::decode(bytes) {
+        Input::Outcome(_) => match ReplyOutcome::decode(bytes) {
             Some(e) => json(to_json(&reply_of(e))),
             None => Ok(None),
         },
@@ -586,12 +586,12 @@ pub(crate) fn decode(input: &Input, bytes: &[u8]) -> Result<Option<serde_json::V
                     Some(Frame::Reply {
                         protocol,
                         request_id,
-                        envelope,
+                        outcome,
                     }) => json(to_json(&ResponseIn {
                         framing: framing_name.clone(),
                         protocol,
                         request_id,
-                        reply: reply_of(envelope),
+                        reply: reply_of(outcome),
                     })),
                     _ => Ok(None),
                 };
@@ -599,11 +599,11 @@ pub(crate) fn decode(input: &Input, bytes: &[u8]) -> Result<Option<serde_json::V
             let framing = framing_of(framing_name)
                 .ok_or_else(|| Outcome::NotImplemented(format!("framing `{framing_name}`")))?;
             match with_framing!(framing, |x| x.decode_response(bytes)) {
-                Some((request_id, envelope)) => json(to_json(&ResponseIn {
+                Some((request_id, outcome)) => json(to_json(&ResponseIn {
                     framing: framing_name.clone(),
                     protocol: None,
                     request_id,
-                    reply: reply_of(envelope),
+                    reply: reply_of(outcome),
                 })),
                 None => Ok(None),
             }
@@ -762,7 +762,7 @@ mod tests {
         // Bytes that decode, under a case that says they mustn't.
         let reply = json!({ "kind": "fault" });
         assert!(matches!(
-            run(&case(Op::Envelope, reply, &[2], Expect::Reject)),
+            run(&case(Op::Outcome, reply, &[2], Expect::Reject)),
             Outcome::Fail(why) if why.contains("accepted bytes")
         ));
         // JSON-RPC's params are JSON, whatever the format says.

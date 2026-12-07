@@ -3,7 +3,7 @@ mod handle;
 mod peer;
 
 pub use handle::AsyncHandle;
-pub use peer::{Answer, AsyncDispatch, AsyncPeer, BoxFuture, OwnedEnvelope, Timer};
+pub use peer::{Answer, AsyncDispatch, AsyncPeer, BoxFuture, OwnedOutcome, Timer};
 
 use std::collections::VecDeque;
 use std::future::poll_fn;

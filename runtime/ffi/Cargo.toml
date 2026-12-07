@@ -5,7 +5,7 @@ edition = "2021"
 license = "MPL-2.0"
 publish = false
 
-# The C ABI over `comline-runtime`: the handshake, envelopes, the connection
+# The C ABI over `comline-runtime`: the handshake, outcomes, the connection
 # framings, connection state and byte limits, for every language that isn't
 # Rust. The same `extern "C"` functions are the exports of the wasm32 build.
 # `include/comline.h` is generated from `src/` by cbindgen (`cbindgen.toml`)

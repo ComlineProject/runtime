@@ -51,7 +51,7 @@ _Static_assert(offsetof(comline_event, kind) == 0, "comline_event.kind");
 _Static_assert(offsetof(comline_event, flags) == 1, "comline_event.flags");
 _Static_assert(offsetof(comline_event, protocol) == 2, "comline_event.protocol");
 _Static_assert(offsetof(comline_event, call_id) == 4, "comline_event.call_id");
-_Static_assert(offsetof(comline_event, envelope) == 6, "comline_event.envelope");
+_Static_assert(offsetof(comline_event, outcome) == 6, "comline_event.outcome");
 _Static_assert(offsetof(comline_event, _reserved) == 7, "comline_event._reserved");
 _Static_assert(offsetof(comline_event, error_id) == 8, "comline_event.error_id");
 _Static_assert(offsetof(comline_event, _reserved2) == 10, "comline_event._reserved2");
@@ -96,7 +96,7 @@ _Static_assert(COMLINE_HANDSHAKE_LEN == 31, "the comline@1 frame");
 
 static const char *const FILES[] = {
     "name-hash",         "handshake",         "handshake-comline2",
-    "envelope",          "framing-datagram",  "framing-datagram2",
+    "outcome",          "framing-datagram",  "framing-datagram2",
     "framing-datagram3", "framing-jsonrpc",
 };
 #define NFILES (sizeof FILES / sizeof FILES[0])
@@ -299,11 +299,11 @@ static void request(comline_connection *conn, uint16_t protocol, uint16_t call_i
 }
 
 static void reply(comline_connection *conn, uint16_t protocol, uint64_t request_id,
-                  uint8_t envelope, uint16_t error_id, const bytes *body, size_t cap,
+                  uint8_t outcome, uint16_t error_id, const bytes *body, size_t cap,
                   encoded *e) {
     e->written = SIZE_MAX;
     e->request_id = 0;
-    e->status = comline_connection_encode_reply(conn, protocol, request_id, envelope, error_id,
+    e->status = comline_connection_encode_reply(conn, protocol, request_id, outcome, error_id,
                                                 body->p, body->n, e->out, cap, &e->written);
 }
 
@@ -382,14 +382,14 @@ static int method_is(const bytes *input, const comline_event *ev, const bytes *w
     return ok;
 }
 
-/* A reply event holds `(envelope, error_id, body)`. */
-static int reply_is(const bytes *input, const fed *f, uint8_t envelope, uint16_t error_id,
+/* A reply event holds `(outcome, error_id, body)`. */
+static int reply_is(const bytes *input, const fed *f, uint8_t outcome, uint16_t error_id,
                     const bytes *body) {
     if (f->status != COMLINE_OK || f->ev.kind != COMLINE_EVENT_REPLY ||
-        f->ev.envelope != envelope || f->ev.error_id != error_id ||
+        f->ev.outcome != outcome || f->ev.error_id != error_id ||
         (f->ev.flags & COMLINE_EVENT_BODY_ABSENT)) {
-        fprintf(stderr, "%s: feed gave status %d, kind %u, envelope %u, error %u, flags %#x\n",
-                case_id, (int)f->status, f->ev.kind, f->ev.envelope, f->ev.error_id,
+        fprintf(stderr, "%s: feed gave status %d, kind %u, outcome %u, error %u, flags %#x\n",
+                case_id, (int)f->status, f->ev.kind, f->ev.outcome, f->ev.error_id,
                 (unsigned)f->ev.flags);
         return 0;
     }
@@ -562,7 +562,7 @@ static comline_connection *waiting_on_zero(void) {
     return conn;
 }
 
-static enum ran case_envelope(const line *l) {
+static enum ran case_outcome(const line *l) {
     if (strcmp(l->how, "reject") == 0) {
         CHECK(l->n == 1);
         FIELD_BYTES(frame, 0);
@@ -576,7 +576,7 @@ static enum ran case_envelope(const line *l) {
         return FULL;
     }
     CHECK(l->n == 5 && strcmp(l->how, "exact") == 0);
-    FIELD_U64(envelope, 0, 255);
+    FIELD_U64(outcome, 0, 255);
     FIELD_U64(error_id, 1, UINT16_MAX);
     FIELD_BYTES(body, 2);
     FIELD_BYTES(frame, 3);
@@ -587,7 +587,7 @@ static enum ran case_envelope(const line *l) {
 
     setup s = plain("datagram@2");
     if (conn_new(&s, &conn) != COMLINE_OK) goto out;
-    reply(conn, 0, 0, (uint8_t)envelope, (uint16_t)error_id, &body, 256, &e);
+    reply(conn, 0, 0, (uint8_t)outcome, (uint16_t)error_id, &body, 256, &e);
     if (e.status != COMLINE_OK) {
         fprintf(stderr, "%s: encode gave %d\n", case_id, (int)e.status);
         goto out;
@@ -597,7 +597,7 @@ static enum ran case_envelope(const line *l) {
     waiting = waiting_on_zero();
     if (!waiting) goto out;
     fed f = feed(waiting, &frame);
-    if (!reply_is(&frame, &f, (uint8_t)envelope, (uint16_t)error_id, &body)) goto out;
+    if (!reply_is(&frame, &f, (uint8_t)outcome, (uint16_t)error_id, &body)) goto out;
     r = FULL;
 out:
     comline_connection_free(conn);
@@ -737,7 +737,7 @@ static enum ran case_response(const line *l) {
     FIELD_U64(protocol, 1, UINT16_MAX);
     /* A reply id too large to wait on isn't exported. */
     FIELD_U64(request_id, 2, 1000);
-    FIELD_U64(envelope, 3, 255);
+    FIELD_U64(outcome, 3, 255);
     FIELD_U64(error_id, 4, UINT16_MAX);
     FIELD_BYTES(body, 5);
     FIELD_BYTES(input, 6);
@@ -749,7 +749,7 @@ static enum ran case_response(const line *l) {
 
     /* Encode: a reply carries the peer's request id, so nothing to drive. */
     if (conn_new(&s, &conn) != COMLINE_OK) goto out;
-    reply(conn, (uint16_t)protocol, request_id, (uint8_t)envelope, (uint16_t)error_id, &body,
+    reply(conn, (uint16_t)protocol, request_id, (uint8_t)outcome, (uint16_t)error_id, &body,
           OUT_CAP, &e);
     if (e.status != COMLINE_OK) {
         fprintf(stderr, "%s: encode gave %d\n", case_id, (int)e.status);
@@ -768,7 +768,7 @@ static enum ran case_response(const line *l) {
         goto out;
     }
     fed f = feed(caller, &input);
-    if (!reply_is(&input, &f, (uint8_t)envelope, (uint16_t)error_id, &body)) goto out;
+    if (!reply_is(&input, &f, (uint8_t)outcome, (uint16_t)error_id, &body)) goto out;
     if (f.ev.request_id != request_id) {
         fprintf(stderr, "%s: the reply answers %llu\n", case_id, (unsigned long long)f.ev.request_id);
         goto out;
@@ -1058,7 +1058,7 @@ static unsigned replay_file(const char *dir, const char *feature) {
         else if (strcmp(op, "handshake_check") == 0) r = case_handshake_check(&l);
         else if (strcmp(op, "comline2_message") == 0) r = case_comline2_message(&l);
         else if (strcmp(op, "comline2_negotiate") == 0) r = case_comline2_negotiate(&l);
-        else if (strcmp(op, "envelope") == 0) r = case_envelope(&l);
+        else if (strcmp(op, "outcome") == 0) r = case_outcome(&l);
         else if (strcmp(op, "request") == 0) r = case_request(&l);
         else if (strcmp(op, "response") == 0) r = case_response(&l);
         else if (strcmp(op, "unmapped") == 0) r = case_unmapped(&l);

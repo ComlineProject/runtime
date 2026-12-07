@@ -2,7 +2,7 @@ use core::time::Duration;
 
 use serde::Serialize;
 
-use crate::contract::{Call, Envelope, ProtocolNumber, RuntimeError, WireFormat};
+use crate::contract::{Call, Outcome, ProtocolNumber, RuntimeError, WireFormat};
 
 /// A connection's id, unique within the process. The runtime assigns it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -26,7 +26,7 @@ pub trait Peer {
     fn id(&self) -> ConnectionId;
 
     /// Call `call` on the peer's `protocol` and wait for the reply: its
-    /// [`Envelope`], with the format to decode it. The envelope borrows this
+    /// [`Outcome`], with the format to decode it. The outcome borrows this
     /// side's receive buffer, so it has to be decoded (or dropped) before the
     /// next call.
     fn call<P>(
@@ -34,7 +34,7 @@ pub trait Peer {
         protocol: ProtocolNumber,
         call: Call,
         params: &P,
-    ) -> Result<(Envelope<'_>, &Self::Format), RuntimeError>
+    ) -> Result<(Outcome<'_>, &Self::Format), RuntimeError>
     where
         P: Serialize + ?Sized;
 
@@ -48,7 +48,7 @@ pub trait Peer {
         call: Call,
         params: &P,
         timeout: Duration,
-    ) -> Result<(Envelope<'_>, &Self::Format), RuntimeError>
+    ) -> Result<(Outcome<'_>, &Self::Format), RuntimeError>
     where
         P: Serialize + ?Sized;
 

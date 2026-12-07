@@ -26,7 +26,7 @@ use serde::Serialize;
 use comline_runtime::handshake::comline2::{Comline2, Message, Params};
 use comline_runtime::connection::{Event, State};
 use comline_runtime::contract::{
-    Call, ConnectionFraming, Datagram2Framing, Datagram3Framing, DatagramFraming, Envelope, Frame, Framing,
+    Call, ConnectionFraming, Datagram2Framing, Datagram3Framing, DatagramFraming, Outcome, Frame, Framing,
     HandshakeFrame, WireFormat,
 };
 use comline_runtime::format::{Json, MsgPack, Packed};
@@ -185,7 +185,7 @@ fn datagram2_frame(size: usize) -> Vec<u8> {
     Datagram2Framing.encode_reply(
         FRAME_PROTOCOL,
         FRAME_REQUEST_ID,
-        &Envelope::Ok(&payload(size)),
+        &Outcome::Ok(&payload(size)),
         &mut out,
     );
     out
@@ -196,7 +196,7 @@ fn datagram3_frame(size: usize) -> Vec<u8> {
     Datagram3Framing.encode_reply(
         FRAME_PROTOCOL,
         FRAME_REQUEST_ID,
-        &Envelope::Ok(&payload(size)),
+        &Outcome::Ok(&payload(size)),
         &mut out,
     );
     out
@@ -229,7 +229,7 @@ fn encode_datagram2(input: (Vec<u8>, Vec<u8>)) -> (Vec<u8>, Vec<u8>) {
     Datagram2Framing.encode_reply(
         FRAME_PROTOCOL,
         FRAME_REQUEST_ID,
-        &Envelope::Ok(&payload),
+        &Outcome::Ok(&payload),
         &mut out,
     );
     (payload, out)
@@ -245,7 +245,7 @@ fn encode_datagram3(input: (Vec<u8>, Vec<u8>)) -> (Vec<u8>, Vec<u8>) {
     Datagram3Framing.encode_reply(
         FRAME_PROTOCOL,
         FRAME_REQUEST_ID,
-        &Envelope::Ok(&payload),
+        &Outcome::Ok(&payload),
         &mut out,
     );
     (payload, out)
@@ -269,7 +269,7 @@ fn encode_jsonrpc1(input: (Vec<u8>, Vec<u8>)) -> (Vec<u8>, Vec<u8>) {
 #[bench::b65536(args = (65536), setup = datagram1_frame)]
 fn decode_datagram1(frame: Vec<u8>) -> Vec<u8> {
     let decoded = DatagramFraming.decode_response(&frame);
-    assert!(matches!(decoded, Some((FRAME_REQUEST_ID, Envelope::Ok(_)))));
+    assert!(matches!(decoded, Some((FRAME_REQUEST_ID, Outcome::Ok(_)))));
     black_box(decoded);
     frame
 }
@@ -285,7 +285,7 @@ fn decode_datagram2(frame: Vec<u8>) -> Vec<u8> {
         decoded,
         Some(Frame::Reply {
             request_id: FRAME_REQUEST_ID,
-            envelope: Envelope::Ok(_),
+            outcome: Outcome::Ok(_),
             ..
         })
     ));
@@ -304,7 +304,7 @@ fn decode_datagram3(frame: Vec<u8>) -> Vec<u8> {
         decoded,
         Some(Frame::Reply {
             request_id: FRAME_REQUEST_ID,
-            envelope: Envelope::Ok(_),
+            outcome: Outcome::Ok(_),
             ..
         })
     ));
@@ -319,7 +319,7 @@ fn decode_datagram3(frame: Vec<u8>) -> Vec<u8> {
 #[bench::b65536(args = (65536), setup = jsonrpc1_frame)]
 fn decode_jsonrpc1(frame: Vec<u8>) -> Vec<u8> {
     let decoded = Framing::decode_response(&JsonRpcFraming, &frame);
-    assert!(matches!(decoded, Some((FRAME_REQUEST_ID, Envelope::Ok(_)))));
+    assert!(matches!(decoded, Some((FRAME_REQUEST_ID, Outcome::Ok(_)))));
     black_box(decoded);
     frame
 }
@@ -474,7 +474,7 @@ fn connection_setup() -> Step {
     Datagram2Framing.encode_reply(
         CONNECTION_PROTOCOL,
         request_id,
-        &Envelope::Ok(&[]),
+        &Outcome::Ok(&[]),
         &mut reply,
     );
     Step {

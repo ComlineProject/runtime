@@ -21,7 +21,7 @@ pub use comline_runtime_conformance::hex;
 use comline_runtime_conformance::{
     encode_as, Framed, Input, NegotiateIn, NegotiateResult, Reply, RequestIn, Step, Vectors, Wire,
 };
-use comline_runtime_ffi::{COMLINE_ENVELOPE_ERR, COMLINE_ENVELOPE_FAULT, COMLINE_ENVELOPE_OK};
+use comline_runtime_ffi::{COMLINE_OUTCOME_ERR, COMLINE_OUTCOME_FAULT, COMLINE_OUTCOME_OK};
 
 /// The files with cases on the ABI: every one a `comline_connection` or a
 /// free function can do, and `framing-datagram`, whose cases are listed to
@@ -30,7 +30,7 @@ pub const FILES: [&str; 8] = [
     "name-hash",
     "handshake",
     "handshake-comline2",
-    "envelope",
+    "outcome",
     "framing-datagram",
     "framing-datagram2",
     "framing-datagram3",
@@ -41,7 +41,7 @@ pub const FILES: [&str; 8] = [
 pub const DRIVABLE: u64 = 1_000;
 
 /// A `datagram@2` reply's header for protocol 0, request 0: what an
-/// envelope is the tail of.
+/// outcome is the tail of.
 pub const REPLY_HEADER: [u8; 10] = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
 /// The vectors, compiled in rather than read at run time, so the replay
@@ -59,7 +59,7 @@ pub fn vectors(feature: &str) -> Vectors {
         file!("name-hash"),
         file!("handshake"),
         file!("handshake-comline2"),
-        file!("envelope"),
+        file!("outcome"),
         file!("framing-datagram"),
         file!("framing-datagram2"),
         file!("framing-datagram3"),
@@ -90,12 +90,12 @@ pub fn params_of(input: &RequestIn) -> Result<Vec<u8>, String> {
         .ok_or_else(|| format!("params in {} don't encode", input.format))
 }
 
-/// `(envelope, error_id, body)` from an `envelope` / `response` input.
+/// `(outcome, error_id, body)` from an `outcome` / `response` input.
 pub fn reply_of(reply: &Reply) -> (u8, u16, Vec<u8>) {
     match reply {
-        Reply::Ok { payload } => (COMLINE_ENVELOPE_OK, 0, payload.0.clone()),
-        Reply::Err { id, body } => (COMLINE_ENVELOPE_ERR, *id, body.0.clone()),
-        Reply::Fault => (COMLINE_ENVELOPE_FAULT, 0, Vec::new()),
+        Reply::Ok { payload } => (COMLINE_OUTCOME_OK, 0, payload.0.clone()),
+        Reply::Err { id, body } => (COMLINE_OUTCOME_ERR, *id, body.0.clone()),
+        Reply::Fault => (COMLINE_OUTCOME_FAULT, 0, Vec::new()),
     }
 }
 

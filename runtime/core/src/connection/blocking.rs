@@ -5,8 +5,8 @@ use core::time::Duration;
 use serde::Serialize;
 
 use crate::contract::{
-    Call, ConnectionFraming, ConnectionId, Datagram2Framing, Dispatch, Envelope, Frame, Kind,
-    Outcome, Peer, ProtocolNumber, Reply, Request, RequestCall, RuntimeError, WireFormat,
+    Call, ConnectionFraming, ConnectionId, Datagram2Framing, Dispatch, Outcome, Frame, Kind,
+    OutcomeKind, Peer, ProtocolNumber, Reply, Request, RequestCall, RuntimeError, WireFormat,
 };
 use crate::handshake::comline2::Negotiated;
 use crate::handshake::{ComlineHandshake, Facts, Handshake};
@@ -290,7 +290,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Peer for Connection<T, W
         protocol: ProtocolNumber,
         call: Call,
         params: &P,
-    ) -> Result<(Envelope<'_>, &W), RuntimeError> {
+    ) -> Result<(Outcome<'_>, &W), RuntimeError> {
         self.link
             .call(&self.providers, protocol, call, params, None)
     }
@@ -301,7 +301,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Peer for Connection<T, W
         call: Call,
         params: &P,
         timeout: Duration,
-    ) -> Result<(Envelope<'_>, &W), RuntimeError> {
+    ) -> Result<(Outcome<'_>, &W), RuntimeError> {
         self.link
             .call(&self.providers, protocol, call, params, Some(timeout))
     }
@@ -336,7 +336,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Peer for Handle<'_, T, W
         protocol: ProtocolNumber,
         call: Call,
         params: &P,
-    ) -> Result<(Envelope<'_>, &W), RuntimeError> {
+    ) -> Result<(Outcome<'_>, &W), RuntimeError> {
         self.link.call(self.providers, protocol, call, params, None)
     }
 
@@ -346,7 +346,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Peer for Handle<'_, T, W
         call: Call,
         params: &P,
         timeout: Duration,
-    ) -> Result<(Envelope<'_>, &W), RuntimeError> {
+    ) -> Result<(Outcome<'_>, &W), RuntimeError> {
         self.link
             .call(self.providers, protocol, call, params, Some(timeout))
     }
@@ -373,7 +373,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Link<T, W, F> {
         call: Call,
         params: &P,
         timeout: Option<Duration>,
-    ) -> Result<(Envelope<'_>, &W), RuntimeError> {
+    ) -> Result<(Outcome<'_>, &W), RuntimeError> {
         let request_id = self.state.encode_request(
             &self.framing,
             protocol,
@@ -390,7 +390,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Link<T, W, F> {
         }
         self.wait(providers, request_id, timeout)?;
         match self.framing.decode(&self.recv) {
-            Some(Frame::Reply { envelope, .. }) => Ok((envelope, &self.format)),
+            Some(Frame::Reply { outcome, .. }) => Ok((outcome, &self.format)),
             _ => Err(RuntimeError::Framing),
         }
     }
@@ -515,27 +515,27 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Link<T, W, F> {
                 // `Server::serve_one`).
                 None => Err(RuntimeError::UnknownCall),
             };
-            dispatched.unwrap_or(Outcome::Fault)
+            dispatched.unwrap_or(OutcomeKind::Fault)
         };
         let protocol = target
             .map(|(number, ..)| number)
             .or(protocol)
             .unwrap_or_default();
 
-        let envelope = match outcome {
+        let outcome = match outcome {
             _ if one_way => None,
-            Outcome::None => None,
-            Outcome::Ok => Some(Envelope::Ok(&body)),
-            Outcome::Err(id) => Some(Envelope::Err { id, body: &body }),
-            Outcome::Fault => Some(Envelope::Fault),
+            OutcomeKind::None => None,
+            OutcomeKind::Ok => Some(Outcome::Ok(&body)),
+            OutcomeKind::Err(id) => Some(Outcome::Err { id, body: &body }),
+            OutcomeKind::Fault => Some(Outcome::Fault),
         };
-        let sent = match envelope {
-            Some(envelope) => {
+        let sent = match outcome {
+            Some(outcome) => {
                 self.state.encode_reply(
                     &self.framing,
                     protocol,
                     request.request_id,
-                    &envelope,
+                    &outcome,
                     &mut self.send,
                 );
                 if self.send.len() > self.transport.max_frame() {
@@ -546,7 +546,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Link<T, W, F> {
                         &self.framing,
                         protocol,
                         request.request_id,
-                        &Envelope::Fault,
+                        &Outcome::Fault,
                         &mut self.send,
                     );
                 }

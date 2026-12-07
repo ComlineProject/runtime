@@ -4,7 +4,7 @@
   "support": {
     "name-hash": { "state": "supported" },
     "handshake": { "state": "supported" },
-    "envelope": { "state": "supported" },
+    "outcome": { "state": "supported" },
     "framing-datagram": { "state": "supported" },
     "framing-datagram2": { "state": "supported" },
     "framing-jsonrpc": { "state": "supported" },

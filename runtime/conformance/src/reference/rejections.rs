@@ -4,7 +4,7 @@
 
 use comline_runtime::contract::stream::DEFAULT_MAX_FRAME;
 use comline_runtime::contract::{
-    Call, ConnectionFraming, Datagram2Framing, Datagram3Framing, Envelope, HandshakeFrame,
+    Call, ConnectionFraming, Datagram2Framing, Datagram3Framing, Outcome, HandshakeFrame,
     FORMAT_JSON, FORMAT_MSGPACK, FORMAT_PACKED, FRAMING_DATAGRAM, FRAMING_DATAGRAM2,
     FRAMING_DATAGRAM3, FRAMING_JSONRPC,
 };
@@ -98,14 +98,14 @@ pub(super) fn rejections(feature: &str) -> Vec<Case> {
                 ),
             ]
         }
-        "envelope" => vec![
-            reject("envelope/reject-empty", Input::Envelope(None), &[]),
+        "outcome" => vec![
+            reject("outcome/reject-empty", Input::Outcome(None), &[]),
             reject(
-                "envelope/reject-unknown-tag",
-                Input::Envelope(None),
+                "outcome/reject-unknown-tag",
+                Input::Outcome(None),
                 &[3],
             ),
-            reject("envelope/reject-truncated-err", Input::Envelope(None), &[1, 0]),
+            reject("outcome/reject-truncated-err", Input::Outcome(None), &[1, 0]),
         ],
         "framing-datagram" => vec![
             reject(
@@ -119,7 +119,7 @@ pub(super) fn rejections(feature: &str) -> Vec<Case> {
                 &[7, 0, 0, 0, 0, 0, 0],
             ),
             reject(
-                "framing-datagram/reject-response-without-envelope",
+                "framing-datagram/reject-response-without-outcome",
                 response_for(FRAMING_DATAGRAM),
                 &[7, 0, 0, 0, 0, 0, 0, 0],
             ),
@@ -130,7 +130,7 @@ pub(super) fn rejections(feature: &str) -> Vec<Case> {
                 .encode_request(0, Call::from(3), 42, false, &(), &Json, &mut request)
                 .unwrap();
             let mut reply = Vec::new();
-            Datagram3Framing.encode_reply(0, 7, &Envelope::Fault, &mut reply);
+            Datagram3Framing.encode_reply(0, 7, &Outcome::Fault, &mut reply);
             let d3 = || request_for(FRAMING_DATAGRAM3);
             let d3_reply = || response_for(FRAMING_DATAGRAM3);
             let raw = |head: &[u8]| {
@@ -147,7 +147,7 @@ pub(super) fn rejections(feature: &str) -> Vec<Case> {
                 reject(&p("reject-reply-as-request"), d3(), &reply),
                 reject(&p("reject-request-as-reply"), d3_reply(), &request),
                 reject(&p("reject-short-request"), d3(), &request[..10]),
-                reject(&p("reject-reply-without-envelope"), d3_reply(), &reply[..10]),
+                reject(&p("reject-reply-without-outcome"), d3_reply(), &reply[..10]),
             ]
         }
         "framing-datagram2" => {
@@ -156,7 +156,7 @@ pub(super) fn rejections(feature: &str) -> Vec<Case> {
                 .encode_request(0, Call::from(3), 42, false, &(), &Json, &mut request)
                 .unwrap();
             let mut reply = Vec::new();
-            Datagram2Framing.encode_reply(0, 7, &Envelope::Fault, &mut reply);
+            Datagram2Framing.encode_reply(0, 7, &Outcome::Fault, &mut reply);
             let mut overlong = vec![0, 0x80, 0x00];
             overlong.extend_from_slice(&request[2..]);
             let mut unknown_kind = request.clone();
@@ -190,7 +190,7 @@ pub(super) fn rejections(feature: &str) -> Vec<Case> {
                     &request[..9],
                 ),
                 reject(
-                    "framing-datagram2/reject-reply-without-envelope",
+                    "framing-datagram2/reject-reply-without-outcome",
                     d2_reply(),
                     &reply[..10],
                 ),

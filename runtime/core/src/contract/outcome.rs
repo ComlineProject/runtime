@@ -16,7 +16,7 @@ use crate::contract::BufMut;
 /// [`Fault`]: crate::contract::Fault
 /// [`Framing`]: crate::contract::Framing
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Envelope<'a> {
+pub enum Outcome<'a> {
     Ok(&'a [u8]),
     Err {
         id: u16,
@@ -33,20 +33,20 @@ const TAG_OK: u8 = 0;
 const TAG_ERR: u8 = 1;
 const TAG_FAULT: u8 = 2;
 
-impl<'a> Envelope<'a> {
+impl<'a> Outcome<'a> {
     /// Parse a response frame. `None` if the tag is unknown or the frame is
     /// truncated.
     pub fn decode(frame: &'a [u8]) -> Option<Self> {
         match frame.split_first()? {
-            (&TAG_OK, payload) => Some(Envelope::Ok(payload)),
+            (&TAG_OK, payload) => Some(Outcome::Ok(payload)),
             (&TAG_ERR, rest) => {
                 let (id, body) = rest.split_at_checked(2)?;
-                Some(Envelope::Err {
+                Some(Outcome::Err {
                     id: u16::from_le_bytes([id[0], id[1]]),
                     body,
                 })
             }
-            (&TAG_FAULT, _) => Some(Envelope::Fault),
+            (&TAG_FAULT, _) => Some(Outcome::Fault),
             _ => None,
         }
     }
@@ -69,12 +69,12 @@ impl<'a> Envelope<'a> {
         out.put_u8(TAG_FAULT);
     }
 
-    /// Write this envelope, whichever case it is.
+    /// Write this outcome, whichever case it is.
     pub fn encode(&self, out: &mut dyn BufMut) {
         match self {
-            Envelope::Ok(payload) => Self::encode_ok(payload, out),
-            Envelope::Err { id, body } => Self::encode_err(*id, body, out),
-            Envelope::Fault => Self::encode_fault(out),
+            Outcome::Ok(payload) => Self::encode_ok(payload, out),
+            Outcome::Err { id, body } => Self::encode_err(*id, body, out),
+            Outcome::Fault => Self::encode_fault(out),
         }
     }
 }
@@ -87,17 +87,17 @@ mod tests {
     #[test]
     fn ok_round_trips() {
         let mut frame = Vec::new();
-        Envelope::encode_ok(b"payload", &mut frame);
-        assert_eq!(Envelope::decode(&frame), Some(Envelope::Ok(b"payload")));
+        Outcome::encode_ok(b"payload", &mut frame);
+        assert_eq!(Outcome::decode(&frame), Some(Outcome::Ok(b"payload")));
     }
 
     #[test]
     fn err_round_trips() {
         let mut frame = Vec::new();
-        Envelope::encode_err(0x0102, b"fields", &mut frame);
+        Outcome::encode_err(0x0102, b"fields", &mut frame);
         assert_eq!(
-            Envelope::decode(&frame),
-            Some(Envelope::Err {
+            Outcome::decode(&frame),
+            Some(Outcome::Err {
                 id: 0x0102,
                 body: b"fields",
             }),
@@ -107,15 +107,15 @@ mod tests {
     #[test]
     fn fault_round_trips() {
         let mut frame = Vec::new();
-        Envelope::encode_fault(&mut frame);
+        Outcome::encode_fault(&mut frame);
         assert_eq!(frame, [TAG_FAULT]);
-        assert_eq!(Envelope::decode(&frame), Some(Envelope::Fault));
+        assert_eq!(Outcome::decode(&frame), Some(Outcome::Fault));
     }
 
     #[test]
     fn rejects_empty_unknown_tag_and_truncated_err() {
-        assert_eq!(Envelope::decode(&[]), None);
-        assert_eq!(Envelope::decode(&[9]), None); // unknown tag
-        assert_eq!(Envelope::decode(&[TAG_ERR, 0]), None); // id truncated
+        assert_eq!(Outcome::decode(&[]), None);
+        assert_eq!(Outcome::decode(&[9]), None); // unknown tag
+        assert_eq!(Outcome::decode(&[TAG_ERR, 0]), None); // id truncated
     }
 }

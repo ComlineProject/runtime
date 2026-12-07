@@ -21,7 +21,7 @@
 //! (the nightly job sets 100000).
 
 use comline_runtime::contract::{
-    ConnectionFraming, Datagram2Framing, Datagram3Framing, DatagramFraming, Envelope, Frame,
+    ConnectionFraming, Datagram2Framing, Datagram3Framing, DatagramFraming, Outcome, Frame,
     Framing, Request, RequestCall,
 };
 use comline_runtime::framing::JsonRpcFraming;
@@ -126,7 +126,7 @@ proptest! {
         DatagramFraming.encode_response_ok(ID, &payload, &mut frame);
         prop_assert_eq!(
             DatagramFraming.decode_response(&frame),
-            Some((ID, Envelope::Ok(&payload)))
+            Some((ID, Outcome::Ok(&payload)))
         );
 
         let mut frame = Vec::new();
@@ -156,14 +156,14 @@ proptest! {
         Datagram2Framing.encode_request_body(1, CALL, METHOD, ID, false, &payload, &mut request);
         prop_assert!(is_request(Datagram2Framing.decode(&request)));
         let mut reply = Vec::new();
-        Datagram2Framing.encode_reply(1, ID, &Envelope::Ok(&payload), &mut reply);
+        Datagram2Framing.encode_reply(1, ID, &Outcome::Ok(&payload), &mut reply);
         prop_assert!(is_reply(Datagram2Framing.decode(&reply)));
 
         let mut request = Vec::new();
         Datagram3Framing.encode_request_body(1, CALL, METHOD, ID, false, &payload, &mut request);
         prop_assert!(is_request(Datagram3Framing.decode(&request)));
         let mut reply = Vec::new();
-        Datagram3Framing.encode_reply(1, ID, &Envelope::Ok(&payload), &mut reply);
+        Datagram3Framing.encode_reply(1, ID, &Outcome::Ok(&payload), &mut reply);
         prop_assert!(is_reply(Datagram3Framing.decode(&reply)));
     }
 
@@ -201,7 +201,7 @@ proptest! {
         let frame = jsonrpc_result(payload.as_bytes());
         prop_assert_eq!(
             Framing::decode_response(&JsonRpcFraming, &frame),
-            Some((ID, Envelope::Ok(payload.as_bytes())))
+            Some((ID, Outcome::Ok(payload.as_bytes())))
         );
     }
 
@@ -230,11 +230,11 @@ proptest! {
     /// error's ordinal into another's.
     #[test]
     fn a_payload_cant_change_a_jsonrpc_outcome(payload in hostile()) {
-        if let Some((_, envelope)) = Framing::decode_response(&JsonRpcFraming, &jsonrpc_result(&payload)) {
-            prop_assert!(matches!(envelope, Envelope::Ok(_)), "{:?}", envelope);
+        if let Some((_, outcome)) = Framing::decode_response(&JsonRpcFraming, &jsonrpc_result(&payload)) {
+            prop_assert!(matches!(outcome, Outcome::Ok(_)), "{:?}", outcome);
         }
-        if let Some((_, envelope)) = Framing::decode_response(&JsonRpcFraming, &jsonrpc_error_data(&payload)) {
-            prop_assert!(matches!(envelope, Envelope::Err { id: 2, .. }), "{:?}", envelope);
+        if let Some((_, outcome)) = Framing::decode_response(&JsonRpcFraming, &jsonrpc_error_data(&payload)) {
+            prop_assert!(matches!(outcome, Outcome::Err { id: 2, .. }), "{:?}", outcome);
         }
     }
 }

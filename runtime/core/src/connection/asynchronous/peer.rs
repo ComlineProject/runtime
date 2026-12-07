@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use crate::connection::Extensions;
 use crate::contract::{
-    Call, ConnectionId, Envelope, Kind, Outcome, ProtocolNumber, RuntimeError, WireFormat,
+    Call, ConnectionId, Outcome, Kind, OutcomeKind, ProtocolNumber, RuntimeError, WireFormat,
 };
 
 /// A boxed, `Send` future.
@@ -18,34 +18,34 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub type Timer = Arc<dyn Fn(Duration) -> BoxFuture<'static, ()> + Send + Sync>;
 
 /// A reply that owns its bytes: what an async call returns, since it crosses
-/// from the driver to the calling task. [`envelope`](Self::envelope) borrows
-/// it as the blocking driver's [`Envelope`].
+/// from the driver to the calling task. [`outcome`](Self::outcome) borrows
+/// it as the blocking driver's [`Outcome`].
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum OwnedEnvelope {
+pub enum OwnedOutcome {
     Ok(Vec<u8>),
     Err { id: u16, body: Vec<u8> },
     Fault,
 }
 
-impl OwnedEnvelope {
-    pub fn envelope(&self) -> Envelope<'_> {
+impl OwnedOutcome {
+    pub fn outcome(&self) -> Outcome<'_> {
         match self {
-            OwnedEnvelope::Ok(payload) => Envelope::Ok(payload),
-            OwnedEnvelope::Err { id, body } => Envelope::Err { id: *id, body },
-            OwnedEnvelope::Fault => Envelope::Fault,
+            OwnedOutcome::Ok(payload) => Outcome::Ok(payload),
+            OwnedOutcome::Err { id, body } => Outcome::Err { id: *id, body },
+            OwnedOutcome::Fault => Outcome::Fault,
         }
     }
 }
 
-impl From<Envelope<'_>> for OwnedEnvelope {
-    fn from(envelope: Envelope<'_>) -> Self {
-        match envelope {
-            Envelope::Ok(payload) => OwnedEnvelope::Ok(payload.to_vec()),
-            Envelope::Err { id, body } => OwnedEnvelope::Err {
+impl From<Outcome<'_>> for OwnedOutcome {
+    fn from(outcome: Outcome<'_>) -> Self {
+        match outcome {
+            Outcome::Ok(payload) => OwnedOutcome::Ok(payload.to_vec()),
+            Outcome::Err { id, body } => OwnedOutcome::Err {
                 id,
                 body: body.to_vec(),
             },
-            Envelope::Fault => OwnedEnvelope::Fault,
+            Outcome::Fault => OwnedOutcome::Fault,
         }
     }
 }
@@ -54,7 +54,7 @@ impl From<Envelope<'_>> for OwnedEnvelope {
 /// the blocking side, owned, so it can be returned from a future.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
-    outcome: Outcome,
+    outcome: OutcomeKind,
     body: Vec<u8>,
 }
 
@@ -62,7 +62,7 @@ impl Answer {
     /// A success: `payload` is the serialised return value.
     pub fn ok(payload: Vec<u8>) -> Self {
         Self {
-            outcome: Outcome::Ok,
+            outcome: OutcomeKind::Ok,
             body: payload,
         }
     }
@@ -71,7 +71,7 @@ impl Answer {
     /// its ordinal.
     pub fn err(id: u16, body: Vec<u8>) -> Self {
         Self {
-            outcome: Outcome::Err(id),
+            outcome: OutcomeKind::Err(id),
             body,
         }
     }
@@ -79,7 +79,7 @@ impl Answer {
     /// A failure the schema doesn't describe.
     pub fn fault() -> Self {
         Self {
-            outcome: Outcome::Fault,
+            outcome: OutcomeKind::Fault,
             body: Vec::new(),
         }
     }
@@ -87,24 +87,24 @@ impl Answer {
     /// A one-way call's: nothing is sent back.
     pub fn none() -> Self {
         Self {
-            outcome: Outcome::None,
+            outcome: OutcomeKind::None,
             body: Vec::new(),
         }
     }
 
-    pub fn outcome(&self) -> Outcome {
+    pub fn outcome(&self) -> OutcomeKind {
         self.outcome
     }
 
-    pub(super) fn envelope(&self) -> Option<Envelope<'_>> {
+    pub(super) fn outcome(&self) -> Option<Outcome<'_>> {
         match self.outcome {
-            Outcome::None => None,
-            Outcome::Ok => Some(Envelope::Ok(&self.body)),
-            Outcome::Err(id) => Some(Envelope::Err {
+            OutcomeKind::None => None,
+            OutcomeKind::Ok => Some(Outcome::Ok(&self.body)),
+            OutcomeKind::Err(id) => Some(Outcome::Err {
                 id,
                 body: &self.body,
             }),
-            Outcome::Fault => Some(Envelope::Fault),
+            OutcomeKind::Fault => Some(Outcome::Fault),
         }
     }
 }
@@ -130,7 +130,7 @@ pub trait AsyncPeer: Send + Sync {
         protocol: ProtocolNumber,
         call: Call,
         params: &P,
-    ) -> impl Future<Output = Result<OwnedEnvelope, RuntimeError>> + Send;
+    ) -> impl Future<Output = Result<OwnedOutcome, RuntimeError>> + Send;
 
     /// [`call`](Self::call), but give up after `timeout` with
     /// [`RuntimeError::Timeout`], using the connection's
@@ -141,7 +141,7 @@ pub trait AsyncPeer: Send + Sync {
         call: Call,
         params: &P,
         timeout: Duration,
-    ) -> impl Future<Output = Result<OwnedEnvelope, RuntimeError>> + Send;
+    ) -> impl Future<Output = Result<OwnedOutcome, RuntimeError>> + Send;
 
     /// Send a one-way call: no reply is awaited.
     fn notify<P: Serialize + ?Sized>(

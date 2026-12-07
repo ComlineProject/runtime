@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 use comline_runtime::connection::Connection;
-use comline_runtime::contract::{Call, Dispatch, Envelope, Kind, Peer, Reply, RuntimeError, WireFormat};
+use comline_runtime::contract::{Call, Dispatch, Outcome, Kind, Peer, Reply, RuntimeError, WireFormat};
 use comline_runtime::format::Json;
 use comline_runtime::framing::JsonRpcFraming;
 use comline_runtime::handshake::ComlineHandshake;
@@ -45,11 +45,11 @@ fn ok<W: WireFormat, T: Serialize>(fmt: &W, value: &T, reply: &mut Reply) -> Res
     Ok(())
 }
 
-fn decode_ok<'a, T: Deserialize<'a>, W: WireFormat>((envelope, fmt): (Envelope<'a>, &W)) -> Result<T, RuntimeError> {
-    match envelope {
-        Envelope::Ok(payload) => fmt.decode(payload),
-        Envelope::Fault => Err(RuntimeError::Provider),
-        Envelope::Err { id, .. } => Err(RuntimeError::Remote { id }),
+fn decode_ok<'a, T: Deserialize<'a>, W: WireFormat>((outcome, fmt): (Outcome<'a>, &W)) -> Result<T, RuntimeError> {
+    match outcome {
+        Outcome::Ok(payload) => fmt.decode(payload),
+        Outcome::Fault => Err(RuntimeError::Provider),
+        Outcome::Err { id, .. } => Err(RuntimeError::Remote { id }),
     }
 }
 
@@ -155,8 +155,8 @@ fn calls_go_both_ways_named_by_protocol() {
     assert_eq!(*events.seen.lock().unwrap(), ["pushed", "ping", "hi"]);
 
     // A method no protocol here has is a fault, and the connection survives.
-    let (envelope, _) = client.call(CHAT, Call::new(0, "app.Chat/nope"), &()).unwrap();
-    assert_eq!(envelope, Envelope::Fault);
+    let (outcome, _) = client.call(CHAT, Call::new(0, "app.Chat/nope"), &()).unwrap();
+    assert_eq!(outcome, Outcome::Fault);
     let count: u64 = decode_ok(client.call(CHAT, Call::new(1, CHAT_CALLS[1]), &()).unwrap()).unwrap();
     assert_eq!(count, 1);
 

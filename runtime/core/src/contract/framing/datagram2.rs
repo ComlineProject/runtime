@@ -1,7 +1,7 @@
 use serde::Serialize;
 
 use super::{put_varint, take_varint, ConnectionFraming, Frame, ProtocolNumber};
-use crate::contract::{BufMut, Call, Envelope, Request, RequestCall, RuntimeError, WireFormat};
+use crate::contract::{BufMut, Call, Outcome, Request, RequestCall, RuntimeError, WireFormat};
 
 pub(super) const KIND_REQUEST: u8 = 0;
 pub(super) const KIND_REPLY: u8 = 1;
@@ -11,7 +11,7 @@ pub(super) const KIND_REPLY: u8 = 1;
 /// share a connection. `no_std`, allocation-free.
 ///
 /// - Request: `[0][protocol varint][call_id u16 LE][request_id u64 LE][params…]`
-/// - Reply: `[1][protocol varint][request_id u64 LE][envelope…]`
+/// - Reply: `[1][protocol varint][request_id u64 LE][outcome…]`
 ///
 /// The protocol number is an unsigned LEB128 varint: one byte below 128.
 /// Request ids are per direction: a reply's id is one the receiving side
@@ -66,7 +66,7 @@ impl ConnectionFraming for Datagram2Framing {
         &self,
         protocol: ProtocolNumber,
         request_id: u64,
-        reply: &Envelope<'_>,
+        reply: &Outcome<'_>,
         out: &mut dyn BufMut,
     ) {
         out.put_u8(KIND_REPLY);
@@ -94,11 +94,11 @@ impl ConnectionFraming for Datagram2Framing {
                 })
             }
             KIND_REPLY => {
-                let (head, envelope) = rest.split_at_checked(8)?;
+                let (head, outcome) = rest.split_at_checked(8)?;
                 Some(Frame::Reply {
                     protocol: Some(protocol),
                     request_id: u64::from_le_bytes(head.try_into().ok()?),
-                    envelope: Envelope::decode(envelope)?,
+                    outcome: Outcome::decode(outcome)?,
                 })
             }
             _ => None,

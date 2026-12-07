@@ -108,7 +108,7 @@ fn both_exchanges_connect_and_carry_calls_by_number() {
             (at_b.status, at_b.ev.kind, at_b.ev.protocol, at_b.ev.call_id),
             (COMLINE_OK, COMLINE_EVENT_REQUEST, 300, 0)
         );
-        let answer = b.reply(300, at_b.ev.request_id, COMLINE_ENVELOPE_OK, 0, b"ok", 256);
+        let answer = b.reply(300, at_b.ev.request_id, COMLINE_OUTCOME_OK, 0, b"ok", 256);
         assert_eq!(a.feed(&answer.bytes).ev.kind, COMLINE_EVENT_REPLY);
 
         assert_eq!(a.outcome().unwrap(), "accepted/0/3/0/-/0:a:-,300:a:-/-");

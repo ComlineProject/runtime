@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The conformance vectors, replayed through the C ABI only: every case in
-//! `name-hash`, `handshake`, `handshake-comline2`, `envelope` and
+//! `name-hash`, `handshake`, `handshake-comline2`, `outcome` and
 //! `framing-{datagram,datagram2,datagram3,jsonrpc}`, against the expectations `runtime/conformance` holds the Rust
 //! runtime to (exact bytes, `"expect": "reject"`, `"compare": "json"`).
 //!
@@ -16,7 +16,7 @@
 //!   must hold the input's hashes and bits). For a connection framing, a
 //!   connection's `start` must write the same bytes and `feed` must take
 //!   them. A rejection must be `COMLINE_ERR_HANDSHAKE` both ways.
-//! - `envelope` → there is no bare-envelope call: an envelope is the tail of
+//! - `outcome` → there is no bare-outcome call: an outcome is the tail of
 //!   a `datagram@2` reply. Encoding is `encode_reply`, with the
 //!   10-byte reply header (kind, protocol 0, request id 0) cut off; decoding
 //!   is `feed` of that header plus the vector's bytes, on a connection
@@ -153,7 +153,7 @@ fn replay(case: &Case) -> Result<Ran, String> {
         )),
         (Op::Comline2Message, _) => comline2_message_case(case),
         (Op::Comline2Negotiate, _) => comline2_negotiate_case(case),
-        (Op::Envelope, _) => envelope_case(case),
+        (Op::Outcome, _) => outcome_case(case),
         (Op::Request, Some(f @ ("datagram@2" | "datagram@3" | "jsonrpc@1"))) => {
             request_case(case, leak(f))
         }
@@ -420,7 +420,7 @@ fn handshake_case(case: &Case) -> Result<Ran, String> {
     Ok(Ran::Full)
 }
 
-// ── envelope ───────────────────────────────────────────────────────────────
+// ── outcome ───────────────────────────────────────────────────────────────
 
 /// A `datagram@2` connection waiting on request 0.
 fn waiting_on_zero() -> Result<Conn, String> {
@@ -432,13 +432,13 @@ fn waiting_on_zero() -> Result<Conn, String> {
     Ok(conn)
 }
 
-/// A reply event holds `(envelope, error_id, body)`.
+/// A reply event holds `(outcome, error_id, body)`.
 fn check_reply(input: &[u8], fed: &Fed, want: &(u8, u16, Vec<u8>)) -> Result<(), String> {
-    let (envelope, error_id, body) = want;
+    let (outcome, error_id, body) = want;
     check(
         fed.status == COMLINE_OK
             && fed.ev.kind == COMLINE_EVENT_REPLY
-            && fed.ev.envelope == *envelope
+            && fed.ev.outcome == *outcome
             && fed.ev.error_id == *error_id
             && at(input, fed.ev.body) == body.as_slice()
             && fed.ev.flags & COMLINE_EVENT_BODY_ABSENT == 0,
@@ -446,7 +446,7 @@ fn check_reply(input: &[u8], fed: &Fed, want: &(u8, u16, Vec<u8>)) -> Result<(),
     )
 }
 
-fn envelope_case(case: &Case) -> Result<Ran, String> {
+fn outcome_case(case: &Case) -> Result<Ran, String> {
     let mut frame = REPLY_HEADER.to_vec();
     frame.extend_from_slice(&case.bytes.0);
 
@@ -458,8 +458,8 @@ fn envelope_case(case: &Case) -> Result<Ran, String> {
         return Ok(Ran::Full);
     }
 
-    let Input::Envelope(Some(reply)) = &case.input else {
-        return Err("an exact envelope case has no input".into());
+    let Input::Outcome(Some(reply)) = &case.input else {
+        return Err("an exact outcome case has no input".into());
     };
     let want = reply_of(reply);
     let mut conn = Conn::new(&Setup::plain("datagram@2")).map_err(|s| format!("new: {s}"))?;
@@ -468,9 +468,9 @@ fn envelope_case(case: &Case) -> Result<Ran, String> {
         encoded.status == COMLINE_OK && encoded.bytes.starts_with(&REPLY_HEADER),
         || format!("encode gave {encoded:?}"),
     )?;
-    let envelope = &encoded.bytes[REPLY_HEADER.len()..];
-    check(same(case, envelope), || {
-        format!("encodes to {}", hex(envelope))
+    let outcome = &encoded.bytes[REPLY_HEADER.len()..];
+    check(same(case, outcome), || {
+        format!("encodes to {}", hex(outcome))
     })?;
 
     let fed = waiting_on_zero()?.feed(&frame);

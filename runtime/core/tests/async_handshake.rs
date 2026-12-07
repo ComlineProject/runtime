@@ -10,7 +10,7 @@ use std::thread;
 use comline_runtime::connection::{Answer, AsyncConnection, AsyncDispatch, AsyncPeer};
 use comline_runtime::transport::{async_duplex, AsyncTransport};
 use comline_runtime::contract::{
-    Call, ConnectionFraming, Datagram2Framing, Envelope, Kind, RuntimeError, WireFormat, HANDSHAKE_COMLINE,
+    Call, ConnectionFraming, Datagram2Framing, Outcome, Kind, RuntimeError, WireFormat, HANDSHAKE_COMLINE,
     HANDSHAKE_NONE,
 };
 use comline_runtime::format::MsgPack;
@@ -95,8 +95,8 @@ async fn bump_over<T: AsyncTransport>(
     let client = tokio::spawn(client.run());
     let server = tokio::spawn(server.run());
     let reply = handle.call(ECHO, Call::new(0, "bump"), &41u32).await.unwrap();
-    let n = match reply.envelope() {
-        Envelope::Ok(payload) => MsgPack.decode(payload).unwrap(),
+    let n = match reply.outcome() {
+        Outcome::Ok(payload) => MsgPack.decode(payload).unwrap(),
         _ => panic!("bump failed"),
     };
     handle.close();

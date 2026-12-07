@@ -1,7 +1,7 @@
 # comline-runtime-ffi
 
 The C ABI over `comline-runtime`: the `comline@1` and `comline@2` handshakes,
-the envelopes, the connection framings (`datagram@2`, `datagram@3`,
+the outcomes, the connection framings (`datagram@2`, `datagram@3`,
 `jsonrpc@1`), connection state and frame limits, for every language that isn't Rust. Codecs, transports, async
 and dispatch stay in each host.
 

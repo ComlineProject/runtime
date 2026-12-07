@@ -4,7 +4,7 @@
 use alloc::vec::Vec;
 
 use crate::contract::{
-    DatagramFraming, Dispatch, Framing, Kind, Outcome, Reply, RequestCall, RuntimeError, WireFormat,
+    DatagramFraming, Dispatch, Framing, Kind, OutcomeKind, Reply, RequestCall, RuntimeError, WireFormat,
 };
 use crate::handshake::{ComlineHandshake, Facts, Handshake};
 use crate::transport::Transport;
@@ -101,21 +101,21 @@ impl<D: Dispatch, W: WireFormat, F: Framing> Server<D, W, F> {
         // reach this fallback. An unknown call already means the two ends
         // disagree about the schema, which is what the connection `Handshake`
         // exists to catch up front.
-        let outcome = dispatched.unwrap_or(Outcome::Fault);
+        let outcome = dispatched.unwrap_or(OutcomeKind::Fault);
 
         self.response.clear();
         match outcome {
             // A one-way call (`_return: None`): nothing to reply.
-            Outcome::None => return Ok(true),
-            Outcome::Ok => {
+            OutcomeKind::None => return Ok(true),
+            OutcomeKind::Ok => {
                 self.framing
                     .encode_response_ok(request_id, &self.body, &mut self.response)
             }
-            Outcome::Err(id) => {
+            OutcomeKind::Err(id) => {
                 self.framing
                     .encode_response_err(request_id, id, &self.body, &mut self.response)
             }
-            Outcome::Fault => self
+            OutcomeKind::Fault => self
                 .framing
                 .encode_response_fault(request_id, &mut self.response),
         }

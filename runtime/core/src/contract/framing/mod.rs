@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::contract::{BufMut, Envelope, MethodName, RuntimeError, WireFormat};
+use crate::contract::{BufMut, Outcome, MethodName, RuntimeError, WireFormat};
 
 mod connection;
 mod datagram;
@@ -81,7 +81,7 @@ pub trait Framing: Default {
     fn encode_response_err(&self, request_id: u64, id: u16, body: &[u8], out: &mut dyn BufMut);
 
     /// Frame a `fault` response — the provider failed outside the schema
-    /// ([`Envelope::Fault`]). There is no body and no ordinal.
+    /// ([`Outcome::Fault`]). There is no body and no ordinal.
     ///
     /// Deliberately **required**, with no default. A default would have to pick
     /// some wire shape — a reserved ordinal, say — and every framing written
@@ -92,12 +92,12 @@ pub trait Framing: Default {
     /// `-32603`.
     ///
     /// Whatever it writes, [`decode_response`](Self::decode_response) must read
-    /// back as [`Envelope::Fault`].
+    /// back as [`Outcome::Fault`].
     fn encode_response_fault(&self, request_id: u64, out: &mut dyn BufMut);
 
-    /// Parse a response frame into `(request_id, envelope)`; the envelope
+    /// Parse a response frame into `(request_id, outcome)`; the outcome
     /// borrows `frame`.
-    fn decode_response<'f>(&self, frame: &'f [u8]) -> Option<(u64, Envelope<'f>)>;
+    fn decode_response<'f>(&self, frame: &'f [u8]) -> Option<(u64, Outcome<'f>)>;
 }
 
 /// A call to make, carrying *both* addresses so the framing picks: the

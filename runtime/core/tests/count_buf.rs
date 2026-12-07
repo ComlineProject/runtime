@@ -1,10 +1,10 @@
 //! [`CountBuf`] counts exactly what an encode writes: every framing's
-//! requests and replies, the envelope and the handshake, encoded once into a
+//! requests and replies, the outcome and the handshake, encoded once into a
 //! `Vec` and once into a `CountBuf`, give the same length.
 #![cfg(feature = "alloc")]
 
 use comline_runtime::contract::{
-    BufMut, Call, ConnectionFraming, CountBuf, Datagram2Framing, DatagramFraming, Envelope,
+    BufMut, Call, ConnectionFraming, CountBuf, Datagram2Framing, DatagramFraming, Outcome,
     Framing, HandshakeFrame, WireFormat, FORMAT_PACKED, FRAMING_DATAGRAM, FRAMING_DATAGRAM2,
 };
 use comline_runtime::format::Packed;
@@ -31,12 +31,12 @@ const NAMES: [&str; 4] = ["", "a", "greet", "chat.Chat/send"];
 const BODIES: [&[u8]; 4] = [b"", b"\x00", b"null", b"{\"ok\":[1,2,3],\"s\":\"x\\\"y\"}"];
 const REQUEST_IDS: [u64; 5] = [0, 1, 255, 1 << 32, u64::MAX];
 
-fn envelopes(body: &[u8]) -> [Envelope<'_>; 4] {
+fn outcomes(body: &[u8]) -> [Outcome<'_>; 4] {
     [
-        Envelope::Ok(body),
-        Envelope::Err { id: 0, body },
-        Envelope::Err { id: u16::MAX, body },
-        Envelope::Fault,
+        Outcome::Ok(body),
+        Outcome::Err { id: 0, body },
+        Outcome::Err { id: u16::MAX, body },
+        Outcome::Fault,
     ]
 }
 
@@ -94,7 +94,7 @@ fn connection_framing_cases<F: ConnectionFraming, W: WireFormat>(framing: &F, fm
     }
     for rid in REQUEST_IDS {
         for body in BODIES {
-            for reply in envelopes(body) {
+            for reply in outcomes(body) {
                 let what = format!("{} reply {rid} {reply:?}", framing.name());
                 counts_as_written(&what, |out| framing.encode_reply(2, rid, &reply, out));
             }
@@ -127,10 +127,10 @@ fn jsonrpc() {
 }
 
 #[test]
-fn envelope() {
+fn outcome() {
     for body in BODIES {
-        for envelope in envelopes(body) {
-            counts_as_written(&format!("{envelope:?}"), |out| envelope.encode(out));
+        for outcome in outcomes(body) {
+            counts_as_written(&format!("{outcome:?}"), |out| outcome.encode(out));
         }
     }
 }

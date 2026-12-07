@@ -33,7 +33,7 @@ pub const CORPUS_OPS: &[&str] = &[
     "name_hash",
     "handshake",
     "handshake_check",
-    "envelope",
+    "outcome",
     "request",
     "response",
     "peer_refusal",
@@ -198,7 +198,7 @@ mod tests {
     #[test]
     fn decodes_with_bytes() {
         let input = json!({ "kind": "err", "id": 258, "body": "6669656c6473" });
-        let request = json!({ "id": "e", "op": "envelope", "input": input });
+        let request = json!({ "id": "e", "op": "outcome", "input": input });
         let bytes = reply(&request.to_string())["bytes"].clone();
 
         let mut request = request;

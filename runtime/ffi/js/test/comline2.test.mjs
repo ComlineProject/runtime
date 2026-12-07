@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   instantiateSync,
-  Envelope,
+  Outcome,
   EventFlag,
   EventKind,
   Exchange,
@@ -101,7 +101,7 @@ for (const exchange of [Exchange.OFFER, Exchange.SYMMETRIC]) {
     const fed = b.feed(call.bytes);
     assert.equal(fed.event.kind, EventKind.REQUEST);
     assert.deepEqual([fed.event.protocol, fed.event.callId], [5, 7]);
-    const reply = b.encodeReply(5, fed.event.requestId, Envelope.OK, 0, "y", 64);
+    const reply = b.encodeReply(5, fed.event.requestId, Outcome.OK, 0, "y", 64);
     assert.equal(a.feed(reply.bytes).event.kind, EventKind.REPLY);
 
     assert.deepEqual(a.protocols(8).protocols, [{ number: 0, reason: 0 }, { number: 5, reason: 0 }]);

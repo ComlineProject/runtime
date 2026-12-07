@@ -23,7 +23,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { Comline, Envelope, EventKind, Handshake, Status, instantiateSync } from "../comline.mjs";
+import { Comline, Outcome, EventKind, Handshake, Status, instantiateSync } from "../comline.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const TARGET = process.env.CARGO_TARGET_DIR || join(ROOT, "target");
@@ -78,7 +78,7 @@ function everyCallPoisoned(comline, conns) {
     assert.equal(fed.event.kind, 0);
     assert.equal(fed.event.requestId, 0n);
     assert.deepEqual(conn.encodeRequest(0, 1, "", true, "body", 64), { status: POISONED, written: 0 });
-    assert.deepEqual(conn.encodeReply(0, 7n, Envelope.OK, 0, "body", 64), {
+    assert.deepEqual(conn.encodeReply(0, 7n, Outcome.OK, 0, "body", 64), {
       status: POISONED,
       written: 0,
     });
@@ -147,7 +147,7 @@ test("a trap poisons the instance and every connection on it", () => {
   const conn = open(fresh);
   const request = conn.encodeRequest(0, 1, "", true, "x", 64);
   assert.equal(request.status, Status.OK);
-  const reply = conn.encodeReply(0, request.requestId, Envelope.OK, 0, "y", 64);
+  const reply = conn.encodeReply(0, request.requestId, Outcome.OK, 0, "y", 64);
   assert.equal(reply.status, Status.OK);
   const fed = conn.feed(reply.bytes);
   assert.equal(fed.status, Status.OK);
@@ -162,7 +162,7 @@ test("every connection call that traps poisons", () => {
     start: (c) => c.start(64),
     feed: (c) => c.feed(REQUEST),
     encodeRequest: (c) => c.encodeRequest(0, 1, "", true, "x", 64),
-    encodeReply: (c) => c.encodeReply(0, 7n, Envelope.OK, 0, "x", 64),
+    encodeReply: (c) => c.encodeReply(0, 7n, Outcome.OK, 0, "x", 64),
     abandon: (c) => ({ status: c.abandon(7n) }),
     isWaiting: (c) => c.isWaiting(),
   };
@@ -194,7 +194,7 @@ test("other exceptions are thrown as before, and poison nothing", () => {
   // Caught in the glue, before the module.
   assert.throws(() => conn.encodeRequest(0, 1, "", true, 42, 64), TypeError);
   assert.throws(() => comline.nameHash({}), TypeError);
-  assert.throws(() => conn.encodeReply(0, 1.5, Envelope.OK, 0, "x", 64), RangeError);
+  assert.throws(() => conn.encodeReply(0, 1.5, Outcome.OK, 0, "x", 64), RangeError);
   // Thrown by the engine at the boundary, as it converts an argument: a
   // BigInt where a `u16` goes.
   assert.throws(() => conn.encodeRequest(1n, 1, "", true, "x", 64), TypeError);

@@ -51,7 +51,7 @@ const FILES = [
   "name-hash",
   "handshake",
   "handshake-comline2",
-  "envelope",
+  "outcome",
   "framing-datagram",
   "framing-datagram2",
   "framing-datagram3",
@@ -175,12 +175,12 @@ function methodName(input, ev) {
   return out.bytes;
 }
 
-/** A reply event holds `(envelope, errorId, body)`. */
-function checkReply(input, fed, envelope, errorId, body) {
+/** A reply event holds `(outcome, errorId, body)`. */
+function checkReply(input, fed, outcome, errorId, body) {
   check(
     fed.status === Status.OK &&
       fed.event.kind === EventKind.REPLY &&
-      fed.event.envelope === envelope &&
+      fed.event.outcome === outcome &&
       fed.event.errorId === errorId &&
       (fed.event.flags & EventFlag.BODY_ABSENT) === 0,
     () => `feed gave ${JSON.stringify(fed, big)}`,
@@ -332,7 +332,7 @@ function waitingOnZero(body) {
   });
 }
 
-function caseEnvelope(how, f) {
+function caseOutcome(how, f) {
   if (how === "reject") {
     check(f.length === 1, "malformed");
     const frame = bytesField(f[0]);
@@ -341,25 +341,25 @@ function caseEnvelope(how, f) {
     return FULL;
   }
   check(how === "exact" && f.length === 5, "malformed");
-  const envelope = numField(f[0], 255);
+  const outcome = numField(f[0], 255);
   const errorId = numField(f[1], 0xffff);
   const body = bytesField(f[2]);
   const frame = bytesField(f[3]);
   const want = bytesField(f[4]);
   withConn(plain("datagram@2"), (conn) => {
-    const reply = { framing: "datagram@2", kind: "reply", envelope, bodyLen: body.length };
+    const reply = { framing: "datagram@2", kind: "reply", outcome, bodyLen: body.length };
     const encoded = sizedEncode(
       encodeBound({ ...reply, protocol: 0, requestId: 0n, errorId }),
       encodeBound(reply),
-      (cap) => conn.encodeReply(0, 0n, envelope, errorId, body, cap),
+      (cap) => conn.encodeReply(0, 0n, outcome, errorId, body, cap),
     );
     sameBytes(encoded.bytes, want, "encoded");
     intoEncode(want.length, (dest) =>
-      conn.encodeReplyInto(dest, 0, 0n, envelope, errorId, body),
+      conn.encodeReplyInto(dest, 0, 0n, outcome, errorId, body),
     ).check(want, "encoded into");
   });
   const fed = waitingOnZero((conn) => conn.feed(frame));
-  checkReply(frame, fed, envelope, errorId, body);
+  checkReply(frame, fed, outcome, errorId, body);
   return FULL;
 }
 
@@ -490,7 +490,7 @@ function caseResponse(how, f) {
   const protocol = numField(f[1], 0xffff);
   // A reply id too large to wait on isn't exported.
   const requestId = u64Field(f[2], 1000n);
-  const envelope = numField(f[3], 255);
+  const outcome = numField(f[3], 255);
   const errorId = numField(f[4], 0xffff);
   const body = bytesField(f[5]);
   const input = bytesField(f[6]);
@@ -498,15 +498,15 @@ function caseResponse(how, f) {
 
   // Encode: a reply carries the peer's request id, so nothing to drive.
   withConn(plain(framing), (conn) => {
-    const reply = { framing, kind: "reply", envelope, bodyLen: body.length };
+    const reply = { framing, kind: "reply", outcome, bodyLen: body.length };
     const encoded = sizedEncode(
       encodeBound({ ...reply, protocol, requestId, errorId }),
       encodeBound(reply),
-      (cap) => conn.encodeReply(protocol, requestId, envelope, errorId, body, cap),
+      (cap) => conn.encodeReply(protocol, requestId, outcome, errorId, body, cap),
     );
     sameBytes(encoded.bytes, want, "encoded");
     intoEncode(want.length, (dest) =>
-      conn.encodeReplyInto(dest, protocol, requestId, envelope, errorId, body),
+      conn.encodeReplyInto(dest, protocol, requestId, outcome, errorId, body),
     ).check(want, "encoded into");
   });
 
@@ -518,7 +518,7 @@ function caseResponse(how, f) {
       return `request gave ${sent.status}, id ${sent.requestId}`;
     });
     const fed = caller.feed(input);
-    checkReply(input, fed, envelope, errorId, body);
+    checkReply(input, fed, outcome, errorId, body);
     check(fed.event.requestId === requestId, `the reply answers ${fed.event.requestId}`);
     const waiting = caller.isWaiting();
     check(waiting.status === Status.OK && waiting.waiting === false, "still waiting");
@@ -641,7 +641,7 @@ const OPS = {
   handshake_check: caseHandshakeCheck,
   comline2_message: caseComline2Message,
   comline2_negotiate: caseComline2Negotiate,
-  envelope: caseEnvelope,
+  outcome: caseOutcome,
   request: caseRequest,
   response: caseResponse,
   unmapped: caseUnmapped,

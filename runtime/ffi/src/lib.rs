@@ -5,7 +5,7 @@
 //! `comline-runtime-ffi`: the C ABI over `comline-runtime`.
 //!
 //! It carries what is bytes and integers: the `comline@1` and `comline@2`
-//! handshakes, the envelopes, the connection framings (`datagram@2`,
+//! handshakes, the outcomes, the connection framings (`datagram@2`,
 //! `datagram@3`, `jsonrpc@1`), the connection state (request ids, waiting calls, stale replies) and the frame
 //! limits. Codecs, transports, async and dispatch stay in each host. See
 //! `ComlineProject/docs` → Proposals → *Shared runtime core* → *One protocol

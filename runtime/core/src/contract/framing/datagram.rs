@@ -1,11 +1,11 @@
 use serde::Serialize;
 
 use super::{Call, Framing, Request, RequestCall};
-use crate::contract::{BufMut, Envelope, RuntimeError, WireFormat};
+use crate::contract::{BufMut, Outcome, RuntimeError, WireFormat};
 
 /// `no_std`, allocation-free. Request `[call_id u16 LE][request_id u64 LE]
-/// [params…]`; response `[request_id u64 LE][envelope…]` where the envelope is
-/// the tag-byte [`Envelope`] form.
+/// [params…]`; response `[request_id u64 LE][outcome…]` where the outcome is
+/// the tag-byte [`Outcome`] form.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct DatagramFraming;
 
@@ -57,22 +57,22 @@ impl Framing for DatagramFraming {
 
     fn encode_response_ok(&self, request_id: u64, payload: &[u8], out: &mut dyn BufMut) {
         out.put_u64_le(request_id);
-        Envelope::encode_ok(payload, out);
+        Outcome::encode_ok(payload, out);
     }
 
     fn encode_response_err(&self, request_id: u64, id: u16, body: &[u8], out: &mut dyn BufMut) {
         out.put_u64_le(request_id);
-        Envelope::encode_err(id, body, out);
+        Outcome::encode_err(id, body, out);
     }
 
     fn encode_response_fault(&self, request_id: u64, out: &mut dyn BufMut) {
         out.put_u64_le(request_id);
-        Envelope::encode_fault(out);
+        Outcome::encode_fault(out);
     }
 
-    fn decode_response<'f>(&self, frame: &'f [u8]) -> Option<(u64, Envelope<'f>)> {
+    fn decode_response<'f>(&self, frame: &'f [u8]) -> Option<(u64, Outcome<'f>)> {
         let (head, rest) = frame.split_at_checked(8)?;
         let request_id = u64::from_le_bytes(head.try_into().ok()?);
-        Some((request_id, Envelope::decode(rest)?))
+        Some((request_id, Outcome::decode(rest)?))
     }
 }

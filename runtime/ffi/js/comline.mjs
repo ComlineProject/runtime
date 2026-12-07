@@ -139,8 +139,8 @@ export const EventFlag = Object.freeze({
   SEND: 1 << 5,
 });
 
-/** `comline_event.envelope` and `encodeReply`'s `envelope`. */
-export const Envelope = Object.freeze({ OK: 0, ERR: 1, FAULT: 2 });
+/** `comline_event.outcome` and `encodeReply`'s `outcome`. */
+export const Outcome = Object.freeze({ OK: 0, ERR: 1, FAULT: 2 });
 
 export const DEFAULT_MAX_FRAME = 16 * 1024 * 1024;
 export const MAX_FRAME_CEILING = 4294967291;
@@ -151,7 +151,7 @@ export const HANDSHAKE_LEN = 31;
 // asserts them.
 const EVENT_SIZE = 48;
 const EVENT = {
-  kind: 0, flags: 1, protocol: 2, callId: 4, envelope: 6, errorId: 8,
+  kind: 0, flags: 1, protocol: 2, callId: 4, outcome: 6, errorId: 8,
   callName: 12, body: 20, frame: 28, capabilities: 36, requestId: 40,
 };
 const CONFIG_SIZE = 48;
@@ -382,7 +382,7 @@ const idDigits = (id) => (id == null ? U64_DIGITS : u64(id).toString().length);
  * @param {import("./comline.d.mts").EncodeBoundArgs} args
  */
 export function encodeBound(args) {
-  const { framing, kind, envelope } = args;
+  const { framing, kind, outcome } = args;
   const bodyLen = lengthOf(args.bodyLen, "bodyLen");
   const prefix = args.stream ? PREFIX_LEN : 0;
   if (kind !== "request" && kind !== "reply") {
@@ -390,9 +390,9 @@ export function encodeBound(args) {
   }
   if (
     kind === "reply" &&
-    envelope !== Envelope.OK && envelope !== Envelope.ERR && envelope !== Envelope.FAULT
+    outcome !== Outcome.OK && outcome !== Outcome.ERR && outcome !== Outcome.FAULT
   ) {
-    throw new TypeError("comline: a reply's envelope must be an Envelope");
+    throw new TypeError("comline: a reply's outcome must be an Outcome");
   }
 
   if (framing === "datagram@3") {
@@ -404,18 +404,18 @@ export function encodeBound(args) {
       return prefix + 1 + protocol + call + 8 + bodyLen;
     }
     const sealed =
-      envelope === Envelope.OK ? 1 + bodyLen : envelope === Envelope.ERR ? 3 + bodyLen : 1;
+      outcome === Outcome.OK ? 1 + bodyLen : outcome === Outcome.ERR ? 3 + bodyLen : 1;
     return prefix + 1 + protocol + 8 + sealed;
   }
 
   if (framing === "datagram@2") {
     // Request: [0][protocol varint][call_id u16][request_id u64][params]
-    // Reply:   [1][protocol varint][request_id u64][envelope]
-    // Envelope: [0][payload] | [1][error id u16][body] | [2]
+    // Reply:   [1][protocol varint][request_id u64][outcome]
+    // Outcome: [0][payload] | [1][error id u16][body] | [2]
     const varint = isU16(args.protocol) ? varintLen(args.protocol) : VARINT_MAX;
     if (kind === "request") return prefix + 1 + varint + 2 + 8 + bodyLen;
     const sealed =
-      envelope === Envelope.OK ? 1 + bodyLen : envelope === Envelope.ERR ? 3 + bodyLen : 1;
+      outcome === Outcome.OK ? 1 + bodyLen : outcome === Outcome.ERR ? 3 + bodyLen : 1;
     return prefix + 1 + varint + 8 + sealed;
   }
 
@@ -435,10 +435,10 @@ export function encodeBound(args) {
       return prefix + JSONRPC_REQUEST_HEAD + name + params + id + JSONRPC_CLOSE;
     }
     const id = idDigits(args.requestId);
-    if (envelope === Envelope.OK) {
+    if (outcome === Outcome.OK) {
       return prefix + JSONRPC_RESULT_HEAD + body + JSONRPC_ID + id + JSONRPC_CLOSE;
     }
-    if (envelope === Envelope.ERR) {
+    if (outcome === Outcome.ERR) {
       const code = isU16(args.errorId) ? String(args.errorId).length : U16_DIGITS;
       return (
         prefix + JSONRPC_ERROR_HEAD + code + JSONRPC_ERROR_DATA + body + JSONRPC_ERROR_ID + id +
@@ -524,7 +524,7 @@ export class Comline {
       const frame = Uint8Array.of(0, 5, 3, 2, 1, 2, 3, 4, 5, 6, 7, 8, 0x78);
       const want = {
         kind: EventKind.REQUEST, flags: EventFlag.HAS_PROTOCOL, protocol: 5, callId: 0x0203,
-        envelope: 0, errorId: 0, callName: { offset: 0, len: 0 }, body: { offset: 12, len: 1 },
+        outcome: 0, errorId: 0, callName: { offset: 0, len: 0 }, body: { offset: 12, len: 1 },
         frame: { offset: 0, len: 13 }, capabilities: 0, requestId: 0x0807060504030201n,
       };
       const fed = this._feed(connection.handle, frame, 8);
@@ -1061,7 +1061,7 @@ export class Comline {
   }
 
   /** @internal */
-  _encodeReply(handle, protocol, requestId, envelope, errorId, body, cap) {
+  _encodeReply(handle, protocol, requestId, outcome, errorId, body, cap) {
     if (this.#dead) return { status: POISONED, written: 0 };
     const b = body instanceof Uint8Array ? body : bytesOf(body);
     const id = typeof requestId === "bigint" && requestId >= 0n && requestId <= U64_MAX
@@ -1073,7 +1073,7 @@ export class Comline {
       this.#u8.set(b, this.#inPtr);
       this.#dv.setUint32(outPtr, 0, true);
       const status = this.#encodeReplyFn(
-        handle, protocol, id, envelope, errorId, this.#inPtr, b.length, outPtr + 8, cap, outPtr,
+        handle, protocol, id, outcome, errorId, this.#inPtr, b.length, outPtr + 8, cap, outPtr,
       );
       return this.#written(status, outPtr, outPtr + 8);
     } catch (e) {
@@ -1129,7 +1129,7 @@ export class Comline {
   }
 
   /** @internal `_encodeReply` into `dest`, as `_encodeRequestInto`. */
-  _encodeReplyInto(handle, dest, protocol, requestId, envelope, errorId, body) {
+  _encodeReplyInto(handle, dest, protocol, requestId, outcome, errorId, body) {
     if (this.#dead) return { status: POISONED, written: 0 };
     const b = body instanceof Uint8Array ? body : bytesOf(body);
     const id = typeof requestId === "bigint" && requestId >= 0n && requestId <= U64_MAX
@@ -1143,7 +1143,7 @@ export class Comline {
       this.#u8.set(b, this.#inPtr);
       this.#dv.setUint32(outPtr, 0, true);
       const status = this.#encodeReplyFn(
-        handle, protocol, id, envelope, errorId, this.#inPtr, b.length, outPtr + 8, cap, outPtr,
+        handle, protocol, id, outcome, errorId, this.#inPtr, b.length, outPtr + 8, cap, outPtr,
       );
       this.#sync();
       const written = this.#dv.getUint32(outPtr, true);
@@ -1298,18 +1298,18 @@ export class Connection {
 
   /** `encodeReply` into `dest`, as `encodeRequestInto`: `{ status,
    * written }`. */
-  encodeReplyInto(dest, protocol, requestId, envelope, errorId, body) {
+  encodeReplyInto(dest, protocol, requestId, outcome, errorId, body) {
     const handle = this.#handle;
     if (handle === 0) this.#live();
     if (!(dest instanceof Uint8Array)) throw new TypeError("comline: dest must be a Uint8Array");
-    return this.#lib._encodeReplyInto(handle, dest, protocol, requestId, envelope, errorId, body);
+    return this.#lib._encodeReplyInto(handle, dest, protocol, requestId, outcome, errorId, body);
   }
 
   /** `comline_connection_encode_reply`: `{ status, written, bytes }`. */
-  encodeReply(protocol, requestId, envelope, errorId, body, cap) {
+  encodeReply(protocol, requestId, outcome, errorId, body, cap) {
     const handle = this.#handle;
     if (handle === 0) this.#live();
-    return this.#lib._encodeReply(handle, protocol, requestId, envelope, errorId, body, cap);
+    return this.#lib._encodeReply(handle, protocol, requestId, outcome, errorId, body, cap);
   }
 
   /** `comline_connection_abandon`: the status. */
@@ -1350,7 +1350,7 @@ function readEvent(dv, ptr) {
     flags: dv.getUint8(ptr + 1),
     protocol: dv.getUint16(ptr + 2, true),
     callId: dv.getUint16(ptr + 4, true),
-    envelope: dv.getUint8(ptr + 6),
+    outcome: dv.getUint8(ptr + 6),
     errorId: dv.getUint16(ptr + 8, true),
     callName,
     body,

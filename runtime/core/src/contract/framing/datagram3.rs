@@ -2,7 +2,7 @@ use serde::Serialize;
 
 use super::datagram2::{Datagram2Framing, KIND_REQUEST};
 use super::{put_varint, take_varint, ConnectionFraming, Frame, ProtocolNumber};
-use crate::contract::{BufMut, Call, Envelope, Request, RequestCall, RuntimeError, WireFormat};
+use crate::contract::{BufMut, Call, Outcome, Request, RequestCall, RuntimeError, WireFormat};
 
 /// The Comline datagram framing, version 3: `datagram@2` with a call
 /// addressed by wire numbers (`calls = by_id`, runtime#15). A request names
@@ -12,7 +12,7 @@ use crate::contract::{BufMut, Call, Envelope, Request, RequestCall, RuntimeError
 /// `no_std`, allocation-free.
 ///
 /// - Request: `[0][protocol varint][function varint][request_id u64 LE][params…]`
-/// - Reply: `[1][protocol varint][request_id u64 LE][envelope…]`
+/// - Reply: `[1][protocol varint][request_id u64 LE][outcome…]`
 ///
 /// Both numbers are `u16`s, as unsigned LEB128 varints in their shortest
 /// form: one byte below 128, at most three. The [`Call`]'s `id` is the
@@ -67,7 +67,7 @@ impl ConnectionFraming for Datagram3Framing {
         &self,
         protocol: ProtocolNumber,
         request_id: u64,
-        reply: &Envelope<'_>,
+        reply: &Outcome<'_>,
         out: &mut dyn BufMut,
     ) {
         Datagram2Framing.encode_reply(protocol, request_id, reply, out)

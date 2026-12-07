@@ -9,7 +9,7 @@ use std::thread;
 
 use comline_runtime::client::Client;
 use comline_runtime::contract::{
-    DatagramFraming, Dispatch, Envelope, Kind, Reply, RuntimeError, WireFormat, HANDSHAKE_COMLINE,
+    DatagramFraming, Dispatch, Outcome, Kind, Reply, RuntimeError, WireFormat, HANDSHAKE_COMLINE,
     HANDSHAKE_NONE,
 };
 use comline_runtime::format::MsgPack;
@@ -82,9 +82,9 @@ fn matching_handshakes_connect_and_a_call_round_trips() {
 
     let (reply, fmt) = client.call(0, &BumpParams { n: 41 }).unwrap();
     let n: u32 = match reply {
-        Envelope::Ok(payload) => fmt.decode(payload).unwrap(),
-        Envelope::Err { .. } => panic!("unexpected error frame"),
-        Envelope::Fault => panic!("unexpected fault frame"),
+        Outcome::Ok(payload) => fmt.decode(payload).unwrap(),
+        Outcome::Err { .. } => panic!("unexpected error frame"),
+        Outcome::Fault => panic!("unexpected fault frame"),
     };
     assert_eq!(n, 42);
 
@@ -130,9 +130,9 @@ fn the_unverified_paths_skip_the_handshake_entirely() {
     let mut client = Client::new_unverified(client_side, MsgPack);
     let (reply, fmt) = client.call(0, &BumpParams { n: 7 }).unwrap();
     let n: u32 = match reply {
-        Envelope::Ok(payload) => fmt.decode(payload).unwrap(),
-        Envelope::Err { .. } => panic!("unexpected error frame"),
-        Envelope::Fault => panic!("unexpected fault frame"),
+        Outcome::Ok(payload) => fmt.decode(payload).unwrap(),
+        Outcome::Err { .. } => panic!("unexpected error frame"),
+        Outcome::Fault => panic!("unexpected fault frame"),
     };
     assert_eq!(n, 8);
 
@@ -142,7 +142,7 @@ fn the_unverified_paths_skip_the_handshake_entirely() {
 
 fn bump_once<T: Transport>(client: &mut Client<T, MsgPack>, n: u32) -> u32 {
     match client.call(0, &BumpParams { n }).unwrap() {
-        (Envelope::Ok(payload), fmt) => fmt.decode(payload).unwrap(),
+        (Outcome::Ok(payload), fmt) => fmt.decode(payload).unwrap(),
         _ => panic!("unexpected reply"),
     }
 }

@@ -4,11 +4,11 @@
 //! out request ids, and reuses its send / receive buffers across calls (§4.6 —
 //! no per-call allocation on the frame path). One call is: hand the params to
 //! the framing (which serialises them with the format), send, block for the
-//! response, hand back the [`Envelope`] borrowing the receive buffer.
+//! response, hand back the [`Outcome`] borrowing the receive buffer.
 //!
 //! The generated `<Proto>Client` stub wraps this: it knows each function's
 //! ordinal *and* name (it passes a [`Call`]), its params / result / error
-//! types, and turns the returned `(Envelope, &W)` into `Result<R,
+//! types, and turns the returned `(Outcome, &W)` into `Result<R,
 //! CallError<E>>`.
 
 use alloc::vec::Vec;
@@ -17,7 +17,7 @@ use core::time::Duration;
 
 use serde::Serialize;
 
-use crate::contract::{Call, DatagramFraming, Envelope, Framing, RuntimeError, WireFormat};
+use crate::contract::{Call, DatagramFraming, Outcome, Framing, RuntimeError, WireFormat};
 use crate::handshake::{ComlineHandshake, Facts, Handshake};
 use crate::transport::Transport;
 
@@ -89,7 +89,7 @@ impl<T: Transport, W: WireFormat, F: Framing> Client<T, W, F> {
     }
 
     /// Make `call` with `params`, block for the response, and return its
-    /// [`Envelope`] (borrowing this client's receive buffer) with the format
+    /// [`Outcome`] (borrowing this client's receive buffer) with the format
     /// to decode it: `Ok(payload)` for the stub to read as `R`, or
     /// `Err { id, body }` to map through the generated error table.
     ///
@@ -104,7 +104,7 @@ impl<T: Transport, W: WireFormat, F: Framing> Client<T, W, F> {
     /// [`RuntimeError::FrameTooLarge`], and nothing is sent. A *reply* over
     /// the limit is refused by the transport with the same error, and closes
     /// it: the next call then returns [`RuntimeError::Transport`].
-    pub fn call<C, P>(&mut self, call: C, params: &P) -> Result<(Envelope<'_>, &W), RuntimeError>
+    pub fn call<C, P>(&mut self, call: C, params: &P) -> Result<(Outcome<'_>, &W), RuntimeError>
     where
         C: Into<Call>,
         P: Serialize + ?Sized,
@@ -121,7 +121,7 @@ impl<T: Transport, W: WireFormat, F: Framing> Client<T, W, F> {
         call: C,
         params: &P,
         timeout: Duration,
-    ) -> Result<(Envelope<'_>, &W), RuntimeError>
+    ) -> Result<(Outcome<'_>, &W), RuntimeError>
     where
         C: Into<Call>,
         P: Serialize + ?Sized,
@@ -134,7 +134,7 @@ impl<T: Transport, W: WireFormat, F: Framing> Client<T, W, F> {
         call: Call,
         params: &P,
         timeout: Option<Duration>,
-    ) -> Result<(Envelope<'_>, &W), RuntimeError>
+    ) -> Result<(Outcome<'_>, &W), RuntimeError>
     where
         P: Serialize + ?Sized,
     {
@@ -157,7 +157,7 @@ impl<T: Transport, W: WireFormat, F: Framing> Client<T, W, F> {
             }
         }
 
-        let (echoed, envelope) = self
+        let (echoed, outcome) = self
             .framing
             .decode_response(&self.response)
             .ok_or_else(|| {
@@ -172,12 +172,12 @@ impl<T: Transport, W: WireFormat, F: Framing> Client<T, W, F> {
             // corrupt frame, not reordering.
             return Err(RuntimeError::Framing);
         }
-        Ok((envelope, &self.format))
+        Ok((outcome, &self.format))
     }
 
     /// Fire a **one-way** call: frame it, send, return. No response is awaited
     /// — for `_return: None` schema functions, whose generated dispatcher
-    /// writes no [`Envelope`] and whose peer [`Server`] therefore sends nothing
+    /// writes no [`Outcome`] and whose peer [`Server`] therefore sends nothing
     /// back. `Ok(())` means the frame left the transport.
     pub fn notify<C, P>(&mut self, call: C, params: &P) -> Result<(), RuntimeError>
     where

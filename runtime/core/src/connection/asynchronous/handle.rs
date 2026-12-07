@@ -14,7 +14,7 @@ use crate::contract::{
 };
 
 use super::driver::{Command, Shared};
-use super::peer::{AsyncPeer, OwnedEnvelope};
+use super::peer::{AsyncPeer, OwnedOutcome};
 
 /// A handle to an [`AsyncConnection`](crate::connection::AsyncConnection): call the peer from any task. Cheap
 /// to clone. What a handler is given is one too, whose calls count as
@@ -107,7 +107,7 @@ where
         call: Call,
         params: &P,
         timeout: Option<Duration>,
-    ) -> impl Future<Output = Result<OwnedEnvelope, RuntimeError>> + Send {
+    ) -> impl Future<Output = Result<OwnedOutcome, RuntimeError>> + Send {
         let started = self.start(protocol, call, params, true);
         let sleep = timeout.and_then(|t| self.shared.timer.get().map(|timer| timer(t)));
         async move {
@@ -147,7 +147,7 @@ where
         protocol: ProtocolNumber,
         call: Call,
         params: &P,
-    ) -> impl Future<Output = Result<OwnedEnvelope, RuntimeError>> + Send {
+    ) -> impl Future<Output = Result<OwnedOutcome, RuntimeError>> + Send {
         self.call_inner(protocol, call, params, None)
     }
 
@@ -157,7 +157,7 @@ where
         call: Call,
         params: &P,
         timeout: Duration,
-    ) -> impl Future<Output = Result<OwnedEnvelope, RuntimeError>> + Send {
+    ) -> impl Future<Output = Result<OwnedOutcome, RuntimeError>> + Send {
         self.call_inner(protocol, call, params, Some(timeout))
     }
 
@@ -176,7 +176,7 @@ where
 }
 
 /// A sent call's guard, and where its reply arrives.
-type Started<W, F> = (Waiting<W, F>, oneshot::Receiver<OwnedEnvelope>);
+type Started<W, F> = (Waiting<W, F>, oneshot::Receiver<OwnedOutcome>);
 
 /// A call waiting on its reply. Dropped before the reply came (a timeout, a
 /// dropped future), it gives the call up, so a late reply is stale.

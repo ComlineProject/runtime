@@ -84,7 +84,7 @@ sequenceDiagram
     T->>A: recv
     A->>SA: receive(reply)
     SA-->>A: Event::Reply (or Stale after abandon)
-    A-->>App: Envelope, decoded by the stub
+    A-->>App: Outcome, decoded by the stub
 ```
 
 While A waits for its reply, it keeps serving B's requests, so calls nest:

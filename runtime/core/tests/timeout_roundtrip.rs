@@ -8,7 +8,7 @@ use std::thread;
 use std::time::Duration;
 
 use comline_runtime::client::Client;
-use comline_runtime::contract::{Dispatch, Envelope, Kind, Reply, RuntimeError, WireFormat};
+use comline_runtime::contract::{Dispatch, Outcome, Kind, Reply, RuntimeError, WireFormat};
 use comline_runtime::format::MsgPack;
 use comline_runtime::serve::Server;
 use comline_runtime::transport::duplex;
@@ -91,9 +91,9 @@ fn a_call_answered_before_the_deadline_succeeds() {
         .call_with_timeout(0, &PingParams { n: 41 }, Duration::from_secs(5))
         .unwrap();
     let n: u32 = match reply {
-        Envelope::Ok(payload) => fmt.decode(payload).unwrap(),
-        Envelope::Err { .. } => panic!("unexpected error frame"),
-        Envelope::Fault => panic!("unexpected fault frame"),
+        Outcome::Ok(payload) => fmt.decode(payload).unwrap(),
+        Outcome::Err { .. } => panic!("unexpected error frame"),
+        Outcome::Fault => panic!("unexpected fault frame"),
     };
     assert_eq!(n, 42);
 

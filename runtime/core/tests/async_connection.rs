@@ -8,9 +8,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use comline_runtime::connection::{Answer, AsyncConnection, AsyncDispatch, AsyncPeer, OwnedEnvelope};
+use comline_runtime::connection::{Answer, AsyncConnection, AsyncDispatch, AsyncPeer, OwnedOutcome};
 use comline_runtime::transport::{async_duplex, tokio as rt_tokio, AsyncInMemory};
-use comline_runtime::contract::{Call, Envelope, Kind, RuntimeError, WireFormat};
+use comline_runtime::contract::{Call, Outcome, Kind, RuntimeError, WireFormat};
 use comline_runtime::format::MsgPack;
 use serde::{Deserialize, Serialize};
 
@@ -42,11 +42,11 @@ fn ok<W: WireFormat, T: Serialize>(fmt: &W, value: &T) -> Result<Answer, Runtime
     Ok(Answer::ok(body))
 }
 
-fn decode_ok<T: for<'de> Deserialize<'de>>(reply: &OwnedEnvelope) -> Result<T, RuntimeError> {
-    match reply.envelope() {
-        Envelope::Ok(payload) => MsgPack.decode(payload),
-        Envelope::Fault => Err(RuntimeError::Provider),
-        Envelope::Err { id, .. } => Err(RuntimeError::Remote { id }),
+fn decode_ok<T: for<'de> Deserialize<'de>>(reply: &OwnedOutcome) -> Result<T, RuntimeError> {
+    match reply.outcome() {
+        Outcome::Ok(payload) => MsgPack.decode(payload),
+        Outcome::Fault => Err(RuntimeError::Provider),
+        Outcome::Err { id, .. } => Err(RuntimeError::Remote { id }),
     }
 }
 
@@ -285,7 +285,7 @@ async fn a_protocol_this_side_does_not_provide_is_a_fault() {
     let caller = client.handle();
     tokio::spawn(client.run());
     tokio::spawn(server.run());
-    assert_eq!(caller.call(7, Call::new(0, "anything"), &()).await, Ok(OwnedEnvelope::Fault));
+    assert_eq!(caller.call(7, Call::new(0, "anything"), &()).await, Ok(OwnedOutcome::Fault));
     let count: u64 = decode_ok(&caller.call(CHAT, Call::new(1, "count"), &()).await.unwrap()).unwrap();
     assert_eq!(count, 0, "the connection survives it");
 }
@@ -341,9 +341,9 @@ async fn an_async_end_talks_to_a_blocking_one_over_tcp() {
             peer: &mut P,
         ) -> Result<(), RuntimeError> {
             let p: TextParams = peer.format().decode(params)?;
-            let (envelope, fmt) = peer.call(EVENTS, Call::new(0, "message"), &p)?;
-            let shown: bool = match envelope {
-                Envelope::Ok(payload) => fmt.decode(payload)?,
+            let (outcome, fmt) = peer.call(EVENTS, Call::new(0, "message"), &p)?;
+            let shown: bool = match outcome {
+                Outcome::Ok(payload) => fmt.decode(payload)?,
                 _ => return Err(RuntimeError::Provider),
             };
             let mut body = Vec::new();

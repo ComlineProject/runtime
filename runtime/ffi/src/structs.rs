@@ -178,14 +178,14 @@ pub const COMLINE_EVENT_NAME_ESCAPED: u8 = 1 << 4;
 /// message for the peer. Call `comline_connection_start` to get it.
 pub const COMLINE_EVENT_SEND: u8 = 1 << 5;
 
-/// `comline_event.envelope` and `comline_connection_encode_reply`: the call
+/// `comline_event.outcome` and `comline_connection_encode_reply`: the call
 /// succeeded; the body is its result.
-pub const COMLINE_ENVELOPE_OK: u8 = 0;
+pub const COMLINE_OUTCOME_OK: u8 = 0;
 /// The call raised a schema error: `error_id` is its schema-global ordinal
 /// and the body its fields.
-pub const COMLINE_ENVELOPE_ERR: u8 = 1;
+pub const COMLINE_OUTCOME_ERR: u8 = 1;
 /// The provider failed outside the schema. No body and no ordinal.
-pub const COMLINE_ENVELOPE_FAULT: u8 = 2;
+pub const COMLINE_OUTCOME_FAULT: u8 = 2;
 
 /// What one fed frame means. Spans are offsets into the input passed to
 /// `comline_connection_feed`. A field not valid for the kind and flags is 0.
@@ -201,10 +201,10 @@ pub struct comline_event {
     pub protocol: u16,
     /// The call a request makes, without `COMLINE_EVENT_CALL_BY_NAME`.
     pub call_id: u16,
-    /// For a reply: `COMLINE_ENVELOPE_*`.
-    pub envelope: u8,
+    /// For a reply: `COMLINE_OUTCOME_*`.
+    pub outcome: u8,
     pub _reserved: u8,
-    /// For a reply with `COMLINE_ENVELOPE_ERR`: the schema-global ordinal.
+    /// For a reply with `COMLINE_OUTCOME_ERR`: the schema-global ordinal.
     pub error_id: u16,
     pub _reserved2: u16,
     /// The method's name, with `COMLINE_EVENT_CALL_BY_NAME`.
@@ -307,7 +307,7 @@ const _: () = {
     assert!(offset_of!(comline_event, flags) == 1);
     assert!(offset_of!(comline_event, protocol) == 2);
     assert!(offset_of!(comline_event, call_id) == 4);
-    assert!(offset_of!(comline_event, envelope) == 6);
+    assert!(offset_of!(comline_event, outcome) == 6);
     assert!(offset_of!(comline_event, _reserved) == 7);
     assert!(offset_of!(comline_event, error_id) == 8);
     assert!(offset_of!(comline_event, _reserved2) == 10);

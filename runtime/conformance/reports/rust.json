@@ -2,17 +2,17 @@
   "$schema": "../spec/specs/gen/report.schema.json",
   "runtime": "rust",
   "support": {
-    "envelope": {
+    "outcome": {
       "state": "supported",
       "proven_by": [
-        "envelope/ok",
-        "envelope/ok-empty",
-        "envelope/err",
-        "envelope/err-empty-body",
-        "envelope/fault",
-        "envelope/reject-empty",
-        "envelope/reject-unknown-tag",
-        "envelope/reject-truncated-err"
+        "outcome/ok",
+        "outcome/ok-empty",
+        "outcome/err",
+        "outcome/err-empty-body",
+        "outcome/fault",
+        "outcome/reject-empty",
+        "outcome/reject-unknown-tag",
+        "outcome/reject-truncated-err"
       ]
     },
     "format-json": {
@@ -347,7 +347,7 @@
         "framing-datagram/request-params-packed",
         "framing-datagram/reject-short-request",
         "framing-datagram/reject-short-response",
-        "framing-datagram/reject-response-without-envelope",
+        "framing-datagram/reject-response-without-outcome",
         "framing-datagram/accept-request-as-response"
       ]
     },
@@ -367,7 +367,7 @@
         "framing-datagram2/reject-reply-as-request",
         "framing-datagram2/reject-request-as-reply",
         "framing-datagram2/reject-short-request",
-        "framing-datagram2/reject-reply-without-envelope",
+        "framing-datagram2/reject-reply-without-outcome",
         "framing-datagram2/reject-response-as-request",
         "framing-datagram2/reject-request-as-response"
       ]
@@ -391,7 +391,7 @@
         "framing-datagram3/reject-reply-as-request",
         "framing-datagram3/reject-request-as-reply",
         "framing-datagram3/reject-short-request",
-        "framing-datagram3/reject-reply-without-envelope",
+        "framing-datagram3/reject-reply-without-outcome",
         "framing-datagram3/reject-response-as-request",
         "framing-datagram3/reject-request-as-response"
       ]

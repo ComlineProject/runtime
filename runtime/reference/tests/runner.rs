@@ -43,7 +43,7 @@ fn the_reference_process_passes_every_case() {
     }
 
     // One byte flipped in an encode answer fails the case, with a diff.
-    let case = corpus.case("envelope/err").unwrap();
+    let case = corpus.case("outcome/err").unwrap();
     let asked = questions(case);
     let mut answers: Vec<Answer> =
         comline_runtime_conformance::runner::Implementation::answer(&mut reference, &asked)

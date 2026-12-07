@@ -17,7 +17,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { Comline, Envelope, EventKind, Handshake, Status } from "../comline.mjs";
+import { Comline, Outcome, EventKind, Handshake, Status } from "../comline.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const TARGET = process.env.CARGO_TARGET_DIR || join(ROOT, "target");
@@ -127,7 +127,7 @@ test("a call that fits the regions is one crossing", () => {
     const reply = `{"jsonrpc":"2.0","result":${i},"id":${sent.requestId}}`;
     const fed = once("feed", () => conn.feed(reply));
     assert.equal(fed.event.kind, EventKind.REPLY);
-    once("encodeReply", () => conn.encodeReply(0, 9n, Envelope.OK, 0, "1", 256));
+    once("encodeReply", () => conn.encodeReply(0, 9n, Outcome.OK, 0, "1", 256));
     once("isWaiting", () => conn.isWaiting());
     once("abandon", () => conn.abandon(99n));
     once("nameHash", () => comline.nameHash("json@1"));
@@ -138,10 +138,10 @@ test("a call that fits the regions is one crossing", () => {
   // A call that needs more reserves once, then fits.
   const body = "1".repeat(100_000);
   const before = count.reserves;
-  const big = conn.encodeReply(0, 9n, Envelope.OK, 0, body, 100_100);
+  const big = conn.encodeReply(0, 9n, Outcome.OK, 0, body, 100_100);
   assert.equal(big.status, Status.OK);
   assert.equal(count.reserves - before, 2, "in and out, once each");
-  once("encodeReply, large again", () => conn.encodeReply(0, 9n, Envelope.OK, 0, body, 100_100));
+  once("encodeReply, large again", () => conn.encodeReply(0, 9n, Outcome.OK, 0, body, 100_100));
   conn.free();
 });
 
@@ -240,9 +240,9 @@ test("an encode into a caller's array gives the exact size when it's too small, 
   const into = conn.encodeRequestInto(dest, 0, 0, "app.Chat/send", true, "[1,2,3]");
   assert.equal(into.status, Status.OK);
   assert.equal(into.requestId, want.requestId + 1n, "the refusals took no id");
-  const reply = conn.encodeReply(0, 1n, Envelope.OK, 0, "[1]", 256);
+  const reply = conn.encodeReply(0, 1n, Outcome.OK, 0, "[1]", 256);
   const short = new Uint8Array(reply.written - 1);
-  assert.deepEqual(conn.encodeReplyInto(short, 0, 1n, Envelope.OK, 0, "[1]"), {
+  assert.deepEqual(conn.encodeReplyInto(short, 0, 1n, Outcome.OK, 0, "[1]"), {
     status: Status.BUFFER_TOO_SMALL,
     written: reply.written,
   });
@@ -269,7 +269,7 @@ test("an encode into a view of wasm memory is refused without entering the modul
       status: Status.ERR_INVALID_ARGUMENT,
       written: 0,
     }, what);
-    assert.deepEqual(conn.encodeReplyInto(dest, 0, 1n, Envelope.OK, 0, "x"), {
+    assert.deepEqual(conn.encodeReplyInto(dest, 0, 1n, Outcome.OK, 0, "x"), {
       status: Status.ERR_INVALID_ARGUMENT,
       written: 0,
     }, what);
@@ -305,7 +305,7 @@ test("a caller's array shares nothing with wasm memory after the encode", () => 
   const frame = dest.slice(0, first.written);
   // The regions are reused, and memory grows: the array keeps its frame.
   conn.encodeRequest(9, 9, "", false, "zzzzzzzz", 256);
-  conn.encodeReply(9, 1n, Envelope.OK, 0, new Uint8Array(100_000).fill(0xee), 100_100);
+  conn.encodeReply(9, 1n, Outcome.OK, 0, new Uint8Array(100_000).fill(0xee), 100_100);
   const big = open();
   comline.connectionNew({ framing: "datagram@2", handshake: Handshake.NONE, maxWaiting: 4_000_000 })
     .connection.free();

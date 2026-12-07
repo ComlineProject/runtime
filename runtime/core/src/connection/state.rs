@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 use serde::Serialize;
 
 use crate::contract::{
-    BufMut, Call, ConnectionFraming, Envelope, Frame, ProtocolNumber, Request, RuntimeError,
+    BufMut, Call, ConnectionFraming, Outcome, Frame, ProtocolNumber, Request, RuntimeError,
     WireFormat,
 };
 
@@ -23,7 +23,7 @@ pub enum Event<'f> {
     /// The reply to the innermost call this side is waiting on.
     Reply {
         request_id: u64,
-        envelope: Envelope<'f>,
+        outcome: Outcome<'f>,
     },
     /// A reply to a call nobody waits on any more (it timed out). Drop it.
     Stale,
@@ -184,7 +184,7 @@ impl State {
         framing: &F,
         protocol: ProtocolNumber,
         request_id: u64,
-        reply: &Envelope<'_>,
+        reply: &Outcome<'_>,
         out: &mut Vec<u8>,
     ) {
         out.clear();
@@ -219,7 +219,7 @@ impl State {
             }),
             Frame::Reply {
                 request_id,
-                envelope,
+                outcome,
                 ..
             } => {
                 if self.unordered {
@@ -228,7 +228,7 @@ impl State {
                             self.waiting.swap_remove(at);
                             Event::Reply {
                                 request_id,
-                                envelope,
+                                outcome,
                             }
                         }
                         None => Event::Stale,
@@ -238,7 +238,7 @@ impl State {
                     self.waiting.pop();
                     Ok(Event::Reply {
                         request_id,
-                        envelope,
+                        outcome,
                     })
                 } else if self.waiting.contains(&request_id) {
                     Err(RuntimeError::Framing)

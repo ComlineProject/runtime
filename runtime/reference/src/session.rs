@@ -18,7 +18,7 @@ use serde_json::{json, Map, Value as Json};
 
 use comline_runtime::connection::{Event, State};
 use comline_runtime::contract::{
-    BufMut, Call, ConnectionFraming, Datagram2Framing, Envelope, ProtocolNumber, RequestCall,
+    BufMut, Call, ConnectionFraming, Datagram2Framing, Outcome, ProtocolNumber, RequestCall,
     RuntimeError, WireFormat, FRAMING_DATAGRAM2, FRAMING_JSONRPC,
 };
 use comline_runtime::framing::JsonRpcFraming;
@@ -63,7 +63,7 @@ struct ReplyIn {
     protocol: ProtocolNumber,
     #[serde(with = "decimal")]
     request_id: u64,
-    envelope: Reply,
+    outcome: Reply,
 }
 
 /// Answers a `session` request's `input`: `Ok` with the reply's fields, or
@@ -125,15 +125,15 @@ fn run<F: ConnectionFraming>(ordered: bool, events: &[EventIn]) -> Vec<Json> {
                 json!({})
             }
             EventIn::Reply(r) => {
-                let envelope = match &r.envelope {
-                    Reply::Ok { payload } => Envelope::Ok(&payload.0),
-                    Reply::Err { id, body } => Envelope::Err {
+                let outcome = match &r.outcome {
+                    Reply::Ok { payload } => Outcome::Ok(&payload.0),
+                    Reply::Err { id, body } => Outcome::Err {
                         id: *id,
                         body: &body.0,
                     },
-                    Reply::Fault => Envelope::Fault,
+                    Reply::Fault => Outcome::Fault,
                 };
-                state.encode_reply(&framing, r.protocol, r.request_id, &envelope, &mut out);
+                state.encode_reply(&framing, r.protocol, r.request_id, &outcome, &mut out);
                 json!({ "frame": Hex(out.clone()) })
             }
         })
@@ -162,19 +162,19 @@ fn event_json(event: Event<'_>) -> Json {
         }
         Event::Reply {
             request_id,
-            envelope,
+            outcome,
         } => {
-            let envelope = match envelope {
-                Envelope::Ok(payload) => Reply::Ok {
+            let outcome = match outcome {
+                Outcome::Ok(payload) => Reply::Ok {
                     payload: Hex(payload.to_vec()),
                 },
-                Envelope::Err { id, body } => Reply::Err {
+                Outcome::Err { id, body } => Reply::Err {
                     id,
                     body: Hex(body.to_vec()),
                 },
-                Envelope::Fault => Reply::Fault,
+                Outcome::Fault => Reply::Fault,
             };
-            json!({ "reply": { "request_id": request_id.to_string(), "envelope": envelope } })
+            json!({ "reply": { "request_id": request_id.to_string(), "outcome": outcome } })
         }
         Event::Stale => json!("stale"),
     }

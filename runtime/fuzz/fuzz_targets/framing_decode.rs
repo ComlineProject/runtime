@@ -4,12 +4,12 @@
 
 //! Bytes through every frame decoder: `datagram@1` requests and responses,
 //! `datagram@2` frames, JSON-RPC requests, responses and connection frames,
-//! envelopes and the handshake. None may panic.
+//! outcomes and the handshake. None may panic.
 //!
 //! The binary frames are canonical: whatever decodes encodes back to exactly
 //! the bytes. Two decoders read a prefix and ignore what follows, in this
 //! runtime and in comline-typescript alike, so for them the re-encoding is
-//! that prefix: a `Fault` envelope (its tag alone; an `Ok` payload or `Err`
+//! that prefix: a `Fault` outcome (its tag alone; an `Ok` payload or `Err`
 //! body runs to the end, so those are exact) and the fixed-size handshake.
 //! JSON-RPC isn't (whitespace, member order, escapes), so a
 //! JSON-RPC response or reply is re-encoded and decoded again instead, and
@@ -22,7 +22,7 @@
 #![no_main]
 
 use comline_runtime::contract::{
-    ConnectionFraming, Datagram2Framing, DatagramFraming, Envelope, Frame, Framing, HandshakeFrame,
+    ConnectionFraming, Datagram2Framing, DatagramFraming, Outcome, Frame, Framing, HandshakeFrame,
     Request, RequestCall,
 };
 use comline_runtime::framing::JsonRpcFraming;
@@ -49,18 +49,18 @@ fn varint(mut value: u16, out: &mut Vec<u8>) {
     out.push(value as u8);
 }
 
-fn response(f: &impl Framing, request_id: u64, envelope: &Envelope) -> Vec<u8> {
+fn response(f: &impl Framing, request_id: u64, outcome: &Outcome) -> Vec<u8> {
     let mut out = Vec::new();
-    match *envelope {
-        Envelope::Ok(payload) => f.encode_response_ok(request_id, payload, &mut out),
-        Envelope::Err { id, body } => f.encode_response_err(request_id, id, body, &mut out),
-        Envelope::Fault => f.encode_response_fault(request_id, &mut out),
+    match *outcome {
+        Outcome::Ok(payload) => f.encode_response_ok(request_id, payload, &mut out),
+        Outcome::Err { id, body } => f.encode_response_err(request_id, id, body, &mut out),
+        Outcome::Fault => f.encode_response_fault(request_id, &mut out),
     }
     out
 }
 
 /// `out` is all of `bytes`, or for a decoder that reads a prefix (a fault
-/// envelope, the handshake), the start of it.
+/// outcome, the handshake), the start of it.
 fn reencodes(out: &[u8], bytes: &[u8], prefix_only: bool, what: &dyn std::fmt::Debug) {
     if prefix_only {
         assert!(bytes.starts_with(out), "{what:?} re-encodes as {out:02x?}");
@@ -81,25 +81,25 @@ fn payload_stays_inside(bytes: &[u8]) {
     }
     frame.clear();
     Framing::encode_response_ok(&f, 42, bytes, &mut frame);
-    if let Some((id, envelope)) = Framing::decode_response(&f, &frame) {
+    if let Some((id, outcome)) = Framing::decode_response(&f, &frame) {
         assert_eq!(id, 42, "{frame:?}");
-        assert!(matches!(envelope, Envelope::Ok(_)), "{frame:?}");
+        assert!(matches!(outcome, Outcome::Ok(_)), "{frame:?}");
     }
     frame.clear();
     Framing::encode_response_err(&f, 42, 2, bytes, &mut frame);
-    if let Some((id, envelope)) = Framing::decode_response(&f, &frame) {
+    if let Some((id, outcome)) = Framing::decode_response(&f, &frame) {
         assert_eq!(id, 42, "{frame:?}");
-        assert!(matches!(envelope, Envelope::Err { id: 2, .. }), "{frame:?}");
+        assert!(matches!(outcome, Outcome::Err { id: 2, .. }), "{frame:?}");
     }
 }
 
 fuzz_target!(|bytes: &[u8]| {
     payload_stays_inside(bytes);
 
-    if let Some(envelope) = Envelope::decode(bytes) {
+    if let Some(outcome) = Outcome::decode(bytes) {
         let mut out = Vec::new();
-        envelope.encode(&mut out);
-        reencodes(&out, bytes, envelope == Envelope::Fault, &envelope);
+        outcome.encode(&mut out);
+        reencodes(&out, bytes, outcome == Outcome::Fault, &outcome);
     }
 
     if let Some(frame) = HandshakeFrame::decode(bytes) {
@@ -113,9 +113,9 @@ fuzz_target!(|bytes: &[u8]| {
         request_head(request.call, &request, &mut out);
         assert_eq!(out, bytes, "datagram@1 request {request:?}");
     }
-    if let Some((request_id, envelope)) = DatagramFraming.decode_response(bytes) {
-        let out = response(&DatagramFraming, request_id, &envelope);
-        reencodes(&out, bytes, envelope == Envelope::Fault, &envelope);
+    if let Some((request_id, outcome)) = DatagramFraming.decode_response(bytes) {
+        let out = response(&DatagramFraming, request_id, &outcome);
+        reencodes(&out, bytes, outcome == Outcome::Fault, &outcome);
     }
 
     match Datagram2Framing.decode(bytes) {
@@ -133,41 +133,41 @@ fuzz_target!(|bytes: &[u8]| {
         Some(Frame::Reply {
             protocol,
             request_id,
-            envelope,
+            outcome,
         }) => {
             let protocol = protocol.expect("datagram@2 carries the protocol");
             let mut out = Vec::new();
-            Datagram2Framing.encode_reply(protocol, request_id, &envelope, &mut out);
-            reencodes(&out, bytes, envelope == Envelope::Fault, &envelope);
+            Datagram2Framing.encode_reply(protocol, request_id, &outcome, &mut out);
+            reencodes(&out, bytes, outcome == Outcome::Fault, &outcome);
         }
         None => {}
     }
 
     let jsonrpc = JsonRpcFraming;
     let _ = jsonrpc.decode_request(bytes);
-    if let Some((request_id, envelope)) = jsonrpc.decode_response(bytes) {
-        let out = response(&jsonrpc, request_id, &envelope);
+    if let Some((request_id, outcome)) = jsonrpc.decode_response(bytes) {
+        let out = response(&jsonrpc, request_id, &outcome);
         assert_eq!(
             jsonrpc.decode_response(&out),
-            Some((request_id, envelope)),
-            "jsonrpc response {envelope:?} re-encoded as {:?}",
+            Some((request_id, outcome)),
+            "jsonrpc response {outcome:?} re-encoded as {:?}",
             String::from_utf8_lossy(&out)
         );
     }
     if let Some(Frame::Reply {
         protocol,
         request_id,
-        envelope,
+        outcome,
     }) = ConnectionFraming::decode(&jsonrpc, bytes)
     {
         let mut out = Vec::new();
-        jsonrpc.encode_reply(protocol.unwrap_or(0), request_id, &envelope, &mut out);
+        jsonrpc.encode_reply(protocol.unwrap_or(0), request_id, &outcome, &mut out);
         assert_eq!(
             ConnectionFraming::decode(&jsonrpc, &out),
             Some(Frame::Reply {
                 protocol,
                 request_id,
-                envelope
+                outcome
             }),
             "jsonrpc reply re-encoded as {:?}",
             String::from_utf8_lossy(&out)

@@ -3,9 +3,9 @@ use std::collections::{BTreeSet, VecDeque};
 use super::abi::{Encoded, Fed, Ffi};
 use super::reference::{Fr, Reference};
 use super::status::{bit, statuses};
-use super::{Cap, Config, Hello, Op, Ours, PeerEnvelope, Theirs, PLENTY};
+use super::{Cap, Config, Hello, Op, Ours, PeerOutcome, Theirs, PLENTY};
 use comline_runtime::contract::{
-    ConnectionFraming, Datagram2Framing, Datagram3Framing, Envelope, HandshakeFrame,
+    ConnectionFraming, Datagram2Framing, Datagram3Framing, Outcome, HandshakeFrame,
     FRAMING_DATAGRAM2, FRAMING_DATAGRAM3, FRAMING_JSONRPC,
 };
 use comline_runtime::framing::JsonRpcFraming;
@@ -25,7 +25,7 @@ enum Encode<'a> {
     Reply {
         protocol: u16,
         request_id: u64,
-        envelope: u8,
+        outcome: u8,
         error_id: u16,
         body: &'a [u8],
     },
@@ -128,7 +128,7 @@ impl Run {
             Op::Answer {
                 protocol,
                 to,
-                envelope,
+                outcome,
                 error_id,
                 body,
                 cap,
@@ -144,7 +144,7 @@ impl Run {
                     Encode::Reply {
                         protocol: *protocol,
                         request_id,
-                        envelope: *envelope,
+                        outcome: *outcome,
                         error_id: *error_id,
                         body,
                     },
@@ -256,18 +256,18 @@ impl Run {
             Op::PeerReply {
                 to,
                 protocol,
-                envelope,
+                outcome,
                 body,
             } => {
                 let id = self.resolve(*to);
-                let envelope = match envelope {
-                    PeerEnvelope::Ok => Envelope::Ok(body),
-                    PeerEnvelope::Err(id) => Envelope::Err { id: *id, body },
-                    PeerEnvelope::Fault => Envelope::Fault,
+                let outcome = match outcome {
+                    PeerOutcome::Ok => Outcome::Ok(body),
+                    PeerOutcome::Err(id) => Outcome::Err { id: *id, body },
+                    PeerOutcome::Fault => Outcome::Fault,
                 };
                 let mut frame = Vec::new();
                 framed!(self.fr, |f| f
-                    .encode_reply(*protocol, id, &envelope, &mut frame));
+                    .encode_reply(*protocol, id, &outcome, &mut frame));
                 self.send(frame);
                 Ok(())
             }
@@ -369,12 +369,12 @@ impl Run {
             Encode::Reply {
                 protocol,
                 request_id,
-                envelope,
+                outcome,
                 error_id,
                 body,
             } => self
                 .ffi
-                .reply(protocol, request_id, envelope, error_id, body, cap)?,
+                .reply(protocol, request_id, outcome, error_id, body, cap)?,
         };
         self.check_encoded(what, &got)
             .map_err(|e| format!("cap {cap}: {e}: {got:?}"))?;
@@ -391,10 +391,10 @@ impl Run {
                 Encode::Reply {
                     protocol,
                     request_id,
-                    envelope,
+                    outcome,
                     error_id,
                     body,
-                } => reference.reply(protocol, request_id, envelope, error_id, body, cap),
+                } => reference.reply(protocol, request_id, outcome, error_id, body, cap),
             };
             same_encoded(what, &got, &want).map_err(|e| format!("cap {cap}: {e}"))?;
         }
@@ -429,9 +429,9 @@ impl Run {
                 expects_reply,
                 ..
             } => std::str::from_utf8(name).is_err() || expects_reply > 1,
-            Encode::Reply { envelope, body, .. } => {
-                envelope > COMLINE_ENVELOPE_FAULT
-                    || (envelope == COMLINE_ENVELOPE_FAULT && !body.is_empty())
+            Encode::Reply { outcome, body, .. } => {
+                outcome > COMLINE_OUTCOME_FAULT
+                    || (outcome == COMLINE_OUTCOME_FAULT && !body.is_empty())
             }
         };
         if bad_argument {
@@ -709,7 +709,7 @@ fn check_event(ev: &comline_event, fr: Fr) -> Result<(), String> {
     // A span the event carries lies inside the frame; one it doesn't is 0.
     let has_name = ev.kind == COMLINE_EVENT_REQUEST && ev.flags & COMLINE_EVENT_CALL_BY_NAME != 0;
     let has_body = matches!(ev.kind, COMLINE_EVENT_REQUEST | COMLINE_EVENT_REPLY)
-        && ev.envelope != COMLINE_ENVELOPE_FAULT
+        && ev.outcome != COMLINE_OUTCOME_FAULT
         && ev.flags & COMLINE_EVENT_BODY_ABSENT == 0;
     for (span, carried, what) in [
         (ev.call_name, has_name, "name"),
@@ -725,13 +725,13 @@ fn check_event(ev: &comline_event, fr: Fr) -> Result<(), String> {
     match ev.kind {
         COMLINE_EVENT_HANDSHAKE_OK => ensure!(
             ev.flags == 0
-                && (ev.protocol, ev.call_id, ev.envelope, ev.error_id) == (0, 0, 0, 0)
+                && (ev.protocol, ev.call_id, ev.outcome, ev.error_id) == (0, 0, 0, 0)
                 && (ev.call_name, ev.body, ev.request_id) == (none, none, 0),
             "a handshake event with request or reply fields"
         ),
         COMLINE_EVENT_REQUEST => {
             ensure!(
-                (ev.envelope, ev.error_id, ev.capabilities) == (0, 0, 0),
+                (ev.outcome, ev.error_id, ev.capabilities) == (0, 0, 0),
                 "a request with reply fields"
             );
             let by_name = ev.flags & COMLINE_EVENT_CALL_BY_NAME != 0;
@@ -777,14 +777,14 @@ fn check_event(ev: &comline_event, fr: Fr) -> Result<(), String> {
                 (ev.protocol, ev.call_id, ev.call_name, ev.capabilities) == (0, 0, none, 0),
                 "a reply with request fields"
             );
-            match ev.envelope {
-                COMLINE_ENVELOPE_OK => ensure!(ev.error_id == 0, "an ok reply's error id"),
-                COMLINE_ENVELOPE_ERR => {}
-                COMLINE_ENVELOPE_FAULT => ensure!(
+            match ev.outcome {
+                COMLINE_OUTCOME_OK => ensure!(ev.error_id == 0, "an ok reply's error id"),
+                COMLINE_OUTCOME_ERR => {}
+                COMLINE_OUTCOME_FAULT => ensure!(
                     ev.error_id == 0 && ev.body == none && ev.flags == 0,
                     "a fault with a body or an error id"
                 ),
-                other => return Err(format!("envelope {other}")),
+                other => return Err(format!("outcome {other}")),
             }
             ensure!(
                 ev.flags & COMLINE_EVENT_BODY_ABSENT == 0 || ev.body == none,

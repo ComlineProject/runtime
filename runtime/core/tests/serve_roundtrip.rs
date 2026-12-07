@@ -7,7 +7,7 @@
 use std::thread;
 
 use comline_runtime::contract::{
-    Call, DatagramFraming, Dispatch, Envelope, Framing, Kind, Reply, RuntimeError, WireFormat,
+    Call, DatagramFraming, Dispatch, Outcome, Framing, Kind, Reply, RuntimeError, WireFormat,
 };
 use comline_runtime::format::MsgPack;
 use comline_runtime::serve::Server;
@@ -90,13 +90,13 @@ fn a_call_round_trips_over_the_transport() {
     // client: read the response
     let mut frame = Vec::new();
     client.recv(&mut frame).unwrap();
-    let (request_id, envelope) = DatagramFraming.decode_response(&frame).unwrap();
+    let (request_id, outcome) = DatagramFraming.decode_response(&frame).unwrap();
     assert_eq!(request_id, 1);
 
-    let reply: String = match envelope {
-        Envelope::Ok(payload) => MsgPack.decode(payload).unwrap(),
-        Envelope::Err { .. } => panic!("unexpected error frame"),
-        Envelope::Fault => panic!("unexpected fault frame"),
+    let reply: String = match outcome {
+        Outcome::Ok(payload) => MsgPack.decode(payload).unwrap(),
+        Outcome::Err { .. } => panic!("unexpected error frame"),
+        Outcome::Fault => panic!("unexpected fault frame"),
     };
     assert_eq!(reply, "hi, world");
 
@@ -139,17 +139,17 @@ fn an_unknown_call_is_answered_with_a_fault_and_the_loop_survives() {
     client.recv(&mut frame).unwrap();
     assert_eq!(
         DatagramFraming.decode_response(&frame),
-        Some((1, Envelope::Fault)),
+        Some((1, Outcome::Fault)),
     );
 
     // The connection is still good.
     client.send(&frame_for(0, 2)).unwrap();
     frame.clear();
     client.recv(&mut frame).unwrap();
-    let (request_id, envelope) = DatagramFraming.decode_response(&frame).unwrap();
+    let (request_id, outcome) = DatagramFraming.decode_response(&frame).unwrap();
     assert_eq!(request_id, 2);
-    let reply: String = match envelope {
-        Envelope::Ok(payload) => MsgPack.decode(payload).unwrap(),
+    let reply: String = match outcome {
+        Outcome::Ok(payload) => MsgPack.decode(payload).unwrap(),
         other => panic!("expected a reply, got {other:?}"),
     };
     assert_eq!(reply, "hi, world");
@@ -182,7 +182,7 @@ fn undecodable_params_are_answered_with_a_fault() {
     client.recv(&mut frame).unwrap();
     assert_eq!(
         DatagramFraming.decode_response(&frame),
-        Some((4, Envelope::Fault)),
+        Some((4, Outcome::Fault)),
     );
 
     drop(client);

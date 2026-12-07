@@ -1,14 +1,14 @@
 use core::fmt;
 
 /// Infrastructure failure on a call — everything that is *not* a
-/// schema-declared error. Schema errors travel in the [`Envelope`] and are
+/// schema-declared error. Schema errors travel in the [`Outcome`] and are
 /// reconstructed by generated code; a mismatch, a dead transport, or an
 /// ordinal this side does not know lands here.
 ///
 /// Deliberately lifetime-free and `'static`: it can be stored and logged
 /// without borrowing the receive buffer.
 ///
-/// [`Envelope`]: crate::contract::Envelope
+/// [`Outcome`]: crate::contract::Outcome
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum RuntimeError {

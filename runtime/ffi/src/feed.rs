@@ -1,14 +1,14 @@
 use crate::{
     body_span, comline_connection, comline_event, comline_status, feed_comline2, input, name_span,
-    span_in, status_of, with_conn, COMLINE_ENVELOPE_ERR, COMLINE_ENVELOPE_FAULT,
-    COMLINE_ENVELOPE_OK, COMLINE_ERR_FRAME_TOO_LARGE, COMLINE_ERR_INVALID_ARGUMENT,
+    span_in, status_of, with_conn, COMLINE_OUTCOME_ERR, COMLINE_OUTCOME_FAULT,
+    COMLINE_OUTCOME_OK, COMLINE_ERR_FRAME_TOO_LARGE, COMLINE_ERR_INVALID_ARGUMENT,
     COMLINE_EVENT_CALL_BY_NAME, COMLINE_EVENT_HANDSHAKE_OK, COMLINE_EVENT_HAS_PROTOCOL,
     COMLINE_EVENT_ONE_WAY, COMLINE_EVENT_REPLY, COMLINE_EVENT_REQUEST, COMLINE_EVENT_STALE,
     COMLINE_NEED_MORE, COMLINE_OK,
 };
 use comline_runtime::connection::Event;
 use comline_runtime::contract::stream::{self, Split};
-use comline_runtime::contract::{Datagram2Framing, Datagram3Framing, Envelope, RequestCall};
+use comline_runtime::contract::{Datagram2Framing, Datagram3Framing, Outcome, RequestCall};
 use comline_runtime::framing::JsonRpcFraming;
 
 /// Feed received bytes and get the event for the next frame. One frame per
@@ -171,22 +171,22 @@ pub(crate) fn feed(
         }
         Event::Reply {
             request_id,
-            envelope,
+            outcome,
         } => {
             ev.kind = COMLINE_EVENT_REPLY;
             ev.request_id = request_id;
-            let body = match envelope {
-                Envelope::Ok(payload) => {
-                    ev.envelope = COMLINE_ENVELOPE_OK;
+            let body = match outcome {
+                Outcome::Ok(payload) => {
+                    ev.outcome = COMLINE_OUTCOME_OK;
                     Some(payload)
                 }
-                Envelope::Err { id, body } => {
-                    ev.envelope = COMLINE_ENVELOPE_ERR;
+                Outcome::Err { id, body } => {
+                    ev.outcome = COMLINE_OUTCOME_ERR;
                     ev.error_id = id;
                     Some(body)
                 }
-                Envelope::Fault => {
-                    ev.envelope = COMLINE_ENVELOPE_FAULT;
+                Outcome::Fault => {
+                    ev.outcome = COMLINE_OUTCOME_FAULT;
                     None
                 }
             };

@@ -23,7 +23,7 @@ fn datagram_response_round_trips() {
     let f = DatagramFraming;
     let mut ok = Vec::new();
     f.encode_response_ok(7, b"payload", &mut ok);
-    assert_eq!(f.decode_response(&ok), Some((7, Envelope::Ok(b"payload"))));
+    assert_eq!(f.decode_response(&ok), Some((7, Outcome::Ok(b"payload"))));
 
     let mut err = Vec::new();
     f.encode_response_err(7, 2, b"fields", &mut err);
@@ -31,7 +31,7 @@ fn datagram_response_round_trips() {
         f.decode_response(&err),
         Some((
             7,
-            Envelope::Err {
+            Outcome::Err {
                 id: 2,
                 body: b"fields"
             }
@@ -40,7 +40,7 @@ fn datagram_response_round_trips() {
 
     let mut fault = Vec::new();
     f.encode_response_fault(7, &mut fault);
-    assert_eq!(f.decode_response(&fault), Some((7, Envelope::Fault)));
+    assert_eq!(f.decode_response(&fault), Some((7, Outcome::Fault)));
 }
 #[test]
 fn varints_round_trip_in_their_shortest_form() {
@@ -64,23 +64,23 @@ fn varints_round_trip_in_their_shortest_form() {
 #[test]
 fn a_reply_round_trips() {
     let f = Datagram2Framing;
-    for envelope in [
-        Envelope::Ok(b"payload"),
-        Envelope::Err {
+    for outcome in [
+        Outcome::Ok(b"payload"),
+        Outcome::Err {
             id: 2,
             body: b"fields",
         },
-        Envelope::Fault,
+        Outcome::Fault,
     ] {
         let mut frame = Vec::new();
-        f.encode_reply(200, 7, &envelope, &mut frame);
+        f.encode_reply(200, 7, &outcome, &mut frame);
         assert_eq!(frame[0], KIND_REPLY);
         assert_eq!(
             f.decode(&frame),
             Some(Frame::Reply {
                 protocol: Some(200),
                 request_id: 7,
-                envelope
+                outcome
             })
         );
     }
@@ -130,9 +130,9 @@ fn a_datagram3_request_round_trips_by_numbers() {
         "overlong function"
     );
     let mut reply = Vec::new();
-    f.encode_reply(1, 7, &Envelope::Fault, &mut reply);
+    f.encode_reply(1, 7, &Outcome::Fault, &mut reply);
     let mut two = Vec::new();
-    Datagram2Framing.encode_reply(1, 7, &Envelope::Fault, &mut two);
+    Datagram2Framing.encode_reply(1, 7, &Outcome::Fault, &mut two);
     assert_eq!(reply, two, "replies are datagram@2's");
 }
 
@@ -145,6 +145,6 @@ fn malformed_frames_are_rejected() {
     assert_eq!(
         f.decode(&[KIND_REPLY, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
         None,
-        "no envelope"
+        "no outcome"
     );
 }

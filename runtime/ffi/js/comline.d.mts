@@ -70,7 +70,7 @@ export declare const EventFlag: Readonly<{
   NAME_ESCAPED: 16;
   SEND: 32;
 }>;
-export declare const Envelope: Readonly<{ OK: 0; ERR: 1; FAULT: 2 }>;
+export declare const Outcome: Readonly<{ OK: 0; ERR: 1; FAULT: 2 }>;
 
 export declare const DEFAULT_MAX_FRAME: number;
 export declare const MAX_FRAME_CEILING: number;
@@ -128,7 +128,7 @@ export interface Event {
   flags: number;
   protocol: number;
   callId: number;
-  envelope: number;
+  outcome: number;
   errorId: number;
   callName: Span;
   body: Span;
@@ -206,10 +206,10 @@ export type EncodeBoundArgs = {
     }
   | {
       kind: "reply";
-      envelope: number;
+      outcome: number;
       /** `jsonrpc@1`: the request id answered; 20 digits without it. */
       requestId?: bigint | number;
-      /** `jsonrpc@1`, `Envelope.ERR`: the error id; 5 digits without it. */
+      /** `jsonrpc@1`, `Outcome.ERR`: the error id; 5 digits without it. */
       errorId?: number;
     }
 );
@@ -294,14 +294,14 @@ export declare class Connection {
     dest: Uint8Array,
     protocol: number,
     requestId: bigint | number,
-    envelope: number,
+    outcome: number,
     errorId: number,
     body: Bytes,
   ): { status: Status; written: number };
   encodeReply(
     protocol: number,
     requestId: bigint | number,
-    envelope: number,
+    outcome: number,
     errorId: number,
     body: Bytes,
     cap: number,

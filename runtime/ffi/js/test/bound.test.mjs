@@ -6,7 +6,7 @@
 // names with every control character, quotes, backslashes and non-ASCII
 // (as strings, lone surrogates included, and as bytes), protocols and ids
 // across their ranges (reply ids up to `u64::MAX`), bodies of 0 to 70000
-// bytes, both framings, both kinds and every envelope, in message and
+// bytes, both framings, both kinds and every outcome, in message and
 // stream mode.
 //
 // Each encode is checked twice. Given everything the frame holds, the bound
@@ -36,7 +36,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { Envelope, Handshake, Status, encodeBound, instantiateSync } from "../comline.mjs";
+import { Outcome, Handshake, Status, encodeBound, instantiateSync } from "../comline.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const TARGET = process.env.CARGO_TARGET_DIR || join(ROOT, "target");
@@ -129,7 +129,7 @@ function caseOf(r) {
   }
   return {
     framing, stream, kind, bodyLen, protocol,
-    envelope: r.pick([Envelope.OK, Envelope.ERR, Envelope.FAULT]),
+    outcome: r.pick([Outcome.OK, Outcome.ERR, Outcome.FAULT]),
     errorId: u16Of(r),
     requestId: idOf(r),
   };
@@ -158,7 +158,7 @@ function checkCase(c, bound, slack) {
     unordered: true,
   });
   try {
-    const body = c.envelope === Envelope.FAULT ? new Uint8Array(0) : bodyOf(c.bodyLen);
+    const body = c.outcome === Outcome.FAULT ? new Uint8Array(0) : bodyOf(c.bodyLen);
     const shape = { framing: c.framing, stream: c.stream, kind: c.kind, bodyLen: body.length };
     let exact;
     let loose;
@@ -172,9 +172,9 @@ function checkCase(c, bound, slack) {
       loose = bound({ ...shape, nameLen: utf8Len(c.name) });
       encode = (cap) => conn.encodeRequest(c.protocol, c.callId, c.name, c.expectsReply, body, cap);
     } else {
-      exact = bound({ ...shape, protocol: c.protocol, envelope: c.envelope, errorId: c.errorId, requestId: c.requestId });
-      loose = bound({ ...shape, envelope: c.envelope });
-      encode = (cap) => conn.encodeReply(c.protocol, c.requestId, c.envelope, c.errorId, body, cap);
+      exact = bound({ ...shape, protocol: c.protocol, outcome: c.outcome, errorId: c.errorId, requestId: c.requestId });
+      loose = bound({ ...shape, outcome: c.outcome });
+      encode = (cap) => conn.encodeReply(c.protocol, c.requestId, c.outcome, c.errorId, body, cap);
     }
     // At the loose bound: it must fit the first time.
     const encoded = encode(loose);

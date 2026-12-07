@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use serde_json::value::RawValue;
 
-use crate::contract::{Envelope, MethodName};
+use crate::contract::{Outcome, MethodName};
 
 #[derive(Deserialize)]
 pub(super) struct ErrIn<'a> {
@@ -109,14 +109,14 @@ pub(super) fn one_outcome(result: Option<&RawValue>, error: Option<&ErrIn<'_>>) 
     }
 }
 
-/// A response's envelope, from its `result` or `error`.
-pub(super) fn envelope_of<'f>(
+/// A response's outcome, from its `result` or `error`.
+pub(super) fn outcome_of<'f>(
     result: Option<&'f RawValue>,
     error: Option<ErrIn<'f>>,
-) -> Envelope<'f> {
+) -> Outcome<'f> {
     match error {
         Some(e) => match u16::try_from(e.code) {
-            Ok(id) => Envelope::Err {
+            Ok(id) => Outcome::Err {
                 id,
                 body: e.data.map(|d| d.get().as_bytes()).unwrap_or(b"null"),
             },
@@ -124,10 +124,10 @@ pub(super) fn envelope_of<'f>(
             // outside that — JSON-RPC's reserved negatives, `-32603` among
             // them, or a code too wide to be an ordinal — is not a schema
             // error this wire can name, so it is a fault.
-            Err(_) => Envelope::Fault,
+            Err(_) => Outcome::Fault,
         },
         // A `null` result is given as the same static bytes as absent data.
-        None => Envelope::Ok(match result {
+        None => Outcome::Ok(match result {
             Some(result) if result.get() != "null" => result.get().as_bytes(),
             _ => b"null",
         }),

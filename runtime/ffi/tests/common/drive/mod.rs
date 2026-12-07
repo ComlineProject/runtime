@@ -46,7 +46,7 @@
 //! way a Rust host would: sizes from encoding into a `Vec`, the stream
 //! prefix read by hand. Each call must give the same status, bytes,
 //! `*written`, request id, `*consumed` and event (kind, flags, ids,
-//! envelope, and spans at the same offsets). Where the ABI doesn't say
+//! outcome, and spans at the same offsets). Where the ABI doesn't say
 //! which of two refusals wins (a bad argument on a connection that isn't
 //! open, say), either is taken.
 
@@ -150,9 +150,9 @@ pub enum Hello {
     Trailing(u8),
 }
 
-/// A reply's envelope, as the peer writes it.
+/// A reply's outcome, as the peer writes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PeerEnvelope {
+pub enum PeerOutcome {
     Ok,
     Err(u16),
     Fault,
@@ -172,11 +172,11 @@ pub enum Op {
         body: Vec<u8>,
         cap: Cap,
     },
-    /// `comline_connection_encode_reply`; `envelope` as it is.
+    /// `comline_connection_encode_reply`; `outcome` as it is.
     Answer {
         protocol: u16,
         to: Theirs,
-        envelope: u8,
+        outcome: u8,
         error_id: u16,
         body: Vec<u8>,
         cap: Cap,
@@ -201,7 +201,7 @@ pub enum Op {
     PeerReply {
         to: Ours,
         protocol: u16,
-        envelope: PeerEnvelope,
+        outcome: PeerOutcome,
         body: Vec<u8>,
     },
     /// The peer sends these bytes: as a frame (behind a length prefix in
@@ -349,7 +349,7 @@ pub fn exchange() -> Vec<Op> {
         Op::Answer {
             protocol: 0,
             to: Theirs::Received(0),
-            envelope: COMLINE_ENVELOPE_ERR,
+            outcome: COMLINE_OUTCOME_ERR,
             error_id: 5,
             body: b"{}".to_vec(),
             cap: Cap::Plenty,
@@ -357,13 +357,13 @@ pub fn exchange() -> Vec<Op> {
         Op::PeerReply {
             to: Ours::Waiting(0),
             protocol: 1,
-            envelope: PeerEnvelope::Ok,
+            outcome: PeerOutcome::Ok,
             body: b"true".to_vec(),
         },
         Op::PeerReply {
             to: Ours::Spent(0),
             protocol: 1,
-            envelope: PeerEnvelope::Fault,
+            outcome: PeerOutcome::Fault,
             body: Vec::new(),
         },
         Op::Deliver(0),

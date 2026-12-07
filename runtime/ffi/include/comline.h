@@ -260,21 +260,21 @@
 #define COMLINE_EVENT_SEND (1 << 5)
 
 /*
- `comline_event.envelope` and `comline_connection_encode_reply`: the call
+ `comline_event.outcome` and `comline_connection_encode_reply`: the call
  succeeded; the body is its result.
  */
-#define COMLINE_ENVELOPE_OK 0
+#define COMLINE_OUTCOME_OK 0
 
 /*
  The call raised a schema error: `error_id` is its schema-global ordinal
  and the body its fields.
  */
-#define COMLINE_ENVELOPE_ERR 1
+#define COMLINE_OUTCOME_ERR 1
 
 /*
  The provider failed outside the schema. No body and no ordinal.
  */
-#define COMLINE_ENVELOPE_FAULT 2
+#define COMLINE_OUTCOME_FAULT 2
 
 /*
  One end of a connection. Opaque: made by `comline_connection_new`, freed
@@ -432,12 +432,12 @@ typedef struct comline_event {
    */
   uint16_t call_id;
   /*
-   For a reply: `COMLINE_ENVELOPE_*`.
+   For a reply: `COMLINE_OUTCOME_*`.
    */
-  uint8_t envelope;
+  uint8_t outcome;
   uint8_t _reserved;
   /*
-   For a reply with `COMLINE_ENVELOPE_ERR`: the schema-global ordinal.
+   For a reply with `COMLINE_OUTCOME_ERR`: the schema-global ordinal.
    */
   uint16_t error_id;
   uint16_t _reserved2;
@@ -805,9 +805,9 @@ comline_status comline_connection_encode_request(struct comline_connection *conn
 
 /*
  Frame the reply to a request this side was given, with its length prefix
- in stream mode. `envelope` is `COMLINE_ENVELOPE_OK` (`body` is the
- result), `COMLINE_ENVELOPE_ERR` (`error_id` is the schema-global ordinal,
- `body` the error's fields) or `COMLINE_ENVELOPE_FAULT` (no body:
+ in stream mode. `outcome` is `COMLINE_OUTCOME_OK` (`body` is the
+ result), `COMLINE_OUTCOME_ERR` (`error_id` is the schema-global ordinal,
+ `body` the error's fields) or `COMLINE_OUTCOME_FAULT` (no body:
  `body_len` must be 0).
 
  **What each framing reads:** `datagram@2` and `datagram@3` write `protocol`
@@ -827,7 +827,7 @@ comline_status comline_connection_encode_request(struct comline_connection *conn
 comline_status comline_connection_encode_reply(struct comline_connection *conn,
                                                uint16_t protocol,
                                                uint64_t request_id,
-                                               uint8_t envelope,
+                                               uint8_t outcome,
                                                uint16_t error_id,
                                                const uint8_t *body,
                                                size_t body_len,

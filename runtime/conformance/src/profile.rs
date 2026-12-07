@@ -496,7 +496,7 @@ fn carries_error(case: &Case) -> bool {
             Input::Response(Framed::Full(ResponseIn {
                 reply: Reply::Err { .. },
                 ..
-            })) | Input::Envelope(Some(Reply::Err { .. }))
+            })) | Input::Outcome(Some(Reply::Err { .. }))
         )
 }
 
@@ -856,7 +856,7 @@ mod tests {
         assert!(!shown(Calls::ById, &case(selector, &[1], Expect::Reject)));
         assert!(fact_shown(Fact::Calls(Calls::ById), &[]).is_err());
 
-        let reply = |kind: serde_json::Value| Input::parse(Op::Envelope, &kind).unwrap();
+        let reply = |kind: serde_json::Value| Input::parse(Op::Outcome, &kind).unwrap();
         let err = reply(json!({ "kind": "err", "id": 1, "body": "" }));
         let errors = Fact::Errors(Errors::ByOrdinal);
         assert!(fact_shown(errors, &[&case(err, &[1], Expect::Exact)]).is_ok());

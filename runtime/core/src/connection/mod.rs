@@ -89,7 +89,7 @@ mod tests;
 
 #[cfg(feature = "async")]
 pub use asynchronous::{
-    Answer, AsyncConnection, AsyncDispatch, AsyncHandle, AsyncPeer, BoxFuture, OwnedEnvelope, Timer,
+    Answer, AsyncConnection, AsyncDispatch, AsyncHandle, AsyncPeer, BoxFuture, OwnedOutcome, Timer,
 };
 pub use blocking::{Connection, Handle};
 pub use extensions::Extensions;

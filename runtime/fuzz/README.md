@@ -38,7 +38,7 @@ cargo +nightly fuzz run --fuzz-dir runtime/fuzz decode_no_panic -- \
 |---|---|---|
 | `decode_no_panic` | a format, a type, bytes | `decode_typed` never panics, stays within the memory limits, and anything it accepts passes `check` |
 | `packed_canonical` | a type, bytes | bytes that decode as the type in `packed@1` re-encode to exactly themselves |
-| `framing_decode` | bytes | through `datagram@1` request and response decode, `datagram@2`, JSON-RPC request, response and connection decode, `Envelope::decode` and `HandshakeFrame::decode`; no panic, and see below |
+| `framing_decode` | bytes | through `datagram@1` request and response decode, `datagram@2`, JSON-RPC request, response and connection decode, `Outcome::decode` and `HandshakeFrame::decode`; no panic, and see below |
 | `seed_vs_derive` | a format, a mirror, bytes | `TypeSeed` accepts and refuses what the mirror's `serde` derive does, and reads the same value; the mirrors are [`conformance/tests/common`](../conformance/tests/common/mod.rs) |
 | `stream_split` | a limit (`u32` LE), bytes | stream framing: `split_frame` never panics and reports exactly what the prefix declares (a frame within the limit and the buffer, `NeedMore` counting the prefix in, `TooLarge` only over the limit); splitting the whole buffer consumes it in order; `put_prefix` refuses only a length over the limit, and what it writes splits back to the same frame |
 | `ffi_feed` | a config, then operations (see below) | the C ABI on its own rules: no panic crosses and no handle is poisoned, every status is one the function documents, every span lies inside the frame and the frame inside that `feed`'s input, `NEED_MORE` and `BUFFER_TOO_SMALL` report sizes a retry succeeds with, refusals spend no request id, and nothing allocates after `comline_connection_new` |
@@ -49,7 +49,7 @@ cargo +nightly fuzz run --fuzz-dir runtime/fuzz decode_no_panic -- \
 **What `framing_decode` checks.**
 - The binary frames are canonical, so what decodes re-encodes to exactly the
   input.
-- Two decoders read a prefix and ignore the rest: a `Fault` envelope (its tag
+- Two decoders read a prefix and ignore the rest: a `Fault` outcome (its tag
   alone) and the fixed-size handshake. They behave the same way in
   comline-typescript. Their re-encoding must be a prefix of the input.
 - JSON-RPC isn't byte-canonical: whitespace, member order and escapes vary. A
