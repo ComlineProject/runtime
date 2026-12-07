@@ -1,20 +1,20 @@
 {
   "artifacts": {
     "ffi/cdylib/x86_64-linux-release": {
-      "bytes": 708928,
-      "gzip_bytes": 299289
+      "bytes": 708624,
+      "gzip_bytes": 299331
     },
     "ffi/staticlib/x86_64-linux-release": {
-      "bytes": 24582896,
-      "gzip_bytes": 6591417
+      "bytes": 24581476,
+      "gzip_bytes": 6591544
     },
     "ffi/wasm32": {
-      "bytes": 276679,
-      "gzip_bytes": 100460
+      "bytes": 276476,
+      "gzip_bytes": 100480
     }
   },
-  "commit": "16f2f5ab23c233788e4d493de30c825005c198cb",
+  "commit": "6a1273b7646c942f358cad992332b7e12a6d69fc",
   "format": 1,
-  "run": "https://github.com/ComlineProject/runtime/actions/runs/46210148342",
+  "run": "https://github.com/ComlineProject/runtime/actions/runs/47824621126",
   "toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)"
 }
