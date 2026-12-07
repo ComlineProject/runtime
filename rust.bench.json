@@ -1,43 +1,130 @@
 {
   "runtime": "rust",
-  "commit": "16f2f5ab23c233788e4d493de30c825005c198cb",
+  "commit": "6a1273b7646c942f358cad992332b7e12a6d69fc",
   "toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
   "metric": "instructions",
   "benches": {
-    "comline2/answer": {
-      "ir": 4647
-    },
-    "comline2/decode": {
-      "ir": 1835
-    },
-    "comline2/encode": {
-      "ir": 1961
-    },
     "connection/step": {
       "ir": 982
     },
-    "ffi/abi/encode-reply/datagram@2/message/16": {
+    "envelope/decode/comline.call@1/16": {
+      "ir": 54
+    },
+    "envelope/decode/comline.call@1/256": {
+      "ir": 54
+    },
+    "envelope/decode/comline.call@1/4096": {
+      "ir": 54
+    },
+    "envelope/decode/comline.call@1/65536": {
+      "ir": 54
+    },
+    "envelope/decode/comline.call@2/16": {
+      "ir": 117
+    },
+    "envelope/decode/comline.call@2/256": {
+      "ir": 117
+    },
+    "envelope/decode/comline.call@2/4096": {
+      "ir": 117
+    },
+    "envelope/decode/comline.call@2/65536": {
+      "ir": 117
+    },
+    "envelope/decode/comline.call@3/16": {
+      "ir": 138
+    },
+    "envelope/decode/comline.call@3/256": {
+      "ir": 138
+    },
+    "envelope/decode/comline.call@3/4096": {
+      "ir": 138
+    },
+    "envelope/decode/comline.call@3/65536": {
+      "ir": 138
+    },
+    "envelope/decode/jsonrpc@1/16": {
+      "ir": 1416
+    },
+    "envelope/decode/jsonrpc@1/256": {
+      "ir": 2061
+    },
+    "envelope/decode/jsonrpc@1/4096": {
+      "ir": 12381
+    },
+    "envelope/decode/jsonrpc@1/65536": {
+      "ir": 177501
+    },
+    "envelope/encode/comline.call@1/16": {
+      "ir": 187
+    },
+    "envelope/encode/comline.call@1/256": {
+      "ir": 206
+    },
+    "envelope/encode/comline.call@1/4096": {
+      "ir": 587
+    },
+    "envelope/encode/comline.call@1/65536": {
+      "ir": 65728
+    },
+    "envelope/encode/comline.call@2/16": {
+      "ir": 310
+    },
+    "envelope/encode/comline.call@2/256": {
+      "ir": 329
+    },
+    "envelope/encode/comline.call@2/4096": {
+      "ir": 710
+    },
+    "envelope/encode/comline.call@2/65536": {
+      "ir": 65851
+    },
+    "envelope/encode/comline.call@3/16": {
+      "ir": 310
+    },
+    "envelope/encode/comline.call@3/256": {
+      "ir": 329
+    },
+    "envelope/encode/comline.call@3/4096": {
+      "ir": 710
+    },
+    "envelope/encode/comline.call@3/65536": {
+      "ir": 65851
+    },
+    "envelope/encode/jsonrpc@1/16": {
+      "ir": 308
+    },
+    "envelope/encode/jsonrpc@1/256": {
+      "ir": 327
+    },
+    "envelope/encode/jsonrpc@1/4096": {
+      "ir": 708
+    },
+    "envelope/encode/jsonrpc@1/65536": {
+      "ir": 65849
+    },
+    "ffi/abi/encode-reply/comline.call@2/message/16": {
       "ir": 461
     },
-    "ffi/abi/encode-reply/datagram@2/message/256": {
+    "ffi/abi/encode-reply/comline.call@2/message/256": {
       "ir": 480
     },
-    "ffi/abi/encode-reply/datagram@2/message/4096": {
+    "ffi/abi/encode-reply/comline.call@2/message/4096": {
       "ir": 861
     },
-    "ffi/abi/encode-reply/datagram@2/message/65536": {
+    "ffi/abi/encode-reply/comline.call@2/message/65536": {
       "ir": 66002
     },
-    "ffi/abi/encode-reply/datagram@2/stream/16": {
+    "ffi/abi/encode-reply/comline.call@2/stream/16": {
       "ir": 527
     },
-    "ffi/abi/encode-reply/datagram@2/stream/256": {
+    "ffi/abi/encode-reply/comline.call@2/stream/256": {
       "ir": 546
     },
-    "ffi/abi/encode-reply/datagram@2/stream/4096": {
+    "ffi/abi/encode-reply/comline.call@2/stream/4096": {
       "ir": 927
     },
-    "ffi/abi/encode-reply/datagram@2/stream/65536": {
+    "ffi/abi/encode-reply/comline.call@2/stream/65536": {
       "ir": 66068
     },
     "ffi/abi/encode-reply/jsonrpc@1/message/16": {
@@ -64,28 +151,28 @@
     "ffi/abi/encode-reply/jsonrpc@1/stream/65536": {
       "ir": 66075
     },
-    "ffi/abi/encode-request/datagram@2/message/16": {
+    "ffi/abi/encode-request/comline.call@2/message/16": {
       "ir": 721
     },
-    "ffi/abi/encode-request/datagram@2/message/256": {
+    "ffi/abi/encode-request/comline.call@2/message/256": {
       "ir": 740
     },
-    "ffi/abi/encode-request/datagram@2/message/4096": {
+    "ffi/abi/encode-request/comline.call@2/message/4096": {
       "ir": 1121
     },
-    "ffi/abi/encode-request/datagram@2/message/65536": {
+    "ffi/abi/encode-request/comline.call@2/message/65536": {
       "ir": 66262
     },
-    "ffi/abi/encode-request/datagram@2/stream/16": {
+    "ffi/abi/encode-request/comline.call@2/stream/16": {
       "ir": 788
     },
-    "ffi/abi/encode-request/datagram@2/stream/256": {
+    "ffi/abi/encode-request/comline.call@2/stream/256": {
       "ir": 807
     },
-    "ffi/abi/encode-request/datagram@2/stream/4096": {
+    "ffi/abi/encode-request/comline.call@2/stream/4096": {
       "ir": 1188
     },
-    "ffi/abi/encode-request/datagram@2/stream/65536": {
+    "ffi/abi/encode-request/comline.call@2/stream/65536": {
       "ir": 66329
     },
     "ffi/abi/encode-request/jsonrpc@1/message/16": {
@@ -112,28 +199,28 @@
     "ffi/abi/encode-request/jsonrpc@1/stream/65536": {
       "ir": 66507
     },
-    "ffi/abi/feed/datagram@2/message/16": {
+    "ffi/abi/feed/comline.call@2/message/16": {
       "ir": 314
     },
-    "ffi/abi/feed/datagram@2/message/256": {
+    "ffi/abi/feed/comline.call@2/message/256": {
       "ir": 314
     },
-    "ffi/abi/feed/datagram@2/message/4096": {
+    "ffi/abi/feed/comline.call@2/message/4096": {
       "ir": 314
     },
-    "ffi/abi/feed/datagram@2/message/65536": {
+    "ffi/abi/feed/comline.call@2/message/65536": {
       "ir": 314
     },
-    "ffi/abi/feed/datagram@2/stream/16": {
+    "ffi/abi/feed/comline.call@2/stream/16": {
       "ir": 318
     },
-    "ffi/abi/feed/datagram@2/stream/256": {
+    "ffi/abi/feed/comline.call@2/stream/256": {
       "ir": 318
     },
-    "ffi/abi/feed/datagram@2/stream/4096": {
+    "ffi/abi/feed/comline.call@2/stream/4096": {
       "ir": 318
     },
-    "ffi/abi/feed/datagram@2/stream/65536": {
+    "ffi/abi/feed/comline.call@2/stream/65536": {
       "ir": 318
     },
     "ffi/abi/feed/jsonrpc@1/message/16": {
@@ -167,33 +254,33 @@
       "ir": 210
     },
     "ffi/abi/handshake-encode": {
-      "ir": 763
+      "ir": 801
     },
     "ffi/abi/name-hash": {
-      "ir": 198
+      "ir": 192
     },
-    "ffi/core/encode-reply/datagram@2/message/16": {
+    "ffi/core/encode-reply/comline.call@2/message/16": {
       "ir": 316
     },
-    "ffi/core/encode-reply/datagram@2/message/256": {
+    "ffi/core/encode-reply/comline.call@2/message/256": {
       "ir": 335
     },
-    "ffi/core/encode-reply/datagram@2/message/4096": {
+    "ffi/core/encode-reply/comline.call@2/message/4096": {
       "ir": 716
     },
-    "ffi/core/encode-reply/datagram@2/message/65536": {
+    "ffi/core/encode-reply/comline.call@2/message/65536": {
       "ir": 65857
     },
-    "ffi/core/encode-reply/datagram@2/stream/16": {
+    "ffi/core/encode-reply/comline.call@2/stream/16": {
       "ir": 383
     },
-    "ffi/core/encode-reply/datagram@2/stream/256": {
+    "ffi/core/encode-reply/comline.call@2/stream/256": {
       "ir": 402
     },
-    "ffi/core/encode-reply/datagram@2/stream/4096": {
+    "ffi/core/encode-reply/comline.call@2/stream/4096": {
       "ir": 783
     },
-    "ffi/core/encode-reply/datagram@2/stream/65536": {
+    "ffi/core/encode-reply/comline.call@2/stream/65536": {
       "ir": 65924
     },
     "ffi/core/encode-reply/jsonrpc@1/message/16": {
@@ -220,28 +307,28 @@
     "ffi/core/encode-reply/jsonrpc@1/stream/65536": {
       "ir": 65930
     },
-    "ffi/core/encode-request/datagram@2/message/16": {
+    "ffi/core/encode-request/comline.call@2/message/16": {
       "ir": 332
     },
-    "ffi/core/encode-request/datagram@2/message/256": {
+    "ffi/core/encode-request/comline.call@2/message/256": {
       "ir": 351
     },
-    "ffi/core/encode-request/datagram@2/message/4096": {
+    "ffi/core/encode-request/comline.call@2/message/4096": {
       "ir": 732
     },
-    "ffi/core/encode-request/datagram@2/message/65536": {
+    "ffi/core/encode-request/comline.call@2/message/65536": {
       "ir": 65873
     },
-    "ffi/core/encode-request/datagram@2/stream/16": {
+    "ffi/core/encode-request/comline.call@2/stream/16": {
       "ir": 399
     },
-    "ffi/core/encode-request/datagram@2/stream/256": {
+    "ffi/core/encode-request/comline.call@2/stream/256": {
       "ir": 418
     },
-    "ffi/core/encode-request/datagram@2/stream/4096": {
+    "ffi/core/encode-request/comline.call@2/stream/4096": {
       "ir": 799
     },
-    "ffi/core/encode-request/datagram@2/stream/65536": {
+    "ffi/core/encode-request/comline.call@2/stream/65536": {
       "ir": 65940
     },
     "ffi/core/encode-request/jsonrpc@1/message/16": {
@@ -268,28 +355,28 @@
     "ffi/core/encode-request/jsonrpc@1/stream/65536": {
       "ir": 66114
     },
-    "ffi/core/feed/datagram@2/message/16": {
+    "ffi/core/feed/comline.call@2/message/16": {
       "ir": 156
     },
-    "ffi/core/feed/datagram@2/message/256": {
+    "ffi/core/feed/comline.call@2/message/256": {
       "ir": 156
     },
-    "ffi/core/feed/datagram@2/message/4096": {
+    "ffi/core/feed/comline.call@2/message/4096": {
       "ir": 156
     },
-    "ffi/core/feed/datagram@2/message/65536": {
+    "ffi/core/feed/comline.call@2/message/65536": {
       "ir": 156
     },
-    "ffi/core/feed/datagram@2/stream/16": {
+    "ffi/core/feed/comline.call@2/stream/16": {
       "ir": 165
     },
-    "ffi/core/feed/datagram@2/stream/256": {
+    "ffi/core/feed/comline.call@2/stream/256": {
       "ir": 165
     },
-    "ffi/core/feed/datagram@2/stream/4096": {
+    "ffi/core/feed/comline.call@2/stream/4096": {
       "ir": 165
     },
-    "ffi/core/feed/datagram@2/stream/65536": {
+    "ffi/core/feed/comline.call@2/stream/65536": {
       "ir": 165
     },
     "ffi/core/feed/jsonrpc@1/message/16": {
@@ -323,10 +410,13 @@
       "ir": 130
     },
     "ffi/core/handshake-encode": {
-      "ir": 428
+      "ir": 479
     },
     "ffi/core/name-hash": {
-      "ir": 49
+      "ir": 76
+    },
+    "format/decode/enum-heavy/comline.packed@1": {
+      "ir": 1449
     },
     "format/decode/enum-heavy/json@1": {
       "ir": 12989
@@ -334,8 +424,8 @@
     "format/decode/enum-heavy/msgpack@1": {
       "ir": 7266
     },
-    "format/decode/enum-heavy/packed@1": {
-      "ir": 1449
+    "format/decode/large-array/comline.packed@1": {
+      "ir": 37289
     },
     "format/decode/large-array/json@1": {
       "ir": 1882309
@@ -343,8 +433,8 @@
     "format/decode/large-array/msgpack@1": {
       "ir": 318243
     },
-    "format/decode/large-array/packed@1": {
-      "ir": 37289
+    "format/decode/nested/comline.packed@1": {
+      "ir": 2329
     },
     "format/decode/nested/json@1": {
       "ir": 12821
@@ -352,8 +442,8 @@
     "format/decode/nested/msgpack@1": {
       "ir": 3457
     },
-    "format/decode/nested/packed@1": {
-      "ir": 2329
+    "format/decode/small-scalar/comline.packed@1": {
+      "ir": 95
     },
     "format/decode/small-scalar/json@1": {
       "ir": 2432
@@ -361,8 +451,8 @@
     "format/decode/small-scalar/msgpack@1": {
       "ir": 439
     },
-    "format/decode/small-scalar/packed@1": {
-      "ir": 95
+    "format/decode/string-heavy/comline.packed@1": {
+      "ir": 3546
     },
     "format/decode/string-heavy/json@1": {
       "ir": 10267
@@ -370,8 +460,8 @@
     "format/decode/string-heavy/msgpack@1": {
       "ir": 3973
     },
-    "format/decode/string-heavy/packed@1": {
-      "ir": 3546
+    "format/encode/enum-heavy/comline.packed@1": {
+      "ir": 3044
     },
     "format/encode/enum-heavy/json@1": {
       "ir": 18350
@@ -379,8 +469,8 @@
     "format/encode/enum-heavy/msgpack@1": {
       "ir": 8920
     },
-    "format/encode/enum-heavy/packed@1": {
-      "ir": 3044
+    "format/encode/large-array/comline.packed@1": {
+      "ir": 234208
     },
     "format/encode/large-array/json@1": {
       "ir": 3103712
@@ -388,8 +478,8 @@
     "format/encode/large-array/msgpack@1": {
       "ir": 1200868
     },
-    "format/encode/large-array/packed@1": {
-      "ir": 234208
+    "format/encode/nested/comline.packed@1": {
+      "ir": 2046
     },
     "format/encode/nested/json@1": {
       "ir": 19991
@@ -397,8 +487,8 @@
     "format/encode/nested/msgpack@1": {
       "ir": 5095
     },
-    "format/encode/nested/packed@1": {
-      "ir": 2046
+    "format/encode/small-scalar/comline.packed@1": {
+      "ir": 335
     },
     "format/encode/small-scalar/json@1": {
       "ir": 3944
@@ -406,113 +496,14 @@
     "format/encode/small-scalar/msgpack@1": {
       "ir": 1188
     },
-    "format/encode/small-scalar/packed@1": {
-      "ir": 335
+    "format/encode/string-heavy/comline.packed@1": {
+      "ir": 1635
     },
     "format/encode/string-heavy/json@1": {
       "ir": 12124
     },
     "format/encode/string-heavy/msgpack@1": {
       "ir": 3785
-    },
-    "format/encode/string-heavy/packed@1": {
-      "ir": 1635
-    },
-    "framing/decode/datagram@1/16": {
-      "ir": 54
-    },
-    "framing/decode/datagram@1/256": {
-      "ir": 54
-    },
-    "framing/decode/datagram@1/4096": {
-      "ir": 54
-    },
-    "framing/decode/datagram@1/65536": {
-      "ir": 54
-    },
-    "framing/decode/datagram@2/16": {
-      "ir": 117
-    },
-    "framing/decode/datagram@2/256": {
-      "ir": 117
-    },
-    "framing/decode/datagram@2/4096": {
-      "ir": 117
-    },
-    "framing/decode/datagram@2/65536": {
-      "ir": 117
-    },
-    "framing/decode/datagram@3/16": {
-      "ir": 138
-    },
-    "framing/decode/datagram@3/256": {
-      "ir": 138
-    },
-    "framing/decode/datagram@3/4096": {
-      "ir": 138
-    },
-    "framing/decode/datagram@3/65536": {
-      "ir": 138
-    },
-    "framing/decode/jsonrpc@1/16": {
-      "ir": 1416
-    },
-    "framing/decode/jsonrpc@1/256": {
-      "ir": 2061
-    },
-    "framing/decode/jsonrpc@1/4096": {
-      "ir": 12381
-    },
-    "framing/decode/jsonrpc@1/65536": {
-      "ir": 177501
-    },
-    "framing/encode/datagram@1/16": {
-      "ir": 187
-    },
-    "framing/encode/datagram@1/256": {
-      "ir": 206
-    },
-    "framing/encode/datagram@1/4096": {
-      "ir": 587
-    },
-    "framing/encode/datagram@1/65536": {
-      "ir": 65728
-    },
-    "framing/encode/datagram@2/16": {
-      "ir": 310
-    },
-    "framing/encode/datagram@2/256": {
-      "ir": 329
-    },
-    "framing/encode/datagram@2/4096": {
-      "ir": 710
-    },
-    "framing/encode/datagram@2/65536": {
-      "ir": 65851
-    },
-    "framing/encode/datagram@3/16": {
-      "ir": 310
-    },
-    "framing/encode/datagram@3/256": {
-      "ir": 329
-    },
-    "framing/encode/datagram@3/4096": {
-      "ir": 710
-    },
-    "framing/encode/datagram@3/65536": {
-      "ir": 65851
-    },
-    "framing/encode/jsonrpc@1/16": {
-      "ir": 308
-    },
-    "framing/encode/jsonrpc@1/256": {
-      "ir": 327
-    },
-    "framing/encode/jsonrpc@1/4096": {
-      "ir": 708
-    },
-    "framing/encode/jsonrpc@1/65536": {
-      "ir": 65849
     },
     "handshake/check": {
       "ir": 19
@@ -522,6 +513,15 @@
     },
     "handshake/encode": {
       "ir": 330
+    },
+    "handshake2/answer": {
+      "ir": 4647
+    },
+    "handshake2/decode": {
+      "ir": 1835
+    },
+    "handshake2/encode": {
+      "ir": 1961
     }
   }
 }
