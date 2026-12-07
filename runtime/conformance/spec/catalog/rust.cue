@@ -25,14 +25,14 @@ _rust: {
 		#in: [...string]
 		out: "&[" + strings.Join([for s in #in {(str & {#in: s}).out}], ", ") + "]"
 	}
-	// A constant's name: `packed@1` -> `PACKED_1`.
+	// A constant's name: `comline.packed@1` -> `COMLINE_PACKED_1`.
 	const: {
 		#in: string
 		out: strings.ToUpper(regexp.ReplaceAll("[^a-zA-Z0-9]+", #in, "_"))
 	}
 	kind: {
-		#in: "format" | "framing" | "handshake"
-		out: {format: "Kind::Format", framing: "Kind::Framing", handshake: "Kind::Handshake"}[#in]
+		#in: "format" | "envelope" | "handshake"
+		out: {format: "Kind::Format", envelope: "Kind::Envelope", handshake: "Kind::Handshake"}[#in]
 	}
 	scope: {
 		#in: #Scope
@@ -58,7 +58,7 @@ _rust: {
 		let w = #in
 		out: "Width { min: \(w.min), max: \(w.max), upper_bound: \([if w.upper_bound != _|_ {"true"}, "false"][0]), proven_by: \((list & {#in: w.proven_by}).out) }"
 	}
-	// An encoding's size rules, as a `Sizes` constant.
+	// A format's size rules, as a `Sizes` constant.
 	sizes: {
 		#name: string
 		#in: {...}
@@ -110,7 +110,7 @@ _rust: {
 
 // No text may end a raw string early.
 _raw_safe: [
-	for k, entries in {"guarantees": guarantees, "facts": facts, "encodings": encodings, "features": features}
+	for k, entries in {"guarantees": guarantees, "facts": facts, "wire": wire, "features": features}
 	for id, e in entries
 	for f, v in e
 	if (v & string) != _|_
@@ -119,7 +119,7 @@ _raw_safe: [
 
 // Constant names stay distinct within each kind.
 _unique_consts: {
-	for k, entries in {"guarantees": guarantees, "facts": facts, "encodings": encodings, "features": features} {
+	for k, entries in {"guarantees": guarantees, "facts": facts, "wire": wire, "features": features} {
 		(k): list.UniqueItems() & [for id, _ in entries {(_rust.const & {#in: id}).out}]
 	}
 }
@@ -140,8 +140,8 @@ rust_catalog: """
 	// Generated from the catalog's CUE by `specs/check.sh`: don't edit by hand.
 
 	use crate::{
-	    Body, Encoding, EnumSize, EnumTag, Fact, Feature, Guarantee, Header, Kind, Origin, OptionSize, Scalars, Scope,
-	    SeqSize, Sizes, Status, StringSize, StructSize, Value, Width,
+	    Body, EnumSize, EnumTag, Fact, Feature, Guarantee, Header, Kind, Origin, OptionSize, Scalars, Scope,
+	    SeqSize, Sizes, Status, StringSize, StructSize, Value, Width, WireEntry,
 	};
 
 	pub const SPEC_VERSION: &str = \((_rust.str & {#in: _spec_version}).out);
@@ -153,7 +153,7 @@ rust_catalog: """
 				id: \((_rust.str & {#in: id}).out),
 				title: \((_rust.str & {#in: g.title}).out),
 				description: \((_rust.str & {#in: g.description}).out),
-				comes_from: \({handshake: "Origin::Handshake", encoding: "Origin::Encoding", policy: "Origin::Policy", type: "Origin::Type"}[g.comes_from]),
+				comes_from: \({handshake: "Origin::Handshake", wire: "Origin::Wire", policy: "Origin::Policy", type: "Origin::Type"}[g.comes_from]),
 				scopes: \((_rust.scopes & {#in: g.scopes}).out),
 		\((_rust.lifecycle & {#in: g}).out)
 			},
@@ -176,11 +176,11 @@ rust_catalog: """
 		"""}], "\n"))
 	];
 
-	\(strings.Join([for id, e in encodings if e.sizes != _|_ {(_rust.sizes & {#name: "SIZES_" + (_rust.const & {#in: id}).out, #in: e.sizes}).out + "\n"}], "\n"))
-	/// Every official encoding, by its wire name.
-	pub const ENCODINGS: &[Encoding] = &[
-	\(strings.Join([for id, e in encodings {"""
-			Encoding {
+	\(strings.Join([for id, e in wire if e.sizes != _|_ {(_rust.sizes & {#name: "SIZES_" + (_rust.const & {#in: id}).out, #in: e.sizes}).out + "\n"}], "\n"))
+	/// Every official format, envelope and handshake, by its wire name.
+	pub const WIRE: &[WireEntry] = &[
+	\(strings.Join([for id, e in wire {"""
+			WireEntry {
 				id: \((_rust.str & {#in: id}).out),
 				kind: \((_rust.kind & {#in: e.kind}).out),
 				title: \((_rust.str & {#in: e.title}).out),
@@ -218,9 +218,9 @@ rust_catalog: """
 	\((_ids & {#in: facts}).out)
 	}
 
-	/// Encoding wire names.
-	pub mod encoding {
-	\((_ids & {#in: encodings}).out)
+	/// Wire names: formats, envelopes and handshakes.
+	pub mod wire {
+	\((_ids & {#in: wire}).out)
 	}
 
 	/// Feature ids.
@@ -233,16 +233,19 @@ rust_catalog: """
 	\((_set & {#name: "GUARANTEES", #in: sets.guarantees}).out)
 	\((_set & {#name: "SCOPES", #in: sets.scopes}).out)
 	\((_set & {#name: "FORMATS", #in: sets.formats}).out)
-	\((_set & {#name: "FRAMINGS", #in: sets.framings}).out)
+	\((_set & {#name: "ENVELOPES", #in: sets.envelopes}).out)
 	\((_set & {#name: "HANDSHAKES", #in: sets.handshakes}).out)
 	\((_set & {#name: "OFFICIAL", #in: sets.official}).out)
 	\((_set & {#name: "PROFILED", #in: sets.profiled}).out)
 	\((_set & {#name: "FORMAT_FACTS", #in: sets.format_facts}).out)
-	\((_set & {#name: "FRAMING_FACTS", #in: sets.framing_facts}).out)
+	\((_set & {#name: "ENVELOPE_FACTS", #in: sets.envelope_facts}).out)
 	\((_set & {#name: "HANDSHAKE_FACTS", #in: sets.handshake_facts}).out)
 	\((_set & {#name: "FEATURES", #in: sets.features}).out)
 	    /// Every alias, with the wire name it resolves to.
 	    pub const ALIASES: &[(&str, &str)] = &[\(strings.Join([for a, id in sets.aliases {"(\((_rust.str & {#in: a}).out), \((_rust.str & {#in: id}).out))"}], ", "))];
+	    /// Every frozen spelling, with the wire name it stands for. Not aliases:
+	    /// only core's stored IR holds them.
+	    pub const FROZEN: &[(&str, &str)] = &[\(strings.Join([for f, id in sets.frozen {"(\((_rust.str & {#in: f}).out), \((_rust.str & {#in: id}).out))"}], ", "))];
 	}
 
 	"""

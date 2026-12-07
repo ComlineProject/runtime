@@ -1,14 +1,14 @@
 package conformance
 
 // One file of `benches/`: the work every runtime's benchmarks measure.
-#Bench: #Formats | #Framings | #Handshake | #Comline2Bench | #Connection
+#Bench: #Formats | #Envelopes | #Handshake | #Handshake2Bench | #Connection
 
 // `formats.json`: encode and decode, per format, per shape.
 #Formats: close({
 	$schema?: string
 
 	// The formats each shape is measured in
-	formats!: [...#EncodingName]
+	formats!: [...#WireName]
 
 	shapes!: [...#Shape]
 })
@@ -54,10 +54,10 @@ package conformance
 	modulo?: int & >0
 })
 
-// `framings.json`: framing encode and decode, per framing, per payload size.
-#Framings: close({
+// `envelopes.json`: envelope encode and decode, per envelope, per payload size.
+#Envelopes: close({
 	$schema?:       string
-	framings!:      [...#EncodingName]
+	envelopes!:     [...#WireName]
 	payload_sizes!: [...uint]
 
 	// The measured frame: an `ok` response
@@ -65,8 +65,8 @@ package conformance
 		kind!:       "ok"
 		request_id!: #Unsigned
 
-		// The protocol number, in the framings whose reply carries one
-		// (`datagram@2`, `datagram@3`); the others ignore it
+		// The protocol number, in the envelopes whose reply carries one
+		// (`comline.call@2`, `comline.call@3`); the others ignore it
 		protocol!:     uint16
 		payload_fill!: string
 	})
@@ -79,18 +79,18 @@ package conformance
 	ops!: [...("encode" | "decode" | "check")]
 })
 
-// `comline2.json`: the `comline@2` handshake's hello.
-#Comline2Bench: close({
+// `handshake2.json`: the `comline.handshake@2` handshake's hello.
+#Handshake2Bench: close({
 	$schema?: string
-	hello!:   #Comline2Hello
+	hello!:   #Handshake2Hello
 	ops!: [...("encode" | "decode" | "answer")]
 })
 
 // `connection.json`: one connection step, a call and its reply.
 #Connection: close({
 	$schema?:  string
-	framing!:  #EncodingName
-	format!:   #EncodingName
+	envelope!: #WireName
+	format!:   #WireName
 	protocol!: uint16
 	call!: close({
 		id!:   uint16

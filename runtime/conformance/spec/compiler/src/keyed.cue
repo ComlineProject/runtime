@@ -12,7 +12,7 @@ groups: keyed: {
 				@handshake = "none"
 				@unverified = {
 				    schema_agreement = "the gateway predates Comline",
-				    encoding_agreement = "the gateway only speaks one encoding"
+				    wire_agreement = "the gateway only speaks one encoding"
 				}
 				protocol P {
 				    function f();
@@ -23,13 +23,13 @@ groups: keyed: {
 		expect: {
 			builds: true
 			protocols: P: {
-				given_up: ["schema_agreement", "encoding_agreement"]
+				given_up: ["schema_agreement", "wire_agreement"]
 				acknowledged: {
 					schema_agreement: {scope: "protocol", reason: "the gateway predates Comline"}
-					encoding_agreement: {scope: "protocol", reason: "the gateway only speaks one encoding"}
+					wire_agreement: {scope: "protocol", reason: "the gateway only speaks one encoding"}
 				}
 			}
-			warnings: ["unverified::schema-agreement", "unverified::encoding-agreement"]
+			warnings: ["unverified::schema-agreement", "unverified::wire-agreement"]
 		}
 	}
 	"unknown-guarantee": {
@@ -40,7 +40,7 @@ groups: keyed: {
 				@handshake = "none"
 				@unverified = {
 				    schema_agreement = "the gateway predates Comline",
-				    encoding_agreement = "the gateway only speaks one encoding",
+				    wire_agreement = "the gateway only speaks one encoding",
 				    bounded_sise = "a typo"
 				}
 				protocol P {
@@ -74,7 +74,7 @@ groups: keyed: {
 				@handshake = "none"
 				@unverified = {
 				    schema_agreement = "the gateway predates Comline",
-				    encoding_agreement = "the gateway only speaks one encoding",
+				    wire_agreement = "the gateway only speaks one encoding",
 				    version_honesty = "just in case"
 				}
 				protocol P {
@@ -85,8 +85,8 @@ groups: keyed: {
 		build: "app"
 		expect: {
 			builds: true
-			protocols: P: given_up: ["schema_agreement", "encoding_agreement"]
-			warnings: ["unverified::not-given-up", "unverified::schema-agreement", "unverified::encoding-agreement"]
+			protocols: P: given_up: ["schema_agreement", "wire_agreement"]
+			warnings: ["unverified::not-given-up", "unverified::schema-agreement", "unverified::wire-agreement"]
 		}
 	}
 	"duplicate-guarantee": {
@@ -97,7 +97,7 @@ groups: keyed: {
 				@handshake = "none"
 				@unverified = {
 				    schema_agreement = "the gateway predates Comline",
-				    encoding_agreement = "the gateway only speaks one encoding",
+				    wire_agreement = "the gateway only speaks one encoding",
 				    schema_agreement = "again"
 				}
 				protocol P {

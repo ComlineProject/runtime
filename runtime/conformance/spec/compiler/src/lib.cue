@@ -18,8 +18,9 @@ import (
 //     under its namespace, `api` for `src/api.ids`. Every file ends in a
 //     newline.
 //   - `expect.protocols` is a struct by protocol name, and `acknowledged` one
-//     by guarantee. `errors` and `warnings` are codes, and become the
-//     `diagnostics`.
+//     by guarantee, and so is `chains`, each guarantee's list of chains, in
+//     which `packages` is a struct by package name. `errors` and `warnings`
+//     are codes, and become the `diagnostics`.
 
 // The package setting that lets a protocol say `@unverified`.
 _allow: "settings = { annotations = { unverified = { allowed = true } } }"
@@ -37,6 +38,12 @@ _allow: "settings = { annotations = { unverified = { allowed = true } } }"
 		protocols?: [string]: {
 			given_up!: [...string]
 			acknowledged?: [string]: {scope!: "protocol" | "package", reason?: string}
+			chains?: [string]: [...{
+				hops: [...string]
+				cause: {kind!: string, type?: string}
+				packages: [string]: {asked!: bool, acknowledged!: bool}
+				origin_reason?: string
+			}]
 		}
 		errors?: [...string]
 		warnings?: [...string]
@@ -96,6 +103,21 @@ out: {
 								scope:     a.scope
 								if a.reason != _|_ {reason: a.reason}
 							}]
+						}
+						if p.chains != _|_ {
+							chains: list.Concat([for g, cs in p.chains {
+								[for c in cs {
+									guarantee: g
+									hops:      c.hops
+									cause:     c.cause
+									packages: [for n, l in c.packages {
+										package:      n
+										asked:        l.asked
+										acknowledged: l.acknowledged
+									}]
+									if c.origin_reason != _|_ {origin_reason: c.origin_reason}
+								}]
+							}])
 						}
 					}]
 				}

@@ -153,7 +153,7 @@
                             "$ref": "#/$defs/Reply"
                         },
                         "op": {
-                            "const": "envelope"
+                            "const": "outcome"
                         }
                     },
                     "required": [
@@ -183,7 +183,7 @@
                             "$ref": "#/$defs/Reply"
                         },
                         "op": {
-                            "const": "envelope"
+                            "const": "outcome"
                         }
                     },
                     "required": [
@@ -240,7 +240,7 @@
                             "$ref": "#/$defs/CaseId"
                         },
                         "input": {
-                            "$ref": "#/$defs/SelectsFraming"
+                            "$ref": "#/$defs/SelectsEnvelope"
                         },
                         "op": {
                             "const": "request"
@@ -302,7 +302,7 @@
                             "$ref": "#/$defs/CaseId"
                         },
                         "input": {
-                            "$ref": "#/$defs/SelectsFraming"
+                            "$ref": "#/$defs/SelectsEnvelope"
                         },
                         "op": {
                             "const": "peer_refusal"
@@ -362,7 +362,7 @@
                             "$ref": "#/$defs/CaseId"
                         },
                         "input": {
-                            "$ref": "#/$defs/SelectsFraming"
+                            "$ref": "#/$defs/SelectsEnvelope"
                         },
                         "op": {
                             "const": "response"
@@ -652,10 +652,10 @@
                             "$ref": "#/$defs/CaseId"
                         },
                         "input": {
-                            "$ref": "#/$defs/Comline2Message"
+                            "$ref": "#/$defs/Handshake2Message"
                         },
                         "op": {
-                            "const": "comline2_message"
+                            "const": "handshake2_message"
                         }
                     },
                     "required": [
@@ -682,10 +682,10 @@
                             "$ref": "#/$defs/CaseId"
                         },
                         "input": {
-                            "$ref": "#/$defs/Comline2Message"
+                            "$ref": "#/$defs/Handshake2Message"
                         },
                         "op": {
-                            "const": "comline2_message"
+                            "const": "handshake2_message"
                         }
                     },
                     "required": [
@@ -712,10 +712,10 @@
                             "$ref": "#/$defs/CaseId"
                         },
                         "input": {
-                            "$ref": "#/$defs/Comline2Negotiate"
+                            "$ref": "#/$defs/Handshake2Negotiate"
                         },
                         "op": {
-                            "const": "comline2_negotiate"
+                            "const": "handshake2_negotiate"
                         }
                     },
                     "required": [
@@ -752,7 +752,79 @@
             "description": "A vector case's id: `<feature>/<name>`.",
             "pattern": "^[a-z0-9.@_-]+/[a-z0-9.@_-]+$"
         },
-        "Comline2Answer": {
+        "Compare": {
+            "description": "How a runtime's output must match the bytes: by default, byte for byte.",
+            "enum": [
+                "bytes",
+                "json"
+            ]
+        },
+        "DecodeInput": {
+            "type": "object",
+            "description": "A rejection states no value.",
+            "additionalProperties": false,
+            "properties": {
+                "format": {
+                    "type": "string"
+                },
+                "type": {
+                    "$ref": "#/$defs/Type"
+                }
+            },
+            "required": [
+                "format",
+                "type"
+            ]
+        },
+        "DecodedInput": {
+            "type": "object",
+            "description": "What decoding gives.",
+            "additionalProperties": false,
+            "properties": {
+                "format": {
+                    "type": "string"
+                },
+                "type": {
+                    "$ref": "#/$defs/Type"
+                },
+                "value": {
+                    "$ref": "#/$defs/Value"
+                }
+            },
+            "required": [
+                "format",
+                "type",
+                "value"
+            ]
+        },
+        "EncodeInput": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "format": {
+                    "type": "string"
+                },
+                "type": {
+                    "description": "When the value's bounds matter; otherwise its own shape is its type",
+                    "$ref": "#/$defs/Type"
+                },
+                "value": {
+                    "$ref": "#/$defs/Value"
+                }
+            },
+            "required": [
+                "format",
+                "value"
+            ]
+        },
+        "Expect": {
+            "description": "By default, exact.",
+            "enum": [
+                "exact",
+                "reject"
+            ]
+        },
+        "Handshake2Answer": {
             "anyOf": [
                 {
                     "type": "object",
@@ -828,7 +900,7 @@
                                                                 "additionalProperties": false,
                                                                 "properties": {
                                                                     "reason": {
-                                                                        "$ref": "#/$defs/Comline2Reason"
+                                                                        "$ref": "#/$defs/Handshake2Reason"
                                                                     }
                                                                 },
                                                                 "required": [
@@ -850,7 +922,7 @@
                                     }
                                 },
                                 "version": {
-                                    "$ref": "#/$defs/Comline2Version"
+                                    "$ref": "#/$defs/Handshake2Version"
                                 }
                             },
                             "required": [
@@ -868,7 +940,7 @@
                     "additionalProperties": false,
                     "properties": {
                         "refuse": {
-                            "$ref": "#/$defs/Comline2Refusal"
+                            "$ref": "#/$defs/Handshake2Refusal"
                         }
                     },
                     "required": [
@@ -877,33 +949,10 @@
                 }
             ]
         },
-        "Comline2Hello": {
+        "Handshake2Hello": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-                "encodings": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "properties": {
-                            "kind": {
-                                "enum": [
-                                    "format",
-                                    "framing",
-                                    "handshake"
-                                ]
-                            },
-                            "param_hash": {
-                                "$ref": "#/$defs/Hash128"
-                            }
-                        },
-                        "required": [
-                            "kind",
-                            "param_hash"
-                        ]
-                    }
-                },
                 "exchange": {
                     "enum": [
                         "offer",
@@ -935,7 +984,7 @@
                                 }
                             },
                             "line": {
-                                "$ref": "#/$defs/Comline2Release"
+                                "$ref": "#/$defs/Handshake2Release"
                             },
                             "number": {
                                 "allOf": [
@@ -962,25 +1011,48 @@
                     }
                 },
                 "version": {
-                    "$ref": "#/$defs/Comline2Version"
+                    "$ref": "#/$defs/Handshake2Version"
+                },
+                "wire": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "kind": {
+                                "enum": [
+                                    "format",
+                                    "envelope",
+                                    "handshake"
+                                ]
+                            },
+                            "param_hash": {
+                                "$ref": "#/$defs/Hash128"
+                            }
+                        },
+                        "required": [
+                            "kind",
+                            "param_hash"
+                        ]
+                    }
                 }
             },
             "required": [
-                "encodings",
                 "exchange",
                 "package_id",
                 "protocols",
-                "version"
+                "version",
+                "wire"
             ]
         },
-        "Comline2Message": {
+        "Handshake2Message": {
             "anyOf": [
                 {
                     "type": "object",
                     "additionalProperties": false,
                     "properties": {
                         "message": {
-                            "$ref": "#/$defs/Comline2Hello"
+                            "$ref": "#/$defs/Handshake2Hello"
                         },
                         "type": {
                             "const": "hello"
@@ -996,7 +1068,7 @@
                     "additionalProperties": false,
                     "properties": {
                         "message": {
-                            "$ref": "#/$defs/Comline2Answer"
+                            "$ref": "#/$defs/Handshake2Answer"
                         },
                         "type": {
                             "const": "answer"
@@ -1012,7 +1084,7 @@
                     "additionalProperties": false,
                     "properties": {
                         "message": {
-                            "$ref": "#/$defs/Comline2Verdict"
+                            "$ref": "#/$defs/Handshake2Verdict"
                         },
                         "type": {
                             "const": "verdict"
@@ -1025,12 +1097,12 @@
                 }
             ]
         },
-        "Comline2Negotiate": {
+        "Handshake2Negotiate": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
                 "local": {
-                    "$ref": "#/$defs/Comline2Hello"
+                    "$ref": "#/$defs/Handshake2Hello"
                 },
                 "params": {
                     "type": "object",
@@ -1069,7 +1141,7 @@
                     ]
                 },
                 "pending": {
-                    "$ref": "#/$defs/Comline2Negotiated"
+                    "$ref": "#/$defs/Handshake2Negotiated"
                 },
                 "reply": {
                     "description": "The message this end sends, if any. Left out for `finish`.",
@@ -1078,7 +1150,7 @@
                             "type": "null"
                         },
                         {
-                            "$ref": "#/$defs/Comline2Message"
+                            "$ref": "#/$defs/Handshake2Message"
                         }
                     ]
                 },
@@ -1089,7 +1161,7 @@
                             "additionalProperties": false,
                             "properties": {
                                 "accepted": {
-                                    "$ref": "#/$defs/Comline2Negotiated"
+                                    "$ref": "#/$defs/Handshake2Negotiated"
                                 }
                             },
                             "required": [
@@ -1101,7 +1173,7 @@
                             "additionalProperties": false,
                             "properties": {
                                 "refused": {
-                                    "$ref": "#/$defs/Comline2Refusal"
+                                    "$ref": "#/$defs/Handshake2Refusal"
                                 }
                             },
                             "required": [
@@ -1111,7 +1183,7 @@
                     ]
                 },
                 "side": {
-                    "$ref": "#/$defs/Comline2Side"
+                    "$ref": "#/$defs/Handshake2Side"
                 },
                 "step": {
                     "enum": [
@@ -1127,12 +1199,12 @@
                 "step"
             ]
         },
-        "Comline2Negotiated": {
+        "Handshake2Negotiated": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
                 "peer_version": {
-                    "$ref": "#/$defs/Comline2Version"
+                    "$ref": "#/$defs/Handshake2Version"
                 },
                 "protocols": {
                     "type": "array",
@@ -1196,7 +1268,7 @@
                                                 "additionalProperties": false,
                                                 "properties": {
                                                     "reason": {
-                                                        "$ref": "#/$defs/Comline2Reason"
+                                                        "$ref": "#/$defs/Handshake2Reason"
                                                     }
                                                 },
                                                 "required": [
@@ -1238,20 +1310,20 @@
                 "protocols"
             ]
         },
-        "Comline2Reason": {
+        "Handshake2Reason": {
             "enum": [
                 "malformed",
                 "handshake_version",
                 "exchange_mismatch",
                 "package_mismatch",
-                "encoding_mismatch",
+                "wire_mismatch",
                 "line_mismatch",
                 "same_version_differs",
                 "newer_consumer",
                 "unknown_protocol"
             ]
         },
-        "Comline2Refusal": {
+        "Handshake2Refusal": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
@@ -1268,10 +1340,10 @@
                     ]
                 },
                 "reason": {
-                    "$ref": "#/$defs/Comline2Reason"
+                    "$ref": "#/$defs/Handshake2Reason"
                 },
                 "side": {
-                    "$ref": "#/$defs/Comline2Side"
+                    "$ref": "#/$defs/Handshake2Side"
                 }
             },
             "required": [
@@ -1279,7 +1351,7 @@
                 "side"
             ]
         },
-        "Comline2Release": {
+        "Handshake2Release": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
@@ -1326,13 +1398,13 @@
                 "patch"
             ]
         },
-        "Comline2Side": {
+        "Handshake2Side": {
             "enum": [
                 "initiator",
                 "responder"
             ]
         },
-        "Comline2Verdict": {
+        "Handshake2Verdict": {
             "anyOf": [
                 {
                     "type": "object",
@@ -1361,7 +1433,7 @@
                                                 ]
                                             },
                                             "reason": {
-                                                "$ref": "#/$defs/Comline2Reason"
+                                                "$ref": "#/$defs/Handshake2Reason"
                                             }
                                         },
                                         "required": [
@@ -1385,7 +1457,7 @@
                     "additionalProperties": false,
                     "properties": {
                         "refuse": {
-                            "$ref": "#/$defs/Comline2Refusal"
+                            "$ref": "#/$defs/Handshake2Refusal"
                         }
                     },
                     "required": [
@@ -1394,7 +1466,7 @@
                 }
             ]
         },
-        "Comline2Version": {
+        "Handshake2Version": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
@@ -1444,83 +1516,6 @@
                 "patch"
             ]
         },
-        "Compare": {
-            "description": "How a runtime's output must match the bytes: by default, byte for byte.",
-            "enum": [
-                "bytes",
-                "json"
-            ]
-        },
-        "DecodeInput": {
-            "type": "object",
-            "description": "A rejection states no value.",
-            "additionalProperties": false,
-            "properties": {
-                "format": {
-                    "type": "string"
-                },
-                "type": {
-                    "$ref": "#/$defs/Type"
-                }
-            },
-            "required": [
-                "format",
-                "type"
-            ]
-        },
-        "DecodedInput": {
-            "type": "object",
-            "description": "What decoding gives.",
-            "additionalProperties": false,
-            "properties": {
-                "format": {
-                    "type": "string"
-                },
-                "type": {
-                    "$ref": "#/$defs/Type"
-                },
-                "value": {
-                    "$ref": "#/$defs/Value"
-                }
-            },
-            "required": [
-                "format",
-                "type",
-                "value"
-            ]
-        },
-        "EncodeInput": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-                "format": {
-                    "type": "string"
-                },
-                "type": {
-                    "description": "When the value's bounds matter; otherwise its own shape is its type",
-                    "$ref": "#/$defs/Type"
-                },
-                "value": {
-                    "$ref": "#/$defs/Value"
-                }
-            },
-            "required": [
-                "format",
-                "value"
-            ]
-        },
-        "EncodingName": {
-            "type": "string",
-            "description": "A wire format's or a framing's name, versioned or not, namespaced or not.",
-            "pattern": "^[a-z0-9._-]+(@[0-9]+)?$"
-        },
-        "Expect": {
-            "description": "By default, exact.",
-            "enum": [
-                "exact",
-                "reject"
-            ]
-        },
         "HandshakeFrame": {
             "type": "object",
             "description": "names unhashed",
@@ -1538,7 +1533,7 @@
                         }
                     ]
                 },
-                "framing": {
+                "envelope": {
                     "type": "string"
                 },
                 "ir_hash": {
@@ -1550,7 +1545,7 @@
             },
             "required": [
                 "capabilities",
-                "framing",
+                "envelope",
                 "ir_hash",
                 "wire_format"
             ]
@@ -1635,10 +1630,10 @@
                         }
                     ]
                 },
-                "format": {
+                "envelope": {
                     "type": "string"
                 },
-                "framing": {
+                "format": {
                     "type": "string"
                 },
                 "method": {
@@ -1668,8 +1663,8 @@
             },
             "required": [
                 "call_id",
+                "envelope",
                 "format",
-                "framing",
                 "method",
                 "params",
                 "request_id"
@@ -1681,7 +1676,7 @@
                     "type": "object",
                     "additionalProperties": false,
                     "properties": {
-                        "framing": {
+                        "envelope": {
                             "type": "string"
                         },
                         "kind": {
@@ -1707,7 +1702,7 @@
                         }
                     },
                     "required": [
-                        "framing",
+                        "envelope",
                         "kind",
                         "payload",
                         "request_id"
@@ -1720,7 +1715,7 @@
                         "body": {
                             "$ref": "#/$defs/Hex"
                         },
-                        "framing": {
+                        "envelope": {
                             "type": "string"
                         },
                         "id": {
@@ -1756,7 +1751,7 @@
                     },
                     "required": [
                         "body",
-                        "framing",
+                        "envelope",
                         "id",
                         "kind",
                         "request_id"
@@ -1766,7 +1761,7 @@
                     "type": "object",
                     "additionalProperties": false,
                     "properties": {
-                        "framing": {
+                        "envelope": {
                             "type": "string"
                         },
                         "kind": {
@@ -1789,23 +1784,23 @@
                         }
                     },
                     "required": [
-                        "framing",
+                        "envelope",
                         "kind",
                         "request_id"
                     ]
                 }
             ]
         },
-        "SelectsFraming": {
+        "SelectsEnvelope": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-                "framing": {
+                "envelope": {
                     "type": "string"
                 }
             },
             "required": [
-                "framing"
+                "envelope"
             ]
         },
         "Signed": {
@@ -1831,7 +1826,7 @@
             "additionalProperties": false,
             "properties": {
                 "format": {
-                    "$ref": "#/$defs/EncodingName"
+                    "$ref": "#/$defs/WireName"
                 },
                 "max": {
                     "anyOf": [
@@ -2883,6 +2878,11 @@
                     }
                 }
             ]
+        },
+        "WireName": {
+            "type": "string",
+            "description": "A wire format's or an envelope's name, versioned or not, namespaced or not.",
+            "pattern": "^[a-z0-9._-]+(@[0-9]+)?$"
         },
         "Witness": {
             "type": "object",

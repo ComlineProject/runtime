@@ -5,11 +5,11 @@ package cases
 // In `config.idp`, a dictionary's entries are separated by whitespace.
 
 _why:          "the gateway pins schemas by contract"
-_noHandshake:  "handshake = \"none\""
+_noHandshake:  "wire = { handshake = \"none\" }"
 _packageKeyed: """
 	unverified = {
 	    schema_agreement = "\(_why)"
-	    encoding_agreement = "\(_why)"
+	    wire_agreement = "\(_why)"
 	}
 	"""
 _bare: """
@@ -26,13 +26,13 @@ groups: package: {
 		expect: {
 			builds: true
 			protocols: P: {
-				given_up: ["schema_agreement", "encoding_agreement"]
+				given_up: ["schema_agreement", "wire_agreement"]
 				acknowledged: {
 					schema_agreement: {scope: "package", reason: _why}
-					encoding_agreement: {scope: "package", reason: _why}
+					wire_agreement: {scope: "package", reason: _why}
 				}
 			}
-			warnings: ["unverified::schema-agreement", "unverified::encoding-agreement"]
+			warnings: ["unverified::schema-agreement", "unverified::wire-agreement"]
 		}
 	}
 	"plain-covers-inherited": {
@@ -45,13 +45,13 @@ groups: package: {
 		expect: {
 			builds: true
 			protocols: P: {
-				given_up: ["schema_agreement", "encoding_agreement"]
+				given_up: ["schema_agreement", "wire_agreement"]
 				acknowledged: {
 					schema_agreement: {scope: "package", reason: _why}
-					encoding_agreement: {scope: "package", reason: _why}
+					wire_agreement: {scope: "package", reason: _why}
 				}
 			}
-			warnings: ["unverified::schema-agreement", "unverified::encoding-agreement"]
+			warnings: ["unverified::schema-agreement", "unverified::wire-agreement"]
 		}
 	}
 	"own-handshake-not-covered": {
@@ -93,21 +93,21 @@ groups: package: {
 			builds: true
 			protocols: {
 				P: {
-					given_up: ["schema_agreement", "encoding_agreement"]
+					given_up: ["schema_agreement", "wire_agreement"]
 					acknowledged: {
 						schema_agreement: {scope: "package", reason: _why}
-						encoding_agreement: {scope: "package", reason: _why}
+						wire_agreement: {scope: "package", reason: _why}
 					}
 				}
 				Q: {
-					given_up: ["schema_agreement", "encoding_agreement"]
+					given_up: ["schema_agreement", "wire_agreement"]
 					acknowledged: {
 						schema_agreement: {scope: "protocol", reason: "Q talks to the gateway directly"}
-						encoding_agreement: {scope: "protocol", reason: "Q talks to the gateway directly"}
+						wire_agreement: {scope: "protocol", reason: "Q talks to the gateway directly"}
 					}
 				}
 			}
-			warnings: ["unverified::schema-agreement", "unverified::encoding-agreement"]
+			warnings: ["unverified::schema-agreement", "unverified::wire-agreement"]
 		}
 	}
 	"wrong-scope": {
@@ -150,14 +150,14 @@ groups: package: {
 		expect: {
 			builds: true
 			protocols: P: {
-				given_up: ["schema_agreement", "encoding_agreement", "bounded_size"]
+				given_up: ["schema_agreement", "wire_agreement", "bounded_size"]
 				acknowledged: {
 					schema_agreement: {scope: "package", reason: _why}
-					encoding_agreement: {scope: "package", reason: _why}
+					wire_agreement: {scope: "package", reason: _why}
 					bounded_size: {scope: "protocol", reason: "the uploader streams whatever it's given"}
 				}
 			}
-			warnings: ["unverified::schema-agreement", "unverified::encoding-agreement", "unverified::bounded-size"]
+			warnings: ["unverified::schema-agreement", "unverified::wire-agreement", "unverified::bounded-size"]
 		}
 	}
 	"bounded-size-not-covered": {

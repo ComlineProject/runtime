@@ -10,21 +10,21 @@
                 "protocol"
             ]
         },
-        "encoding_agreement": {
+        "wire_agreement": {
             "status": "stable",
-            "title": "encoding agreement",
-            "description": "Both ends use the same format and framing, which the handshake checks.",
+            "title": "wire agreement",
+            "description": "Both ends use the same format and envelope, which the handshake checks.",
             "comes_from": "handshake",
             "scopes": [
                 "package",
                 "protocol"
             ]
         },
-        "encoding_conformance": {
+        "wire_conformance": {
             "status": "stable",
-            "title": "encoding conformance",
+            "title": "wire conformance",
             "description": "An implementation encodes what its name promises, proven by conformance vectors.",
-            "comes_from": "encoding",
+            "comes_from": "wire",
             "scopes": [
                 "package",
                 "protocol"
@@ -119,15 +119,15 @@
             "applies_to": "format",
             "status": "stable",
             "title": "output",
-            "description": "The grammar a format writes in, which a framing's `payload` must take.",
+            "description": "The grammar a format writes in, which an envelope's `payload` must take.",
             "since": "0.7",
             "values": {
-                "bytes": "bytes in no grammar a framing reads",
+                "bytes": "bytes in no grammar an envelope reads",
                 "json": "JSON text"
             }
         },
         "calls": {
-            "applies_to": "framing",
+            "applies_to": "envelope",
             "status": "stable",
             "title": "calls",
             "description": "How a request names the function it calls.",
@@ -138,7 +138,7 @@
             }
         },
         "directions": {
-            "applies_to": "framing",
+            "applies_to": "envelope",
             "status": "stable",
             "title": "directions",
             "description": "Whether a frame says if it's a request or a response.",
@@ -149,7 +149,7 @@
             }
         },
         "errors": {
-            "applies_to": "framing",
+            "applies_to": "envelope",
             "status": "stable",
             "title": "errors",
             "description": "How an error response names its error.",
@@ -159,10 +159,10 @@
             }
         },
         "payload": {
-            "applies_to": "framing",
+            "applies_to": "envelope",
             "status": "stable",
             "title": "payload",
-            "description": "What a framing needs of a payload, which a format's `output` must fit.",
+            "description": "What an envelope needs of a payload, which a format's `output` must fit.",
             "since": "0.7",
             "values": {
                 "opaque": "any bytes, carried as they are",
@@ -170,7 +170,7 @@
             }
         },
         "protocol": {
-            "applies_to": "framing",
+            "applies_to": "envelope",
             "status": "stable",
             "title": "protocol",
             "description": "Whether a request's frame names the protocol it calls into.",
@@ -192,13 +192,13 @@
                 "false": "it doesn't"
             }
         },
-        "encoding_agreement": {
+        "wire_agreement": {
             "applies_to": "handshake",
             "status": "stable",
-            "title": "encoding agreement",
-            "description": "Whether the handshake checks both ends use the same format and framing.",
+            "title": "wire agreement",
+            "description": "Whether the handshake checks both ends use the same format and envelope.",
             "since": "0.2",
-            "establishes": "encoding_agreement",
+            "establishes": "wire_agreement",
             "values": {
                 "true": "it does, and refuses a peer that doesn't",
                 "false": "it doesn't"
@@ -217,13 +217,14 @@
             }
         }
     },
-    "encodings": {
-        "packed@1": {
+    "wire": {
+        "comline.packed@1": {
             "kind": "format",
             "status": "stable",
             "title": "packed",
             "description": "Fixed-width fields back to back, varint lengths, no tags.",
             "aliases": [],
+            "frozen_as": "packed@1",
             "profile": true,
             "feature": "format-packed",
             "sizes": {
@@ -864,7 +865,7 @@
             ]
         },
         "jsonrpc@1": {
-            "kind": "framing",
+            "kind": "envelope",
             "status": "stable",
             "title": "JSON-RPC",
             "description": "JSON-RPC 2.0 requests and responses.",
@@ -875,72 +876,73 @@
             ],
             "frozen_as": "jsonrpc",
             "profile": true,
-            "feature": "framing-jsonrpc",
+            "feature": "envelope-jsonrpc",
             "tags": [
                 "official"
             ]
         },
-        "datagram@1": {
-            "kind": "framing",
+        "comline.call@1": {
+            "kind": "envelope",
             "status": "stable",
-            "title": "datagram@1",
-            "description": "Comline's own binary framing of requests and responses.",
-            "aliases": [
-                "datagram",
-                "comline.datagram"
-            ],
+            "title": "comline.call@1",
+            "description": "Comline's own binary envelope of requests and responses.",
+            "aliases": [],
             "frozen_as": "datagram",
             "profile": true,
-            "feature": "framing-datagram",
+            "feature": "envelope-call1",
             "tags": [
                 "official"
             ]
         },
-        "datagram@2": {
-            "kind": "framing",
+        "comline.call@2": {
+            "kind": "envelope",
             "status": "stable",
-            "title": "datagram@2",
-            "description": "The datagram framing with a request/reply kind and a protocol number, for calls both ways and several protocols on one connection.",
+            "title": "comline.call@2",
+            "description": "The comline.call envelope with a request/reply kind and a protocol number, for calls both ways and several protocols on one connection.",
             "aliases": [],
+            "frozen_as": "datagram@2",
             "profile": true,
-            "feature": "framing-datagram2",
+            "feature": "envelope-call2",
             "tags": [
                 "official"
             ]
         },
-        "datagram@3": {
-            "kind": "framing",
+        "comline.call@3": {
+            "kind": "envelope",
             "status": "stable",
-            "title": "datagram@3",
-            "description": "The datagram framing that addresses a call by its protocol's and function's wire numbers.",
+            "title": "comline.call@3",
+            "description": "The comline.call envelope that addresses a call by its protocol's and function's wire numbers.",
             "aliases": [],
+            "frozen_as": "datagram@3",
             "profile": true,
-            "feature": "framing-datagram3",
+            "feature": "envelope-call3",
             "since": "0.4",
             "tags": [
                 "official"
             ]
         },
-        "comline@1": {
+        "comline.handshake@1": {
             "kind": "handshake",
             "status": "stable",
-            "title": "comline@1",
-            "description": "The fixed frame each end sends first: magic, version, IR hash, wire format, framing and capabilities.",
+            "title": "comline.handshake@1",
+            "description": "The fixed frame each end sends first: magic, version, IR hash, wire format, envelope and capabilities.",
             "aliases": [],
+            "frozen_as": "comline@1",
             "profile": true,
-            "feature": "handshake",
+            "feature": "handshake-1",
             "tags": [
                 "official"
             ]
         },
-        "comline@2": {
+        "comline.handshake@2": {
             "kind": "handshake",
             "status": "stable",
-            "title": "comline@2",
+            "title": "comline.handshake@2",
             "description": "The compatibility-checking handshake: lines, shape hashes and wire numbers instead of an exact IR match.",
             "aliases": [],
+            "frozen_as": "comline@2",
             "profile": true,
-            "feature": "handshake-comline2",
+            "feature": "handshake-2",
             "since": "0.4",
             "tags": [
                 "official"
@@ -962,37 +964,37 @@
         "name-hash": {
             "status": "stable",
             "title": "name hash",
-            "description": "FNV-1a 64 of a wire format or framing name, as the handshake carries it"
+            "description": "FNV-1a 64 of a wire format or envelope name, as the handshake carries it"
         },
-        "handshake": {
+        "handshake-1": {
             "status": "stable",
             "title": "handshake",
-            "description": "the fixed 31-byte frame each side sends first: magic, version, IR hash, wire format, framing, capabilities"
+            "description": "the fixed 31-byte frame each side sends first: magic, version, IR hash, wire format, envelope, capabilities"
         },
-        "envelope": {
+        "outcome": {
             "status": "stable",
-            "title": "envelope",
+            "title": "outcome",
             "description": "a response's outcome: ok with a payload, an error ordinal with its body, or a provider fault"
         },
-        "framing-datagram": {
+        "envelope-call1": {
             "status": "stable",
-            "title": "datagram framing",
-            "description": "Comline's own binary framing of requests and responses"
+            "title": "comline.call@1 envelope",
+            "description": "Comline's own binary envelope of requests and responses"
         },
-        "framing-datagram2": {
+        "envelope-call2": {
             "status": "stable",
-            "title": "datagram@2 framing",
-            "description": "the datagram framing with a request/reply kind and a protocol number, for calls in both directions and several protocols on one connection"
+            "title": "comline.call@2 envelope",
+            "description": "the comline.call envelope with a request/reply kind and a protocol number, for calls in both directions and several protocols on one connection"
         },
-        "framing-datagram3": {
+        "envelope-call3": {
             "status": "stable",
-            "title": "datagram@3 framing",
-            "description": "the datagram framing that addresses a call by its protocol's and function's wire numbers, both varints (calls = by_id); replies as datagram@2",
+            "title": "comline.call@3 envelope",
+            "description": "the comline.call envelope that addresses a call by its protocol's and function's wire numbers, both varints (calls = by_id); replies as comline.call@2",
             "since": "0.4"
         },
-        "handshake-comline2": {
+        "handshake-2": {
             "status": "stable",
-            "title": "comline@2 handshake",
+            "title": "comline.handshake@2 handshake",
             "description": "the compatibility-checking handshake: its hello, answer and verdict messages, and its negotiation steps under every parameter, with every refusal reason",
             "since": "0.4"
         },
@@ -1001,9 +1003,9 @@
             "title": "stream framing",
             "description": "frames on a byte stream (TCP, a pipe): each behind a u32 little-endian length prefix, refused over the limit, by default 16 MiB (16777216 bytes) in every runtime"
         },
-        "framing-jsonrpc": {
+        "envelope-jsonrpc": {
             "status": "stable",
-            "title": "JSON-RPC framing",
+            "title": "JSON-RPC envelope",
             "description": "JSON-RPC 2.0 requests and responses, a fault as -32603"
         },
         "format-json": {
@@ -1019,12 +1021,12 @@
         "format-packed": {
             "status": "stable",
             "title": "packed wire format",
-            "description": "values as packed@1: fixed-width fields back to back, varint lengths, no tags"
+            "description": "values as comline.packed@1: fixed-width fields back to back, varint lengths, no tags"
         },
         "sizes-packed": {
             "status": "stable",
             "title": "packed sizes",
-            "description": "how many bytes each kind of value takes in packed@1, each rule proven by values written to exactly its minimum and maximum"
+            "description": "how many bytes each kind of value takes in comline.packed@1, each rule proven by values written to exactly its minimum and maximum"
         },
         "sizes-msgpack": {
             "status": "stable",
@@ -1040,8 +1042,8 @@
     "sets": {
         "guarantees": [
             "schema_agreement",
-            "encoding_agreement",
-            "encoding_conformance",
+            "wire_agreement",
+            "wire_conformance",
             "version_honesty",
             "bounded_size"
         ],
@@ -1054,43 +1056,43 @@
             "type"
         ],
         "formats": [
-            "packed@1",
+            "comline.packed@1",
             "json@1",
             "msgpack@1"
         ],
-        "framings": [
+        "envelopes": [
             "jsonrpc@1",
-            "datagram@1",
-            "datagram@2",
-            "datagram@3"
+            "comline.call@1",
+            "comline.call@2",
+            "comline.call@3"
         ],
         "handshakes": [
-            "comline@1",
-            "comline@2",
+            "comline.handshake@1",
+            "comline.handshake@2",
             "none"
         ],
         "official": [
-            "packed@1",
+            "comline.packed@1",
             "json@1",
             "msgpack@1",
             "jsonrpc@1",
-            "datagram@1",
-            "datagram@2",
-            "datagram@3",
-            "comline@1",
-            "comline@2",
+            "comline.call@1",
+            "comline.call@2",
+            "comline.call@3",
+            "comline.handshake@1",
+            "comline.handshake@2",
             "none"
         ],
         "profiled": [
-            "packed@1",
+            "comline.packed@1",
             "json@1",
             "msgpack@1",
             "jsonrpc@1",
-            "datagram@1",
-            "datagram@2",
-            "datagram@3",
-            "comline@1",
-            "comline@2"
+            "comline.call@1",
+            "comline.call@2",
+            "comline.call@3",
+            "comline.handshake@1",
+            "comline.handshake@2"
         ],
         "format_facts": [
             "struct_fields",
@@ -1101,7 +1103,7 @@
             "integer_width",
             "output"
         ],
-        "framing_facts": [
+        "envelope_facts": [
             "calls",
             "directions",
             "errors",
@@ -1110,19 +1112,19 @@
         ],
         "handshake_facts": [
             "schema_agreement",
-            "encoding_agreement",
+            "wire_agreement",
             "schema_comparison"
         ],
         "features": [
             "name-hash",
-            "handshake",
-            "envelope",
-            "framing-datagram",
-            "framing-datagram2",
-            "framing-datagram3",
-            "handshake-comline2",
+            "handshake-1",
+            "outcome",
+            "envelope-call1",
+            "envelope-call2",
+            "envelope-call3",
+            "handshake-2",
             "stream",
-            "framing-jsonrpc",
+            "envelope-jsonrpc",
             "format-json",
             "format-msgpack",
             "format-packed",
@@ -1133,9 +1135,16 @@
         "aliases": {
             "jsonrpc": "jsonrpc@1",
             "json-rpc": "jsonrpc@1",
-            "jsonrpc-2.0": "jsonrpc@1",
-            "datagram": "datagram@1",
-            "comline.datagram": "datagram@1"
+            "jsonrpc-2.0": "jsonrpc@1"
+        },
+        "frozen": {
+            "packed@1": "comline.packed@1",
+            "jsonrpc": "jsonrpc@1",
+            "datagram": "comline.call@1",
+            "datagram@2": "comline.call@2",
+            "datagram@3": "comline.call@3",
+            "comline@1": "comline.handshake@1",
+            "comline@2": "comline.handshake@2"
         }
     }
 }

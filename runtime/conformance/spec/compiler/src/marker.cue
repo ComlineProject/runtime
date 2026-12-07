@@ -43,19 +43,19 @@ groups: marker: {
 		expect: {
 			builds: true
 			protocols: P: {
-				given_up: ["schema_agreement", "encoding_agreement"]
+				given_up: ["schema_agreement", "wire_agreement"]
 				acknowledged: {
 					schema_agreement: {scope: "protocol", reason: "the gateway predates Comline"}
-					encoding_agreement: {scope: "protocol", reason: "the gateway predates Comline"}
+					wire_agreement: {scope: "protocol", reason: "the gateway predates Comline"}
 				}
 			}
-			warnings: ["unverified::schema-agreement", "unverified::encoding-agreement"]
+			warnings: ["unverified::schema-agreement", "unverified::wire-agreement"]
 		}
 	}
 	"package-handshake-unmarked": {
 		about: "the package's default handshake counts: a protocol that takes none has to say why"
 		packages: app: {
-			config: ["handshake = \"none\"", _allow]
+			config: ["wire = { handshake = \"none\" }", _allow]
 			schemas: api: """
 				protocol P {
 				    function f();
@@ -68,7 +68,7 @@ groups: marker: {
 	"package-handshake-marked": {
 		about: "the marker covers what the package's default handshake gives up"
 		packages: app: {
-			config: ["handshake = \"none\"", _allow]
+			config: ["wire = { handshake = \"none\" }", _allow]
 			schemas: api: """
 				@unverified = "legacy"
 				protocol P {
@@ -80,13 +80,13 @@ groups: marker: {
 		expect: {
 			builds: true
 			protocols: P: {
-				given_up: ["schema_agreement", "encoding_agreement"]
+				given_up: ["schema_agreement", "wire_agreement"]
 				acknowledged: {
 					schema_agreement: {scope: "protocol", reason: "legacy"}
-					encoding_agreement: {scope: "protocol", reason: "legacy"}
+					wire_agreement: {scope: "protocol", reason: "legacy"}
 				}
 			}
-			warnings: ["unverified::schema-agreement", "unverified::encoding-agreement"]
+			warnings: ["unverified::schema-agreement", "unverified::wire-agreement"]
 		}
 	}
 	"missing-reason": {

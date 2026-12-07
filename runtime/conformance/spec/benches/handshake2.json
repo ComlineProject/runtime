@@ -8,13 +8,13 @@
       "minor": 3,
       "patch": 0
     },
-    "encodings": [
+    "wire": [
       {
         "kind": "format",
         "param_hash": "11111111111111111111111111111111"
       },
       {
-        "kind": "framing",
+        "kind": "envelope",
         "param_hash": "22222222222222222222222222222222"
       },
       {

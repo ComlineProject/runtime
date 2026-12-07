@@ -12,6 +12,11 @@
 #     others; a protocol's given-up guarantees and its acknowledged ones are
 #     sets, and only those given up are acknowledged;
 #   - an acknowledgement's reason is written in the package built;
+#   - a protocol's chains are for a guarantee it gives up, each path once;
+#     a chain's packages and its hops' are packages of the case, every hop's
+#     has a link, the package built is asked, a package that is asked
+#     acknowledges (the build succeeds), and the origin's reason is written in
+#     one of the packages;
 #   - diagnostics are unique;
 #   - a build that fails says why: an error with a code, or text it contains.
 
@@ -81,7 +86,28 @@ def stuck($packages):
                       ((.acknowledged // [])[] | select(.reason != null)
                        | . as $a
                        | if ($built.schemas | any(.text | contains($a.reason))) or ($built.config | contains($a.reason)) then empty
-                         else "\($id): \($protocol.name)'s reason for \($a.guarantee) isn't written in \($built.name)" end))
+                         else "\($id): \($protocol.name)'s reason for \($a.guarantee) isn't written in \($built.name)" end),
+                      ((.chains // []) as $chains
+                       | ($chains[] | select(. as $c | $protocol.given_up | index($c.guarantee) | not)
+                          | "\($id): \($protocol.name) has a chain for \(.guarantee), which it doesn't give up"),
+                         ($chains | map({guarantee, hops, cause}) | duplicates
+                          | map("\($id): \($protocol.name) has the chain \(.hops | join(" -> ")) for \(.guarantee) twice") | .[]),
+                         ($chains[] | . as $chain
+                          | ($chain.packages | map(.package)) as $linked
+                          | (if ($linked | length) == ($linked | unique | length) then empty
+                             else "\($id): a chain of \($protocol.name) names a package twice" end),
+                            ($linked[] | select(. as $n | $names | index($n) | not)
+                             | "\($id): a chain of \($protocol.name) names \(.), which is no package"),
+                            ($chain.hops[] | split("::")[0] as $n
+                             | select(($names | index($n) | not) or ($linked | index($n) | not))
+                             | "\($id): a hop of \($protocol.name) is in \($n), which is no package of the chain's"),
+                            (if ($chain.packages | any(.package == $built.name and .asked)) then empty
+                             else "\($id): \($built.name) is asked about every chain of its protocols, and \($protocol.name)'s doesn't say so" end),
+                            ($chain.packages[] | select(.asked and (.acknowledged | not))
+                             | "\($id): \(.package) is asked about a chain of \($protocol.name) and doesn't acknowledge it, so the build would fail"),
+                            (if $chain.origin_reason == null then empty
+                             elif ($case.packages | any(.schemas | any(.text | contains($chain.origin_reason)))) then empty
+                             else "\($id): the origin's reason for a chain of \($protocol.name) isn't written in any package" end))))
                else
                  (if ($expect.diagnostics | length) > 0 or (($expect.error_contains // []) | length) > 0 then empty
                   else "\($id): fails and says neither an error nor text it contains" end)

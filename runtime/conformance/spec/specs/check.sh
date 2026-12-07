@@ -131,13 +131,13 @@ for file in ../profiles/*.json; do
     fi
 done
 
-# A framing's `protocol` is shown by its cases: `named` by requests whose bytes
+# An envelope's `protocol` is shown by its cases: `named` by requests whose bytes
 # hold the protocol's number, `unnamed` by requests that give none
 # (`specs/protocol.jq`).
 for file in ../profiles/*.json; do
-    [ "$(jq -r '.kind' "$file")" = framing ] || continue
-    if ! problems=$(jq -s -r --slurpfile profile "$file" -f protocol.jq ../vectors/framing-*.json); then
-        echo "$file or the framing vectors can't be read as a protocol fact and vectors" >&2
+    [ "$(jq -r '.kind' "$file")" = envelope ] || continue
+    if ! problems=$(jq -s -r --slurpfile profile "$file" -f protocol.jq ../vectors/envelope-*.json); then
+        echo "$file or the envelope vectors can't be read as a protocol fact and vectors" >&2
         failed=1
     elif [ -n "$problems" ]; then
         echo "$file's protocol isn't proven by its vectors:" >&2
@@ -182,11 +182,11 @@ through() { # <schema path> <file>...
 
 # Not `formats.json` and the `format-*` vectors: CUE's importer misreads a
 # nested `option` in these schemas, which standard validators read correctly.
-through ../benches/bench.schema.json ../benches/connection.json ../benches/framings.json ../benches/handshake.json
+through ../benches/bench.schema.json ../benches/connection.json ../benches/envelopes.json ../benches/handshake.json
 through gen/features.schema.json ../features.json
 through gen/profile.schema.json ../profiles/*.json
 through gen/compiler.schema.json ../compiler/cases/*.json
-through gen/vectors.schema.json ../vectors/envelope.json ../vectors/framing-*.json ../vectors/handshake*.json \
+through gen/vectors.schema.json ../vectors/outcome.json ../vectors/envelope-*.json ../vectors/handshake*.json \
     ../vectors/name-hash.json ../vectors/stream.json
 
 exit $failed

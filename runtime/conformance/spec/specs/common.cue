@@ -13,8 +13,8 @@ package conformance
 // A vector case's id: `<feature>/<name>`.
 #CaseId: =~"^[a-z0-9.@_-]+/[a-z0-9.@_-]+$"
 
-// A wire format's or a framing's name, versioned or not, namespaced or not.
-#EncodingName: =~"^[a-z0-9._-]+(@[0-9]+)?$"
+// A wire format's or an envelope's name, versioned or not, namespaced or not.
+#WireName: =~"^[a-z0-9._-]+(@[0-9]+)?$"
 
 // A profile's name: an encoding at a version.
 #ProfileName: =~"^[a-z0-9._-]+@[0-9]+$"

@@ -1,10 +1,11 @@
 package catalog
 
-encodings: {
-	"packed@1": {
+wire: {
+	"comline.packed@1": {
 		kind:        "format"
 		title:       "packed"
 		description: "Fixed-width fields back to back, varint lengths, no tags."
+		frozen_as:   "packed@1"
 		feature:     "format-packed"
 		sizes: {
 			feature: "sizes-packed"
@@ -256,50 +257,53 @@ encodings: {
 		tags: ["official"]
 	}
 	"jsonrpc@1": {
-		kind:        "framing"
+		kind:        "envelope"
 		title:       "JSON-RPC"
 		description: "JSON-RPC 2.0 requests and responses."
 		aliases: ["jsonrpc", "json-rpc", "jsonrpc-2.0"]
 		frozen_as: "jsonrpc"
-		feature:   "framing-jsonrpc"
+		feature:   "envelope-jsonrpc"
 		tags: ["official"]
 	}
-	"datagram@1": {
-		kind:        "framing"
-		title:       "datagram@1"
-		description: "Comline's own binary framing of requests and responses."
-		aliases: ["datagram", "comline.datagram"]
-		frozen_as: "datagram"
-		feature:   "framing-datagram"
+	"comline.call@1": {
+		kind:        "envelope"
+		title:       "comline.call@1"
+		description: "Comline's own binary envelope of requests and responses."
+		frozen_as:   "datagram"
+		feature:     "envelope-call1"
 		tags: ["official"]
 	}
-	"datagram@2": {
-		kind:        "framing"
-		title:       "datagram@2"
-		description: "The datagram framing with a request/reply kind and a protocol number, for calls both ways and several protocols on one connection."
-		feature:     "framing-datagram2"
+	"comline.call@2": {
+		kind:        "envelope"
+		title:       "comline.call@2"
+		description: "The comline.call envelope with a request/reply kind and a protocol number, for calls both ways and several protocols on one connection."
+		frozen_as:   "datagram@2"
+		feature:     "envelope-call2"
 		tags: ["official"]
 	}
-	"datagram@3": {
-		kind:        "framing"
-		title:       "datagram@3"
-		description: "The datagram framing that addresses a call by its protocol's and function's wire numbers."
-		feature:     "framing-datagram3"
+	"comline.call@3": {
+		kind:        "envelope"
+		title:       "comline.call@3"
+		description: "The comline.call envelope that addresses a call by its protocol's and function's wire numbers."
+		frozen_as:   "datagram@3"
+		feature:     "envelope-call3"
 		since:       "0.4"
 		tags: ["official"]
 	}
-	"comline@1": {
+	"comline.handshake@1": {
 		kind:        "handshake"
-		title:       "comline@1"
-		description: "The fixed frame each end sends first: magic, version, IR hash, wire format, framing and capabilities."
-		feature:     "handshake"
+		title:       "comline.handshake@1"
+		description: "The fixed frame each end sends first: magic, version, IR hash, wire format, envelope and capabilities."
+		frozen_as:   "comline@1"
+		feature:     "handshake-1"
 		tags: ["official"]
 	}
-	"comline@2": {
+	"comline.handshake@2": {
 		kind:        "handshake"
-		title:       "comline@2"
+		title:       "comline.handshake@2"
 		description: "The compatibility-checking handshake: lines, shape hashes and wire numbers instead of an exact IR match."
-		feature:     "handshake-comline2"
+		frozen_as:   "comline@2"
+		feature:     "handshake-2"
 		since:       "0.4"
 		tags: ["official"]
 	}

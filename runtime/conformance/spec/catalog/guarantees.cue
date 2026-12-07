@@ -7,16 +7,16 @@ guarantees: {
 		comes_from:  "handshake"
 		scopes: ["package", "protocol"]
 	}
-	encoding_agreement: {
-		title:       "encoding agreement"
-		description: "Both ends use the same format and framing, which the handshake checks."
+	wire_agreement: {
+		title:       "wire agreement"
+		description: "Both ends use the same format and envelope, which the handshake checks."
 		comes_from:  "handshake"
 		scopes: ["package", "protocol"]
 	}
-	encoding_conformance: {
-		title:       "encoding conformance"
+	wire_conformance: {
+		title:       "wire conformance"
 		description: "An implementation encodes what its name promises, proven by conformance vectors."
-		comes_from:  "encoding"
+		comes_from:  "wire"
 		scopes: ["package", "protocol"]
 	}
 	version_honesty: {

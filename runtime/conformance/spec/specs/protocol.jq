@@ -1,9 +1,9 @@
-# Holds a framing's `protocol` fact to the cases that prove it: `specs/check.sh`
-# runs this on each framing profile ($profile), slurping the framing vectors
+# Holds an envelope's `protocol` fact to the cases that prove it: `specs/check.sh`
+# runs this on each envelope profile ($profile), slurping the envelope vectors
 # (`.` is the array of them), and fails on any line it prints.
 #
 #   - every case it names exists and is an exact `request` (not a rejection or
-#     an `accept`), in a feature of the profile's own framing;
+#     an `accept`), in a feature of the profile's own envelope;
 #   - `named`: the case's input has a `protocol` that is 128 or more, so its
 #     varint takes two bytes or more, and is not the case's `call_id`, so the
 #     bytes can't hold it as the function's number; and the bytes hold that
@@ -15,7 +15,7 @@
 #     holds is all a case asks.)
 #
 # That a `named` number is in the frame for every protocol, and where, is the
-# framing's own vectors' to show: this holds the cases the profile names.
+# envelope's own vectors' to show: this holds the cases the profile names.
 
 # A number's LEB128 bytes, as lowercase hex.
 def hex2: "0123456789abcdef" as $d | $d[. / 16 | floor : (. / 16 | floor) + 1] + $d[. % 16 : (. % 16) + 1];
@@ -33,7 +33,7 @@ $profile[0] as $p
   | $cases[$id] as $c
   | if $c == null then "protocol: no case \($id)"
     elif $c.op != "request" or ($c.expect // "exact") != "exact" then "protocol: \($id) isn't an exact request"
-    elif $c.input.framing != $p.name then "protocol: \($id) is for \($c.input.framing), not \($p.name)"
+    elif $c.input.envelope != $p.name then "protocol: \($id) is for \($c.input.envelope), not \($p.name)"
     elif $f.value == "named" then
       if ($c.input.protocol // null) == null then "protocol: \($id) has no protocol to name"
       elif $c.input.protocol < 128 then "protocol: \($id)'s protocol is under 128, which a byte can hold by chance"

@@ -1,19 +1,19 @@
 {
   "$schema": "../specs/gen/vectors.schema.json",
-  "feature": "handshake-comline2",
+  "feature": "handshake-2",
   "cases": [
     {
-      "id": "handshake-comline2/hello",
-      "op": "comline2_message",
+      "id": "handshake-2/hello",
+      "op": "handshake2_message",
       "input": {
         "message": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -63,17 +63,17 @@
       "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/hello-symmetric-wide",
-      "op": "comline2_message",
+      "id": "handshake-2/hello-symmetric-wide",
+      "op": "handshake2_message",
       "input": {
         "message": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -134,17 +134,17 @@
       "bytes": "434f0201010123456789abcdef0123456789abcdef01c801f0a204056465762e320300111111111111111111111111111111110122222222222222222222222222222222023333333333333333333333333333333303000100000101010101010101010101010101010100ac0201c801000202020202020202020202020202020204007f8001ffff03ffff03000001030303030303030303030303030303030105"
     },
     {
-      "id": "handshake-comline2/hello-subset",
-      "op": "comline2_message",
+      "id": "handshake-2/hello-subset",
+      "op": "handshake2_message",
       "input": {
         "message": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -180,17 +180,17 @@
       "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330101000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/hello-set-admin",
-      "op": "comline2_message",
+      "id": "handshake-2/hello-set-admin",
+      "op": "handshake2_message",
       "input": {
         "message": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -239,17 +239,17 @@
       "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010202000100c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c00100"
     },
     {
-      "id": "handshake-comline2/hello-set-public",
-      "op": "comline2_message",
+      "id": "handshake-2/hello-set-public",
+      "op": "handshake2_message",
       "input": {
         "message": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -297,11 +297,11 @@
       "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b002000102000100c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c00100"
     },
     {
-      "id": "handshake-comline2/hello-empty",
-      "op": "comline2_message",
+      "id": "handshake-2/hello-empty",
+      "op": "handshake2_message",
       "input": {
         "message": {
-          "encodings": [],
+          "wire": [],
           "exchange": "offer",
           "package_id": "0123456789abcdef0123456789abcdef",
           "protocols": [],
@@ -316,8 +316,8 @@
       "bytes": "434f0201000123456789abcdef0123456789abcdef000300000000"
     },
     {
-      "id": "handshake-comline2/answer-accept",
-      "op": "comline2_message",
+      "id": "handshake-2/answer-accept",
+      "op": "handshake2_message",
       "input": {
         "message": {
           "accept": {
@@ -364,8 +364,8 @@
       "bytes": "434f020200000201000300010202ac02010000050209"
     },
     {
-      "id": "handshake-comline2/answer-refuse",
-      "op": "comline2_message",
+      "id": "handshake-2/answer-refuse",
+      "op": "handshake2_message",
       "input": {
         "message": {
           "refuse": {
@@ -378,8 +378,8 @@
       "bytes": "434f0202010401"
     },
     {
-      "id": "handshake-comline2/answer-refuse-protocol",
-      "op": "comline2_message",
+      "id": "handshake-2/answer-refuse-protocol",
+      "op": "handshake2_message",
       "input": {
         "message": {
           "refuse": {
@@ -393,8 +393,8 @@
       "bytes": "434f0202010601ac02"
     },
     {
-      "id": "handshake-comline2/verdict-accept",
-      "op": "comline2_message",
+      "id": "handshake-2/verdict-accept",
+      "op": "handshake2_message",
       "input": {
         "message": {
           "accept": {
@@ -406,8 +406,8 @@
       "bytes": "434f02030000"
     },
     {
-      "id": "handshake-comline2/verdict-accept-refusing",
-      "op": "comline2_message",
+      "id": "handshake-2/verdict-accept-refusing",
+      "op": "handshake2_message",
       "input": {
         "message": {
           "accept": {
@@ -428,8 +428,8 @@
       "bytes": "434f0203000200070108"
     },
     {
-      "id": "handshake-comline2/verdict-refuse-malformed",
-      "op": "comline2_message",
+      "id": "handshake-2/verdict-refuse-malformed",
+      "op": "handshake2_message",
       "input": {
         "message": {
           "refuse": {
@@ -442,8 +442,8 @@
       "bytes": "434f0203010100"
     },
     {
-      "id": "handshake-comline2/verdict-refuse-handshake_version",
-      "op": "comline2_message",
+      "id": "handshake-2/verdict-refuse-handshake_version",
+      "op": "handshake2_message",
       "input": {
         "message": {
           "refuse": {
@@ -456,8 +456,8 @@
       "bytes": "434f0203010200"
     },
     {
-      "id": "handshake-comline2/verdict-refuse-exchange_mismatch",
-      "op": "comline2_message",
+      "id": "handshake-2/verdict-refuse-exchange_mismatch",
+      "op": "handshake2_message",
       "input": {
         "message": {
           "refuse": {
@@ -470,8 +470,8 @@
       "bytes": "434f0203010300"
     },
     {
-      "id": "handshake-comline2/verdict-refuse-package_mismatch",
-      "op": "comline2_message",
+      "id": "handshake-2/verdict-refuse-package_mismatch",
+      "op": "handshake2_message",
       "input": {
         "message": {
           "refuse": {
@@ -484,12 +484,12 @@
       "bytes": "434f0203010400"
     },
     {
-      "id": "handshake-comline2/verdict-refuse-encoding_mismatch",
-      "op": "comline2_message",
+      "id": "handshake-2/verdict-refuse-wire_mismatch",
+      "op": "handshake2_message",
       "input": {
         "message": {
           "refuse": {
-            "reason": "encoding_mismatch",
+            "reason": "wire_mismatch",
             "side": "initiator"
           }
         },
@@ -498,8 +498,8 @@
       "bytes": "434f0203010500"
     },
     {
-      "id": "handshake-comline2/verdict-refuse-line_mismatch",
-      "op": "comline2_message",
+      "id": "handshake-2/verdict-refuse-line_mismatch",
+      "op": "handshake2_message",
       "input": {
         "message": {
           "refuse": {
@@ -513,8 +513,8 @@
       "bytes": "434f020301060001"
     },
     {
-      "id": "handshake-comline2/verdict-refuse-same_version_differs",
-      "op": "comline2_message",
+      "id": "handshake-2/verdict-refuse-same_version_differs",
+      "op": "handshake2_message",
       "input": {
         "message": {
           "refuse": {
@@ -528,8 +528,8 @@
       "bytes": "434f020301070001"
     },
     {
-      "id": "handshake-comline2/verdict-refuse-newer_consumer",
-      "op": "comline2_message",
+      "id": "handshake-2/verdict-refuse-newer_consumer",
+      "op": "handshake2_message",
       "input": {
         "message": {
           "refuse": {
@@ -543,8 +543,8 @@
       "bytes": "434f020301080001"
     },
     {
-      "id": "handshake-comline2/verdict-refuse-unknown_protocol",
-      "op": "comline2_message",
+      "id": "handshake-2/verdict-refuse-unknown_protocol",
+      "op": "handshake2_message",
       "input": {
         "message": {
           "refuse": {
@@ -558,89 +558,89 @@
       "bytes": "434f020301090001"
     },
     {
-      "id": "handshake-comline2/reject-empty",
-      "op": "comline2_message",
+      "id": "handshake-2/reject-empty",
+      "op": "handshake2_message",
       "bytes": "",
       "expect": "reject"
     },
     {
-      "id": "handshake-comline2/reject-comline1-frame",
-      "op": "comline2_message",
+      "id": "handshake-2/reject-handshake1-frame",
+      "op": "handshake2_message",
       "bytes": "434f010100000000000000e6960a06851063366b50a199ba43a44400000000",
       "expect": "reject"
     },
     {
-      "id": "handshake-comline2/reject-bad-magic",
-      "op": "comline2_message",
+      "id": "handshake-2/reject-bad-magic",
+      "op": "handshake2_message",
       "bytes": "584f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001",
       "expect": "reject"
     },
     {
-      "id": "handshake-comline2/reject-unknown-type",
-      "op": "comline2_message",
+      "id": "handshake-2/reject-unknown-type",
+      "op": "handshake2_message",
       "bytes": "434f0209000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001",
       "expect": "reject"
     },
     {
-      "id": "handshake-comline2/reject-unknown-exchange",
-      "op": "comline2_message",
+      "id": "handshake-2/reject-unknown-exchange",
+      "op": "handshake2_message",
       "bytes": "434f0201020123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001",
       "expect": "reject"
     },
     {
-      "id": "handshake-comline2/reject-truncated",
-      "op": "comline2_message",
+      "id": "handshake-2/reject-truncated",
+      "op": "handshake2_message",
       "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200",
       "expect": "reject"
     },
     {
-      "id": "handshake-comline2/reject-trailing",
-      "op": "comline2_message",
+      "id": "handshake-2/reject-trailing",
+      "op": "handshake2_message",
       "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b002000100",
       "expect": "reject"
     },
     {
-      "id": "handshake-comline2/reject-unsorted-protocols",
-      "op": "comline2_message",
+      "id": "handshake-2/reject-unsorted-protocols",
+      "op": "handshake2_message",
       "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b002000100000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a003000102",
       "expect": "reject"
     },
     {
-      "id": "handshake-comline2/reject-repeated-function",
-      "op": "comline2_message",
+      "id": "handshake-2/reject-repeated-function",
+      "op": "handshake2_message",
       "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a002010101000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001",
       "expect": "reject"
     },
     {
-      "id": "handshake-comline2/reject-unknown-reason",
-      "op": "comline2_message",
+      "id": "handshake-2/reject-unknown-reason",
+      "op": "handshake2_message",
       "bytes": "434f0203010a00",
       "expect": "reject"
     },
     {
-      "id": "handshake-comline2/reject-unknown-side",
-      "op": "comline2_message",
+      "id": "handshake-2/reject-unknown-side",
+      "op": "handshake2_message",
       "bytes": "434f0203010402",
       "expect": "reject"
     },
     {
-      "id": "handshake-comline2/reject-overlong-number",
-      "op": "comline2_message",
+      "id": "handshake-2/reject-overlong-number",
+      "op": "handshake2_message",
       "bytes": "434f02030106008000",
       "expect": "reject"
     },
     {
-      "id": "handshake-comline2/offer-accept",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/offer-accept",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -755,17 +755,17 @@
       "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/offer-newer-consumer-degrade",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/offer-newer-consumer-degrade",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -882,17 +882,17 @@
       "bytes": "434f0201000123456789abcdef0123456789abcdef00040000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1040001020301000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/offer-newer-consumer-refuse",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/offer-newer-consumer-refuse",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -1006,17 +1006,17 @@
       "bytes": "434f0201000123456789abcdef0123456789abcdef00040000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1040001020301000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/offer-newer-consumer-refuse-package",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/offer-newer-consumer-refuse-package",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -1089,17 +1089,17 @@
       "bytes": "434f0201000123456789abcdef0123456789abcdef00040000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1040001020301000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/offer-older-consumer",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/offer-older-consumer",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -1216,17 +1216,17 @@
       "bytes": "434f0201000123456789abcdef0123456789abcdef00020500030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a202000101000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/offer-line-mismatch",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/offer-line-mismatch",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -1340,17 +1340,17 @@
       "bytes": "434f0201000123456789abcdef0123456789abcdef00040000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000400a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/offer-line-mismatch-package",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/offer-line-mismatch-package",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -1423,17 +1423,17 @@
       "bytes": "434f0201000123456789abcdef0123456789abcdef00040000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000400a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/offer-same-version-differs-refuse",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/offer-same-version-differs-refuse",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -1547,17 +1547,17 @@
       "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a90300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/offer-same-version-differs-warn",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/offer-same-version-differs-warn",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -1675,17 +1675,17 @@
       "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a90300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/offer-unknown-protocol",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/offer-unknown-protocol",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -1808,17 +1808,17 @@
       "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330300000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b002000107000300c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c00100"
     },
     {
-      "id": "handshake-comline2/offer-only-unknown-protocols",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/offer-only-unknown-protocols",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -1891,17 +1891,17 @@
       "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330107000300c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c00100"
     },
     {
-      "id": "handshake-comline2/offer-subset-offered",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/offer-subset-offered",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -2007,17 +2007,17 @@
       "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330100000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a003000102"
     },
     {
-      "id": "handshake-comline2/offer-subset-local",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/offer-subset-local",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -2109,17 +2109,17 @@
       "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/offer-set-shared-only",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/offer-set-shared-only",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -2231,17 +2231,17 @@
       "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010202000100c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c00100"
     },
     {
-      "id": "handshake-comline2/offer-package-mismatch",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/offer-package-mismatch",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -2312,17 +2312,17 @@
       "bytes": "434f020100eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/offer-encoding-mismatch",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/offer-wire-mismatch",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -2376,7 +2376,7 @@
         "reply": {
           "message": {
             "refuse": {
-              "reason": "encoding_mismatch",
+              "reason": "wire_mismatch",
               "side": "responder"
             }
           },
@@ -2384,7 +2384,7 @@
         },
         "result": {
           "refused": {
-            "reason": "encoding_mismatch",
+            "reason": "wire_mismatch",
             "side": "responder"
           }
         },
@@ -2393,17 +2393,17 @@
       "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030012121212121212121212121212121212012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/offer-exchange-mismatch",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/offer-exchange-mismatch",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -2474,17 +2474,17 @@
       "bytes": "434f0201010123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/offer-malformed",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/offer-malformed",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -2555,17 +2555,17 @@
       "bytes": "68656c6c6f"
     },
     {
-      "id": "handshake-comline2/offer-handshake-version",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/offer-handshake-version",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -2636,17 +2636,17 @@
       "bytes": "434f010100000000000000e6960a06851063366b50a199ba43a44400000000"
     },
     {
-      "id": "handshake-comline2/conclude-accept",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/conclude-accept",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -2737,17 +2737,17 @@
       "bytes": "434f0202000003000002000000010000"
     },
     {
-      "id": "handshake-comline2/conclude-degrade",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/conclude-degrade",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -2840,17 +2840,17 @@
       "bytes": "434f020200000201000200010102010000"
     },
     {
-      "id": "handshake-comline2/conclude-newer-consumer-refuse",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/conclude-newer-consumer-refuse",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -2946,17 +2946,17 @@
       "bytes": "434f020200000201000200010102010000"
     },
     {
-      "id": "handshake-comline2/conclude-newer-consumer-refuse-package",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/conclude-newer-consumer-refuse-package",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -3029,17 +3029,17 @@
       "bytes": "434f020200000201000200010102010000"
     },
     {
-      "id": "handshake-comline2/conclude-same-version-differs-refuse",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/conclude-same-version-differs-refuse",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -3135,17 +3135,17 @@
       "bytes": "434f0202000003000002000100010000"
     },
     {
-      "id": "handshake-comline2/conclude-same-version-differs-warn",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/conclude-same-version-differs-warn",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -3239,17 +3239,17 @@
       "bytes": "434f0202000003000002000100010000"
     },
     {
-      "id": "handshake-comline2/conclude-protocol-refused",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/conclude-protocol-refused",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -3340,17 +3340,17 @@
       "bytes": "434f0202000004000002000206010000"
     },
     {
-      "id": "handshake-comline2/conclude-refused",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/conclude-refused",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -3404,7 +3404,7 @@
         "reply": null,
         "result": {
           "refused": {
-            "reason": "encoding_mismatch",
+            "reason": "wire_mismatch",
             "side": "responder"
           }
         },
@@ -3413,17 +3413,17 @@
       "bytes": "434f0202010501"
     },
     {
-      "id": "handshake-comline2/conclude-subset",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/conclude-subset",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -3493,17 +3493,17 @@
       "bytes": "434f0202000003000001000000"
     },
     {
-      "id": "handshake-comline2/conclude-answer-beyond-offer",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/conclude-answer-beyond-offer",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -3561,17 +3561,17 @@
       "bytes": "434f0202000003000002000000010000"
     },
     {
-      "id": "handshake-comline2/conclude-malformed",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/conclude-malformed",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -3642,17 +3642,17 @@
       "bytes": "434f02"
     },
     {
-      "id": "handshake-comline2/conclude-exchange-mismatch",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/conclude-exchange-mismatch",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -3723,17 +3723,17 @@
       "bytes": "434f0201010123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/symmetric-accept",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/symmetric-accept",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -3825,17 +3825,17 @@
       "bytes": "434f0201010123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/symmetric-initiator-degrade",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/symmetric-initiator-degrade",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -3929,17 +3929,17 @@
       "bytes": "434f0201010123456789abcdef0123456789abcdef00020900030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a302000201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/symmetric-responder-newer-consumer-refuse",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/symmetric-responder-newer-consumer-refuse",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -4036,17 +4036,17 @@
       "bytes": "434f0201010123456789abcdef0123456789abcdef00040000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1040001020301000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/symmetric-line-mismatch",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/symmetric-line-mismatch",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -4143,17 +4143,17 @@
       "bytes": "434f0201010123456789abcdef0123456789abcdef00040000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000400a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/symmetric-unknown-protocol",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/symmetric-unknown-protocol",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -4250,17 +4250,17 @@
       "bytes": "434f0201010123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330100000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a003000102"
     },
     {
-      "id": "handshake-comline2/symmetric-subset-local",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/symmetric-subset-local",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -4336,17 +4336,17 @@
       "bytes": "434f0201010123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/symmetric-same-version-differs-warn",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/symmetric-same-version-differs-warn",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -4441,17 +4441,17 @@
       "bytes": "434f0201010123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a90300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/symmetric-exchange-mismatch",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/symmetric-exchange-mismatch",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -4523,17 +4523,17 @@
       "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
     },
     {
-      "id": "handshake-comline2/symmetric-peer-refused",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/symmetric-peer-refused",
+      "op": "handshake2_negotiate",
       "input": {
         "local": {
-          "encodings": [
+          "wire": [
             {
               "kind": "format",
               "param_hash": "11111111111111111111111111111111"
             },
             {
-              "kind": "framing",
+              "kind": "envelope",
               "param_hash": "22222222222222222222222222222222"
             },
             {
@@ -4597,8 +4597,8 @@
       "bytes": "434f0202010301"
     },
     {
-      "id": "handshake-comline2/finish-accept",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/finish-accept",
+      "op": "handshake2_negotiate",
       "input": {
         "pending": {
           "peer_version": {
@@ -4662,8 +4662,8 @@
       "bytes": "434f02030000"
     },
     {
-      "id": "handshake-comline2/finish-accept-refusing",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/finish-accept-refusing",
+      "op": "handshake2_negotiate",
       "input": {
         "pending": {
           "peer_version": {
@@ -4725,8 +4725,8 @@
       "bytes": "434f020300010008"
     },
     {
-      "id": "handshake-comline2/finish-refused-unlisted",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/finish-refused-unlisted",
+      "op": "handshake2_negotiate",
       "input": {
         "pending": {
           "peer_version": {
@@ -4770,8 +4770,8 @@
       "bytes": "434f020300010109"
     },
     {
-      "id": "handshake-comline2/finish-refused",
-      "op": "comline2_negotiate",
+      "id": "handshake-2/finish-refused",
+      "op": "handshake2_negotiate",
       "input": {
         "pending": {
           "peer_version": {

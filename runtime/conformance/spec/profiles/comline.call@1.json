@@ -1,40 +1,40 @@
 {
   "$schema": "../specs/gen/profile.schema.json",
-  "name": "datagram@1",
-  "kind": "framing",
+  "name": "comline.call@1",
+  "kind": "envelope",
   "facts": {
     "calls": {
       "value": "by_index",
       "proven_by": [
-        "framing-datagram/request",
-        "framing-datagram/request-large-id"
+        "envelope-call1/request",
+        "envelope-call1/request-large-id"
       ]
     },
     "directions": {
       "value": "one",
       "proven_by": [
-        "framing-datagram/request",
-        "framing-datagram/accept-request-as-response"
+        "envelope-call1/request",
+        "envelope-call1/accept-request-as-response"
       ]
     },
     "errors": {
       "value": "by_ordinal",
       "proven_by": [
-        "framing-datagram/response-err"
+        "envelope-call1/response-err"
       ]
     },
     "payload": {
       "value": "opaque",
       "proven_by": [
-        "framing-datagram/request-params-msgpack",
-        "framing-datagram/request-params-packed"
+        "envelope-call1/request-params-msgpack",
+        "envelope-call1/request-params-packed"
       ]
     },
     "protocol": {
       "value": "unnamed",
       "proven_by": [
-        "framing-datagram/request",
-        "framing-datagram/request-large-id"
+        "envelope-call1/request",
+        "envelope-call1/request-large-id"
       ]
     }
   }
