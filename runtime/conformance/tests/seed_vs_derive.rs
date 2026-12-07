@@ -9,7 +9,7 @@
 //! format, the bytes of sample values, every single-byte mutation of them,
 //! every truncation and a trailing byte go through both the derive and the
 //! seed. Both must accept or both refuse, and what they accept must be the
-//! same value. Two decodes are compared by their `packed@1` encoding, which is
+//! same value. Two decodes are compared by their `comline.packed@1` encoding, which is
 //! positional and deterministic. `tests/properties.rs` does the same with
 //! proptest's mutations and random bytes.
 

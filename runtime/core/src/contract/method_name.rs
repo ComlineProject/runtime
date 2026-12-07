@@ -6,7 +6,7 @@ use core::ptr::NonNull;
 
 /// The method a decoded request names ([`RequestCall::Name`](crate::contract::RequestCall::Name)).
 ///
-/// It borrows the frame. A framing that carries names as JSON strings
+/// It borrows the frame. An envelope that carries names as JSON strings
 /// (JSON-RPC) can find one written with escapes, `"app.Chat\/count"` or
 /// `"\u0067reet"` for instance, which any JSON writer may do. Rather than
 /// copy the name out to unescape it, a `MethodName` keeps it as written and

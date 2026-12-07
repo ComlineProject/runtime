@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The C ABI on its own rules. An arbitrary `comline_config` (the
-//! supported framings, other names, any handshake, stream, ordering, limit
+//! supported envelopes, other names, any handshake, stream, ordering, limit
 //! and room), then arbitrary calls on the connection and bytes fed to it in
 //! arbitrary chunks, through the `extern "C"` functions; the input grammar
 //! is in `src/ffi.rs`.

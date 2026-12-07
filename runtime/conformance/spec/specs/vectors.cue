@@ -18,14 +18,14 @@ package conformance
 	*close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect?: "exact", op!: "handshake", input!: #HandshakeFrame}) |
 	close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect!: "reject", op!: "handshake", input?: #HandshakeFrame}) |
 	close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect?: #Expect, op!: "handshake_check", input!: #HandshakeFrame}) |
-	*close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect?: "exact", op!: "envelope", input!: #Reply}) |
-	close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect!: "reject", op!: "envelope", input?: #Reply}) |
+	*close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect?: "exact", op!: "outcome", input!: #Reply}) |
+	close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect!: "reject", op!: "outcome", input?: #Reply}) |
 	*close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect?: "exact", op!: "request", input!: #RequestInput}) |
-	close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect!: "reject", op!: "request", input!: #SelectsFraming}) |
+	close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect!: "reject", op!: "request", input!: #SelectsEnvelope}) |
 	close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect!: "accept", op!: "request", input!: #RequestInput}) |
-	close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect?: #Expect, op!: "peer_refusal", input!: #SelectsFraming}) |
+	close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect?: #Expect, op!: "peer_refusal", input!: #SelectsEnvelope}) |
 	*close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect?: "exact", op!: "response", input!: #ResponseInput}) |
-	close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect!: "reject", op!: "response", input!: #SelectsFraming}) |
+	close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect!: "reject", op!: "response", input!: #SelectsEnvelope}) |
 	close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect!: "accept", op!: "response", input!: #ResponseInput}) |
 	close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect?: #Expect, op!: "encode", input!: #EncodeInput}) |
 	*close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect?: "exact", op!: "decode", input!: #DecodedInput}) |
@@ -33,9 +33,9 @@ package conformance
 	close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect?: #Expect, op!: "stream_prefix", input!: close({len!: uint, max!: uint})}) |
 	*close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect?: "exact", op!: "stream_split", input!: #StreamSplitInput}) |
 	close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect!: "reject", op!: "stream_split", input!: close({max!: uint})}) |
-	*close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect?: "exact", op!: "comline2_message", input!: #Comline2Message}) |
-	close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect!: "reject", op!: "comline2_message", input?: #Comline2Message}) |
-	close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect?: #Expect, op!: "comline2_negotiate", input!: #Comline2Negotiate}) |
+	*close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect?: "exact", op!: "handshake2_message", input!: #Handshake2Message}) |
+	close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect!: "reject", op!: "handshake2_message", input?: #Handshake2Message}) |
+	close({id!: #CaseId, bytes!: #Hex, compare?: #Compare, expect?: #Expect, op!: "handshake2_negotiate", input!: #Handshake2Negotiate}) |
 	close({id!: #CaseId, op!: "size", input!: #SizeInput})
 
 // By default, exact.
@@ -48,7 +48,7 @@ package conformance
 #HandshakeFrame: close({
 	ir_hash!:      #Unsigned
 	wire_format!:  string
-	framing!:      string
+	envelope!:     string
 	capabilities!: uint32
 })
 
@@ -58,10 +58,10 @@ package conformance
 	close({kind!: "err", id!: uint16, body!: #Hex}) |
 	close({kind!: "fault"})
 
-#SelectsFraming: close({framing!: string})
+#SelectsEnvelope: close({envelope!: string})
 
 #RequestInput: close({
-	framing!:   string
+	envelope!:  string
 	protocol?:  uint16
 	call_id!:   uint16
 	method!:    string
@@ -72,9 +72,9 @@ package conformance
 })
 
 #ResponseInput:
-	close({framing!: string, protocol?: uint16, request_id!: #Unsigned, kind!: "ok", payload!: #Hex}) |
-	close({framing!: string, protocol?: uint16, request_id!: #Unsigned, kind!: "err", id!: uint16, body!: #Hex}) |
-	close({framing!: string, protocol?: uint16, request_id!: #Unsigned, kind!: "fault"})
+	close({envelope!: string, protocol?: uint16, request_id!: #Unsigned, kind!: "ok", payload!: #Hex}) |
+	close({envelope!: string, protocol?: uint16, request_id!: #Unsigned, kind!: "err", id!: uint16, body!: #Hex}) |
+	close({envelope!: string, protocol?: uint16, request_id!: #Unsigned, kind!: "fault"})
 
 #EncodeInput: close({
 	format!: string
@@ -104,107 +104,107 @@ package conformance
 	needed!: uint
 })
 
-// comline@2, as `comline_runtime::handshake::comline2` serialises it.
+// comline.handshake@2, as `comline_runtime::handshake::v2` serialises it.
 
 #Hash128: =~"^[0-9a-f]{32}$"
 
-#Comline2Reason:
+#Handshake2Reason:
 	"malformed" | "handshake_version" | "exchange_mismatch" |
-	"package_mismatch" | "encoding_mismatch" | "line_mismatch" |
+	"package_mismatch" | "wire_mismatch" | "line_mismatch" |
 	"same_version_differs" | "newer_consumer" | "unknown_protocol"
 
-#Comline2Side: "initiator" | "responder"
+#Handshake2Side: "initiator" | "responder"
 
-#Comline2Message:
-	close({type!: "hello", message!: #Comline2Hello}) |
-	close({type!: "answer", message!: #Comline2Answer}) |
-	close({type!: "verdict", message!: #Comline2Verdict})
+#Handshake2Message:
+	close({type!: "hello", message!: #Handshake2Hello}) |
+	close({type!: "answer", message!: #Handshake2Answer}) |
+	close({type!: "verdict", message!: #Handshake2Verdict})
 
-#Comline2Release: close({
+#Handshake2Release: close({
 	major!: uint32
 	minor!: uint32
 	patch!: uint32
 })
 
-#Comline2Version: close({
+#Handshake2Version: close({
 	major!: uint32
 	minor!: uint32
 	patch!: uint32
 	pre?:   string
 })
 
-#Comline2Hello: close({
+#Handshake2Hello: close({
 	exchange!:   "offer" | "symmetric"
 	package_id!: #Hash128
-	version!:    #Comline2Version
-	encodings!: [...close({
-		kind!:       "format" | "framing" | "handshake"
+	version!:    #Handshake2Version
+	wire!: [...close({
+		kind!:       "format" | "envelope" | "handshake"
 		param_hash!: #Hash128
 	})]
 	protocols!: [...close({
 		number!:     uint16
-		line!:       #Comline2Release
+		line!:       #Handshake2Release
 		shape_hash!: #Hash128
 		functions!: [...uint16]
 	})]
 })
 
-#Comline2Refusal: close({
-	reason!:   #Comline2Reason
-	side!:     #Comline2Side
+#Handshake2Refusal: close({
+	reason!:   #Handshake2Reason
+	side!:     #Handshake2Side
 	protocol?: uint16
 })
 
-#Comline2Answer:
+#Handshake2Answer:
 	close({
 		accept!: close({
-			version!: #Comline2Version
+			version!: #Handshake2Version
 			protocols!: [...close({
 				number!: uint16
 				status!:
 					close({accepted!: close({shape_differs!: bool, missing!: [...uint16]})}) |
-					close({refused!: close({reason!: #Comline2Reason})})
+					close({refused!: close({reason!: #Handshake2Reason})})
 			})]
 		})
 	}) |
-	close({refuse!: #Comline2Refusal})
+	close({refuse!: #Handshake2Refusal})
 
-#Comline2Verdict:
+#Handshake2Verdict:
 	close({
 		accept!: close({
-			refused!: [...close({number!: uint16, reason!: #Comline2Reason})]
+			refused!: [...close({number!: uint16, reason!: #Handshake2Reason})]
 		})
 	}) |
-	close({refuse!: #Comline2Refusal})
+	close({refuse!: #Handshake2Refusal})
 
-#Comline2Negotiated: close({
-	peer_version!: #Comline2Version
+#Handshake2Negotiated: close({
+	peer_version!: #Handshake2Version
 	protocols!: [...close({
 		number!: uint16
 		state!:
 			close({accepted!: close({peer_lacks!: [...uint16]})}) |
-			close({refused!: close({reason!: #Comline2Reason})})
+			close({refused!: close({reason!: #Handshake2Reason})})
 	})]
 	warnings?: [...uint16]
 })
 
-#Comline2Negotiate: close({
+#Handshake2Negotiate: close({
 	step!: "answer_offer" | "conclude_answer" | "judge_hello" | "finish"
-	side?: #Comline2Side
+	side?: #Handshake2Side
 	params?: close({
 		scope!:                "protocol" | "package"
 		newer_consumer!:       "degrade" | "refuse"
 		same_version_differs!: "refuse" | "warn"
 		exchange!:             "offer" | "symmetric"
 	})
-	local?:   #Comline2Hello
-	pending?: #Comline2Negotiated
+	local?:   #Handshake2Hello
+	pending?: #Handshake2Negotiated
 
 	// The message this end sends, if any. Left out for `finish`.
-	reply?: null | #Comline2Message
+	reply?: null | #Handshake2Message
 	result!:
-		close({accepted!: #Comline2Negotiated}) |
-		close({refused!: #Comline2Refusal})
+		close({accepted!: #Handshake2Negotiated}) |
+		close({refused!: #Handshake2Refusal})
 })
 
 // How many bytes a type takes in a format: at least `min`, at most `max` (`null`:
@@ -221,7 +221,7 @@ package conformance
 // Encoding a witness's `value` as `type` in `format` gives its `bytes`
 // exactly (not `compare`d as JSON, so a float's text counts too).
 #SizeInput: close({
-	format!:      #EncodingName
+	format!:      #WireName
 	type!:        #SizeType
 	min!:         #SizeBytes
 	max!:         null | #SizeBytes

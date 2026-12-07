@@ -15,7 +15,7 @@
 // false. See `comline.mjs`.
 
 export declare const ABI_MAJOR: 0;
-export declare const ABI_MINOR: 2;
+export declare const ABI_MINOR: 3;
 
 /** `comline_status`. Below 16 is an outcome, 16 and up an error; a number
  * not listed is a code from a newer library. */
@@ -23,10 +23,10 @@ export declare const Status: Readonly<{
   OK: 0;
   NEED_MORE: 1;
   BUFFER_TOO_SMALL: 2;
-  ERR_FRAMING: 16;
+  ERR_ENVELOPE: 16;
   ERR_HANDSHAKE: 17;
   ERR_FRAME_TOO_LARGE: 18;
-  ERR_UNKNOWN_FRAMING: 19;
+  ERR_UNKNOWN_ENVELOPE: 19;
   ERR_INVALID_ARGUMENT: 20;
   ERR_STATE: 21;
   ERR_POISONED: 22;
@@ -37,7 +37,7 @@ export declare const Status: Readonly<{
 }>;
 export type Status = number;
 
-export declare const Handshake: Readonly<{ COMLINE: 0; NONE: 1; COMLINE2: 2 }>;
+export declare const Handshake: Readonly<{ COMLINE: 0; NONE: 1; HANDSHAKE2: 2 }>;
 export declare const Side: Readonly<{ INITIATOR: 0; RESPONDER: 1 }>;
 export declare const Scope: Readonly<{ PROTOCOL: 0; PACKAGE: 1 }>;
 export declare const NewerConsumer: Readonly<{ DEGRADE: 0; REFUSE: 1 }>;
@@ -48,13 +48,13 @@ export declare const Reason: Readonly<{
   HANDSHAKE_VERSION: 2;
   EXCHANGE_MISMATCH: 3;
   PACKAGE_MISMATCH: 4;
-  ENCODING_MISMATCH: 5;
+  WIRE_MISMATCH: 5;
   LINE_MISMATCH: 6;
   SAME_VERSION_DIFFERS: 7;
   NEWER_CONSUMER: 8;
   UNKNOWN_PROTOCOL: 9;
 }>;
-export declare const Comline2Message: Readonly<{ HELLO: 1; ANSWER: 2; VERDICT: 3 }>;
+export declare const Handshake2Message: Readonly<{ HELLO: 1; ANSWER: 2; VERDICT: 3 }>;
 export declare const EventKind: Readonly<{
   HANDSHAKE_OK: 0;
   REQUEST: 1;
@@ -70,7 +70,7 @@ export declare const EventFlag: Readonly<{
   NAME_ESCAPED: 16;
   SEND: 32;
 }>;
-export declare const Envelope: Readonly<{ OK: 0; ERR: 1; FAULT: 2 }>;
+export declare const Outcome: Readonly<{ OK: 0; ERR: 1; FAULT: 2 }>;
 
 export declare const DEFAULT_MAX_FRAME: number;
 export declare const MAX_FRAME_CEILING: number;
@@ -84,21 +84,21 @@ export type Bytes = string | Uint8Array;
 export interface Config {
   irHash?: bigint | number;
   wireFormat?: Bytes;
-  framing?: Bytes;
+  envelope?: Bytes;
   maxFrame?: bigint | number;
   capabilities?: number;
   maxWaiting?: number;
   /** `Handshake.COMLINE` (0, the default), `Handshake.NONE`, or
-   * `Handshake.COMLINE2` with `comline2`. */
+   * `Handshake.HANDSHAKE2` with `handshake2`. */
   handshake?: number;
   stream?: boolean;
   unordered?: boolean;
-  /** `comline_comline2_config`: with `Handshake.COMLINE2`, and only then. */
-  comline2?: Comline2Config;
+  /** `comline_handshake2_config`: with `Handshake.HANDSHAKE2`, and only then. */
+  handshake2?: Handshake2Config;
 }
 
-/** `comline_comline2_config`. A field left out is 0, its default. */
-export interface Comline2Config {
+/** `comline_handshake2_config`. A field left out is 0, its default. */
+export interface Handshake2Config {
   /** This end's facts, as an encoded hello message. */
   hello: Uint8Array;
   side?: number;
@@ -128,7 +128,7 @@ export interface Event {
   flags: number;
   protocol: number;
   callId: number;
-  envelope: number;
+  outcome: number;
   errorId: number;
   callName: Span;
   body: Span;
@@ -137,11 +137,11 @@ export interface Event {
   requestId: bigint;
 }
 
-/** A decoded `comline@1` frame, names hashed. */
+/** A decoded `comline.handshake@1` frame, names hashed. */
 export interface Peer {
   irHash: bigint;
   wireFormat: bigint;
-  framing: bigint;
+  envelope: bigint;
   capabilities: number;
 }
 
@@ -179,18 +179,18 @@ export declare function instantiateStreaming(
 /** What `encodeBound` sizes. Leaving out a field it can use gives a looser
  * bound, never a smaller one. */
 export type EncodeBoundArgs = {
-  framing: "datagram@2" | "datagram@3" | "jsonrpc@1";
+  envelope: "comline.call@2" | "comline.call@3" | "jsonrpc@1";
   /** The connection's `stream`: a 4-byte prefix is counted. */
   stream?: boolean;
   /** The body's length, as given to the encode. */
   bodyLen: number;
-  /** `datagram@2` and `datagram@3`: exact with it, the varint's most (3
+  /** `comline.call@2` and `comline.call@3`: exact with it, the varint's most (3
    * bytes) without. */
   protocol?: number;
 } & (
   | {
       kind: "request";
-      /** `datagram@3`: exact with it, the varint's most (3 bytes) without. */
+      /** `comline.call@3`: exact with it, the varint's most (3 bytes) without. */
       callId?: number;
       /** `jsonrpc@1`: the method name, counted escaped exactly. */
       name?: Bytes;
@@ -206,10 +206,10 @@ export type EncodeBoundArgs = {
     }
   | {
       kind: "reply";
-      envelope: number;
+      outcome: number;
       /** `jsonrpc@1`: the request id answered; 20 digits without it. */
       requestId?: bigint | number;
-      /** `jsonrpc@1`, `Envelope.ERR`: the error id; 5 digits without it. */
+      /** `jsonrpc@1`, `Outcome.ERR`: the error id; 5 digits without it. */
       errorId?: number;
     }
 );
@@ -231,7 +231,7 @@ export declare class Comline {
   handshakeEncode(
     irHash: bigint | number,
     wireFormat: Bytes,
-    framing: Bytes,
+    envelope: Bytes,
     capabilities: number,
     cap: number,
   ): Written;
@@ -239,7 +239,7 @@ export declare class Comline {
   handshakeCheck(ours: Uint8Array, peer: Uint8Array): { status: Status; peer: Peer | null };
   methodNameUnescape(spelled: Uint8Array, cap: number): Written;
   connectionNew(config: Config): { status: Status; connection: Connection | null };
-  comline2MessageCheck(message: Uint8Array): { status: Status; kind: number; reason: number };
+  handshake2MessageCheck(message: Uint8Array): { status: Status; kind: number; reason: number };
 }
 
 /** A `comline_connection *`. Free it with `free()`; nothing frees it for
@@ -294,14 +294,14 @@ export declare class Connection {
     dest: Uint8Array,
     protocol: number,
     requestId: bigint | number,
-    envelope: number,
+    outcome: number,
     errorId: number,
     body: Bytes,
   ): { status: Status; written: number };
   encodeReply(
     protocol: number,
     requestId: bigint | number,
-    envelope: number,
+    outcome: number,
     errorId: number,
     body: Bytes,
     cap: number,

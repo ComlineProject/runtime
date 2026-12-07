@@ -26,23 +26,23 @@ import "list"
 	#Lifecycle
 	title!:       string
 	description!: string
-	// What gives it up: the handshake, the format and framing, a handshake
-	// policy, or a type.
-	comes_from!: "handshake" | "encoding" | "policy" | "type"
+	// What gives it up: the handshake, the wire (the format and envelope), a
+	// handshake policy, or a type.
+	comes_from!: "handshake" | "wire" | "policy" | "type"
 	// Where an `@unverified` marker acknowledging it may sit, which follows
 	// from where its cause is. In `#Scopes` order, each at most once.
 	scopes!: [#Scope, ...#Scope]
 })
 
-// A fact an encoding's profile states, with every value it may take and
+// A fact a wire entry's profile states, with every value it may take and
 // what each means. A handshake's fact that names a guarantee in
 // `establishes` is a boolean: `true` establishes it. A handshake's other
-// facts take the values they list, like a format's and a framing's. A fact
+// facts take the values they list, like a format's and an envelope's. A fact
 // with a `default` may be left out of a profile, which then reads as the
 // default.
 #Fact: close({
 	#Lifecycle
-	applies_to!:  "format" | "framing" | "handshake"
+	applies_to!:  "format" | "envelope" | "handshake"
 	title!:       string
 	description!: string
 	values!: {[string]: string}
@@ -51,17 +51,18 @@ import "list"
 	default?: or([for v, _ in values {v}])
 })
 
-// An official encoding, by its wire name: the spelling the handshake
-// hashes, which never changes.
-#Encoding: close({
+// An official wire entry (a format, envelope or handshake), by its wire
+// name: the spelling the handshake hashes.
+#WireEntry: close({
 	#Lifecycle
-	kind!:        "format" | "framing" | "handshake"
+	kind!:        "format" | "envelope" | "handshake"
 	title!:       string
 	description!: string
 	// Other spellings a schema may write, resolved to this name.
 	aliases: [...string]
 	// The spelling core freezes into the IR, where it isn't the wire name:
-	// the one used before the names were versioned.
+	// the one used before the names were versioned or renamed. Internal to
+	// core's stored IR: a schema can't write it, unless it is also an alias.
 	frozen_as?: string
 	// Whether `profiles/<name>.json` states its facts.
 	profile: bool | *true
@@ -155,20 +156,20 @@ import "list"
 // Ids, and nothing else, in each kind: a pattern constraint alone would let
 // a label that doesn't match through unchecked.
 #SnakeId:    "^[a-z][a-z_]*$"
-#EncodingId: "^[a-z0-9._-]+(@[0-9]+)?$"
+#WireId: "^[a-z0-9._-]+(@[0-9]+)?$"
 #FeatureId:  "^[a-z0-9-]+$"
 
 guarantees: {[=~#SnakeId]: #Guarantee, [!~#SnakeId]: _|_}
 facts: {[=~#SnakeId]: #Fact, [!~#SnakeId]: _|_}
-encodings: {[=~#EncodingId]: #Encoding, [!~#EncodingId]: _|_}
+wire: {[=~#WireId]: #WireEntry, [!~#WireId]: _|_}
 features: {[=~#FeatureId]: #Feature, [!~#FeatureId]: _|_}
 
 // Size rules are a format's.
-_sizes_are_a_formats: [for id, e in encodings if e.sizes != _|_ if e.kind != "format" {id}] & []
+_sizes_are_a_formats: [for id, e in wire if e.sizes != _|_ if e.kind != "format" {id}] & []
 
 // A guarantee's scopes follow from where it comes from: what a type gives
 // up can be acknowledged on the type, or on whatever uses it, down from the
-// protocol; what the handshake, the policies and the encoding give up is
+// protocol; what the handshake, the policies and the wire give up is
 // settled by the package and its protocols, never below a protocol.
 _scope_rank: {for i, s in #Scopes {(s): i}}
 _scopes_are_ordered: [for id, g in guarantees
@@ -181,24 +182,31 @@ _scopes_follow_origin: [for id, g in guarantees
 // A handshake's fact that establishes a guarantee is a boolean.
 _boolean_handshake_facts: [for id, f in facts if f.applies_to == "handshake" if f.establishes != _|_ if [for v, _ in f.values {v}] != ["true", "false"] {id}] & []
 
-// An alias names one encoding, and is never another's wire name or frozen
-// spelling. A frozen spelling is also an alias.
+// An alias names one wire entry, and is never another's wire name. A frozen
+// spelling isn't an alias (core reads it from its stored IR only, through
+// `sets.frozen`), and names one wire entry: never another's wire name, alias or
+// frozen spelling.
 _spellings: {
-	for id, e in encodings for a in e.aliases {(a): id}
+	for id, e in wire for a in e.aliases {(a): id}
 }
-_aliases_are_unique: list.UniqueItems() & [for id, e in encodings for a in e.aliases {a}]
-_aliases_are_not_names: [for a, _ in _spellings if encodings[a] != _|_ {a}] & []
-_frozen_is_an_alias: [for id, e in encodings if e.frozen_as != _|_ if !list.Contains(e.aliases, e.frozen_as) {id}] & []
+_aliases_are_unique: list.UniqueItems() & [for id, e in wire for a in e.aliases {a}]
+_aliases_are_not_names: [for a, _ in _spellings if wire[a] != _|_ {a}] & []
+_frozen: {
+	for id, e in wire if e.frozen_as != _|_ {(e.frozen_as): id}
+}
+_frozen_are_unique: list.UniqueItems() & [for id, e in wire if e.frozen_as != _|_ {e.frozen_as}]
+_frozen_names_its_own: [for f, id in _frozen
+	if (wire[f] != _|_ && f != id) || (_spellings[f] != _|_ && _spellings[f] != id) {f}] & []
 
-// An official profile, `profiles/<name>.json`: of an encoding the catalog
-// gives a profile, and of that encoding's kind. `specs/profile.cue` says the
+// An official profile, `profiles/<name>.json`: of a wire entry the catalog
+// gives a profile, and of that entry's kind. `specs/profile.cue` says the
 // rest.
 #OfficialProfile: {
 	name!: or(sets.profiled)
-	kind!: encodings[name].kind
+	kind!: wire[name].kind
 	// A format with size rules states them as the catalog does.
-	if encodings[name].sizes != _|_ {
-		sizes!: encodings[name].sizes
+	if wire[name].sizes != _|_ {
+		sizes!: wire[name].sizes
 	}
 	...
 }

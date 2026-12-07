@@ -4,7 +4,7 @@ use comline_runtime_ffi::*;
 pub(super) const NEW: &[comline_status] = &[
     COMLINE_OK,
     COMLINE_ERR_INVALID_ARGUMENT,
-    COMLINE_ERR_UNKNOWN_FRAMING,
+    COMLINE_ERR_UNKNOWN_ENVELOPE,
 ];
 pub(super) const START: &[comline_status] = &[
     COMLINE_OK,
@@ -16,7 +16,7 @@ pub(super) const START: &[comline_status] = &[
 pub(super) const FEED: &[comline_status] = &[
     COMLINE_OK,
     COMLINE_NEED_MORE,
-    COMLINE_ERR_FRAMING,
+    COMLINE_ERR_ENVELOPE,
     COMLINE_ERR_PEER_REFUSED,
     COMLINE_ERR_HANDSHAKE,
     COMLINE_ERR_FRAME_TOO_LARGE,

@@ -1,6 +1,6 @@
 {
   "$schema": "bench.schema.json",
-  "formats": ["json@1", "msgpack@1", "packed@1"],
+  "formats": ["json@1", "msgpack@1", "comline.packed@1"],
   "shapes": [
     {
       "id": "small-scalar",

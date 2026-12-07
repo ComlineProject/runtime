@@ -12,7 +12,7 @@ use crate::contract::RuntimeError;
 pub enum CallError<E> {
     /// A schema error the peer raised.
     App(E),
-    /// Transport, framing, timeout, or an unrecognised remote error.
+    /// Transport, envelope, timeout, or an unrecognised remote error.
     Runtime(RuntimeError),
 }
 

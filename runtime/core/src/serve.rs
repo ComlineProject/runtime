@@ -4,35 +4,36 @@
 use alloc::vec::Vec;
 
 use crate::contract::{
-    DatagramFraming, Dispatch, Framing, Kind, Outcome, Reply, RequestCall, RuntimeError, WireFormat,
+    Call1Envelope, Dispatch, Envelope, Kind, OutcomeKind, Reply, RequestCall, RuntimeError,
+    WireFormat,
 };
-use crate::handshake::{ComlineHandshake, Facts, Handshake};
+use crate::handshake::{Facts, Handshake, Handshake1};
 use crate::transport::Transport;
 
 /// Serves one protocol implementation over a [`Transport`], reusing its buffers
 /// across calls (§4.6 — no per-call allocation on the frame path). Generic over
-/// the [`Framing`]; defaults to the Comline datagram framing.
-pub struct Server<D, W, F = DatagramFraming> {
+/// the [`Envelope`]; defaults to the `comline.call` envelope.
+pub struct Server<D, W, F = Call1Envelope> {
     dispatch: D,
     format: W,
-    framing: F,
+    envelope: F,
     recv: Vec<u8>,
     body: Vec<u8>,
     response: Vec<u8>,
 }
 
-impl<D: Dispatch, W: WireFormat> Server<D, W, DatagramFraming> {
+impl<D: Dispatch, W: WireFormat> Server<D, W, Call1Envelope> {
     pub fn new(dispatch: D, format: W) -> Self {
-        Self::with_framing(dispatch, format, DatagramFraming)
+        Self::with_envelope(dispatch, format, Call1Envelope)
     }
 }
 
-impl<D: Dispatch, W: WireFormat, F: Framing> Server<D, W, F> {
-    pub fn with_framing(dispatch: D, format: W, framing: F) -> Self {
+impl<D: Dispatch, W: WireFormat, F: Envelope> Server<D, W, F> {
+    pub fn with_envelope(dispatch: D, format: W, envelope: F) -> Self {
         Self {
             dispatch,
             format,
-            framing,
+            envelope,
             recv: Vec::new(),
             body: Vec::new(),
             response: Vec::new(),
@@ -55,12 +56,12 @@ impl<D: Dispatch, W: WireFormat, F: Framing> Server<D, W, F> {
         }
 
         let req = self
-            .framing
+            .envelope
             .decode_request(&self.recv)
-            .ok_or(RuntimeError::Framing)?;
+            .ok_or(RuntimeError::Envelope)?;
         let request_id = req.request_id;
 
-        // Whatever address the framing carried, resolve it to an ordinal. An
+        // Whatever address the envelope carried, resolve it to an ordinal. An
         // address this side doesn't have is the caller's problem to hear about,
         // not a reason to stop serving — see `dispatched` below.
         let idx = match req.call {
@@ -101,28 +102,28 @@ impl<D: Dispatch, W: WireFormat, F: Framing> Server<D, W, F> {
         // reach this fallback. An unknown call already means the two ends
         // disagree about the schema, which is what the connection `Handshake`
         // exists to catch up front.
-        let outcome = dispatched.unwrap_or(Outcome::Fault);
+        let outcome = dispatched.unwrap_or(OutcomeKind::Fault);
 
         self.response.clear();
         match outcome {
             // A one-way call (`_return: None`): nothing to reply.
-            Outcome::None => return Ok(true),
-            Outcome::Ok => {
-                self.framing
+            OutcomeKind::None => return Ok(true),
+            OutcomeKind::Ok => {
+                self.envelope
                     .encode_response_ok(request_id, &self.body, &mut self.response)
             }
-            Outcome::Err(id) => {
-                self.framing
+            OutcomeKind::Err(id) => {
+                self.envelope
                     .encode_response_err(request_id, id, &self.body, &mut self.response)
             }
-            Outcome::Fault => self
-                .framing
+            OutcomeKind::Fault => self
+                .envelope
                 .encode_response_fault(request_id, &mut self.response),
         }
         if self.response.len() > transport.max_frame() {
             // Too large to send: the caller hears a fault, not silence.
             self.response.clear();
-            self.framing
+            self.envelope
                 .encode_response_fault(request_id, &mut self.response);
         }
         transport.send(&self.response)?;
@@ -141,16 +142,16 @@ impl<D: Dispatch, W: WireFormat, F: Framing> Server<D, W, F> {
         Ok(())
     }
 
-    /// Run the `comline@1` handshake ([`ComlineHandshake`]) against the
+    /// Run the `comline.handshake@1` handshake ([`Handshake1`]) against the
     /// connecting peer — refuse (`RuntimeError::Handshake`) on a schema /
-    /// wire-format / framing mismatch — then serve calls until the transport
+    /// wire-format / envelope mismatch — then serve calls until the transport
     /// closes.
     pub fn serve<T: Transport>(
         &mut self,
         transport: &mut T,
         ir_hash: u64,
     ) -> Result<(), RuntimeError> {
-        self.serve_with(transport, &mut ComlineHandshake, ir_hash)
+        self.serve_with(transport, &mut Handshake1, ir_hash)
     }
 
     /// Run `handshake`'s provider side ([`Handshake::respond`]), then serve
@@ -162,7 +163,7 @@ impl<D: Dispatch, W: WireFormat, F: Framing> Server<D, W, F> {
         handshake: &mut H,
         ir_hash: u64,
     ) -> Result<(), RuntimeError> {
-        let local = Facts::new(ir_hash, self.format.name(), self.framing.name());
+        let local = Facts::new(ir_hash, self.format.name(), self.envelope.name());
         handshake.respond(transport, &local)?;
         self.serve_unverified(transport)
     }

@@ -47,6 +47,136 @@
             "description": "A reference to a vector case, `<feature>/<name>`.",
             "pattern": "^[a-z0-9.@_-]+/[a-z0-9.@_-]+$"
         },
+        "EnvelopeProfile": {
+            "type": "object",
+            "description": "An envelope states every fact.",
+            "additionalProperties": false,
+            "properties": {
+                "$schema": {
+                    "type": "string"
+                },
+                "facts": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "calls": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                                "proven_by": {
+                                    "$ref": "#/$defs/ProvenBy"
+                                },
+                                "value": {
+                                    "enum": [
+                                        "by_index",
+                                        "by_name",
+                                        "by_id"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "proven_by",
+                                "value"
+                            ]
+                        },
+                        "directions": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                                "proven_by": {
+                                    "$ref": "#/$defs/ProvenBy"
+                                },
+                                "value": {
+                                    "enum": [
+                                        "both",
+                                        "one"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "proven_by",
+                                "value"
+                            ]
+                        },
+                        "errors": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                                "proven_by": {
+                                    "$ref": "#/$defs/ProvenBy"
+                                },
+                                "value": {
+                                    "enum": [
+                                        "by_ordinal",
+                                        "by_name"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "proven_by",
+                                "value"
+                            ]
+                        },
+                        "payload": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                                "proven_by": {
+                                    "$ref": "#/$defs/ProvenBy"
+                                },
+                                "value": {
+                                    "enum": [
+                                        "opaque",
+                                        "json"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "proven_by",
+                                "value"
+                            ]
+                        },
+                        "protocol": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                                "proven_by": {
+                                    "$ref": "#/$defs/ProvenBy"
+                                },
+                                "value": {
+                                    "enum": [
+                                        "named",
+                                        "unnamed"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "proven_by",
+                                "value"
+                            ]
+                        }
+                    },
+                    "required": [
+                        "calls",
+                        "directions",
+                        "errors",
+                        "payload",
+                        "protocol"
+                    ]
+                },
+                "kind": {
+                    "const": "envelope"
+                },
+                "name": {
+                    "$ref": "#/$defs/ProfileName"
+                }
+            },
+            "required": [
+                "facts",
+                "kind",
+                "name"
+            ]
+        },
         "FormatProfile": {
             "type": "object",
             "description": "A format states every fact. It may also state how many bytes each kind of\nvalue takes (`sizes`, `catalog/schema.cue`): an official format's are the\ncatalog's, which `specs/check.sh` holds the profile to; a custom format\nwithout them has no size, and nothing guesses one.",
@@ -219,139 +349,9 @@
                 "name"
             ]
         },
-        "FramingProfile": {
-            "type": "object",
-            "description": "A framing states every fact.",
-            "additionalProperties": false,
-            "properties": {
-                "$schema": {
-                    "type": "string"
-                },
-                "facts": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "properties": {
-                        "calls": {
-                            "type": "object",
-                            "additionalProperties": false,
-                            "properties": {
-                                "proven_by": {
-                                    "$ref": "#/$defs/ProvenBy"
-                                },
-                                "value": {
-                                    "enum": [
-                                        "by_index",
-                                        "by_name",
-                                        "by_id"
-                                    ]
-                                }
-                            },
-                            "required": [
-                                "proven_by",
-                                "value"
-                            ]
-                        },
-                        "directions": {
-                            "type": "object",
-                            "additionalProperties": false,
-                            "properties": {
-                                "proven_by": {
-                                    "$ref": "#/$defs/ProvenBy"
-                                },
-                                "value": {
-                                    "enum": [
-                                        "both",
-                                        "one"
-                                    ]
-                                }
-                            },
-                            "required": [
-                                "proven_by",
-                                "value"
-                            ]
-                        },
-                        "errors": {
-                            "type": "object",
-                            "additionalProperties": false,
-                            "properties": {
-                                "proven_by": {
-                                    "$ref": "#/$defs/ProvenBy"
-                                },
-                                "value": {
-                                    "enum": [
-                                        "by_ordinal",
-                                        "by_name"
-                                    ]
-                                }
-                            },
-                            "required": [
-                                "proven_by",
-                                "value"
-                            ]
-                        },
-                        "payload": {
-                            "type": "object",
-                            "additionalProperties": false,
-                            "properties": {
-                                "proven_by": {
-                                    "$ref": "#/$defs/ProvenBy"
-                                },
-                                "value": {
-                                    "enum": [
-                                        "opaque",
-                                        "json"
-                                    ]
-                                }
-                            },
-                            "required": [
-                                "proven_by",
-                                "value"
-                            ]
-                        },
-                        "protocol": {
-                            "type": "object",
-                            "additionalProperties": false,
-                            "properties": {
-                                "proven_by": {
-                                    "$ref": "#/$defs/ProvenBy"
-                                },
-                                "value": {
-                                    "enum": [
-                                        "named",
-                                        "unnamed"
-                                    ]
-                                }
-                            },
-                            "required": [
-                                "proven_by",
-                                "value"
-                            ]
-                        }
-                    },
-                    "required": [
-                        "calls",
-                        "directions",
-                        "errors",
-                        "payload",
-                        "protocol"
-                    ]
-                },
-                "kind": {
-                    "const": "framing"
-                },
-                "name": {
-                    "$ref": "#/$defs/ProfileName"
-                }
-            },
-            "required": [
-                "facts",
-                "kind",
-                "name"
-            ]
-        },
         "HandshakeProfile": {
             "type": "object",
-            "description": "A handshake may leave a fact that establishes a guarantee out, which reads\nas `false`: not established, and one that has a default (`schema_comparison`:\n`whole_schema`), which reads as the default. Any other fact it states, as a\nframing does.",
+            "description": "A handshake may leave a fact that establishes a guarantee out, which reads\nas `false`: not established, and one that has a default (`schema_comparison`:\n`whole_schema`), which reads as the default. Any other fact it states, as a\nenvelope does.",
             "additionalProperties": false,
             "properties": {
                 "$schema": {
@@ -361,9 +361,6 @@
                     "type": "object",
                     "additionalProperties": false,
                     "properties": {
-                        "encoding_agreement": {
-                            "$ref": "#/$defs/Agreement"
-                        },
                         "schema_agreement": {
                             "$ref": "#/$defs/Agreement"
                         },
@@ -385,6 +382,9 @@
                                 "proven_by",
                                 "value"
                             ]
+                        },
+                        "wire_agreement": {
+                            "$ref": "#/$defs/Agreement"
                         }
                     }
                 },
@@ -587,14 +587,14 @@
                     "description": "The feature whose vectors, `vectors/<feature>.json`, prove the rules.",
                     "enum": [
                         "name-hash",
-                        "handshake",
-                        "envelope",
-                        "framing-datagram",
-                        "framing-datagram2",
-                        "framing-datagram3",
-                        "handshake-comline2",
+                        "handshake-1",
+                        "outcome",
+                        "envelope-call1",
+                        "envelope-call2",
+                        "envelope-call3",
+                        "handshake-2",
                         "stream",
-                        "framing-jsonrpc",
+                        "envelope-jsonrpc",
                         "format-json",
                         "format-msgpack",
                         "format-packed",
@@ -836,7 +836,7 @@
             "$ref": "#/$defs/FormatProfile"
         },
         {
-            "$ref": "#/$defs/FramingProfile"
+            "$ref": "#/$defs/EnvelopeProfile"
         },
         {
             "$ref": "#/$defs/HandshakeProfile"

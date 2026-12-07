@@ -1,5 +1,5 @@
 //! A one-way call (`_return: None`): the client `notify`s, the provider's
-//! dispatcher runs the handler but writes no `Envelope`, and the `Server`
+//! dispatcher runs the handler but writes no `Outcome`, and the `Server`
 //! sends nothing back. Hand-written stand-in for what `comline-rust` emits
 //! for a no-return `function`.
 #![cfg(feature = "std")]

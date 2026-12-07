@@ -4,36 +4,36 @@
 
 //! The Comline specification's catalog of shared names, as Rust constants:
 //! the guarantees, the facts and the values each may take, the official
-//! encodings with their aliases and their size rules, and the wire features,
+//! formats, envelopes and handshakes (the wire) with their aliases and their size rules, and the wire features,
 //! with the sets they form. `catalog/` in the specification is the source; [`catalog`]'s data is
 //! generated from it by `specs/check.sh`, and CI fails when it's stale.
 //!
-//! The ids are published names: they never change. A rename adds an entry and
-//! deprecates the old one ([`Status::Deprecated`], `replaced_by`).
+//! The ids are published names. While Comline is in its early days (0.x) a
+//! rename may replace one outright, as 0.17 did; after that, a rename adds an
+//! entry and deprecates the old one ([`Status::Deprecated`], `replaced_by`).
 
 #![no_std]
 
 mod catalog;
 
 pub use catalog::{
-    encoding, fact, feature, guarantee, sets, ENCODINGS, FACTS, FEATURES, GUARANTEES,
-    SPEC_VERSION,
+    fact, feature, guarantee, sets, wire, FACTS, FEATURES, GUARANTEES, SPEC_VERSION, WIRE,
 };
 
-/// What a fact applies to, and what kind of encoding a name is.
+/// What a fact applies to, and what kind of wire entry a name is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
     Format,
-    Framing,
+    Envelope,
     Handshake,
 }
 
 impl Kind {
-    /// As the catalog and profiles write it: `format`, `framing`, `handshake`.
+    /// As the catalog and profiles write it: `format`, `envelope`, `handshake`.
     pub const fn as_str(self) -> &'static str {
         match self {
             Kind::Format => "format",
-            Kind::Framing => "framing",
+            Kind::Envelope => "envelope",
             Kind::Handshake => "handshake",
         }
     }
@@ -44,8 +44,8 @@ impl Kind {
 pub enum Origin {
     /// The handshake.
     Handshake,
-    /// The format and framing.
-    Encoding,
+    /// The wire: the format and envelope.
+    Wire,
     /// A handshake policy.
     Policy,
     /// A type.
@@ -125,10 +125,10 @@ pub struct Value {
     pub meaning: &'static str,
 }
 
-/// A fact an encoding's profile states. A handshake's fact that names a
+/// A fact a wire entry's profile states. A handshake's fact that names a
 /// guarantee in `establishes` is a boolean (`"true"`, `"false"`), and `true`
 /// establishes it; its other facts (`schema_comparison`) take the values they
-/// list, like a format's and a framing's. A fact with a `default` may be left
+/// list, like a format's and an envelope's. A fact with a `default` may be left
 /// out of a profile, which then reads as that value: a handshake profile
 /// without `schema_comparison` is `whole_schema`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,16 +153,17 @@ impl Fact {
     }
 }
 
-/// An official encoding, by its wire name.
+/// An official format, envelope or handshake, by its wire name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Encoding {
+pub struct WireEntry {
     pub id: &'static str,
     pub kind: Kind,
     pub title: &'static str,
     pub description: &'static str,
     /// Other spellings a schema may write, resolved to `id`.
     pub aliases: &'static [&'static str],
-    /// The spelling core freezes into the IR, where it isn't `id`.
+    /// The spelling core freezes into the IR, where it isn't `id`. Not an
+    /// alias: [`resolve`] doesn't read it, [`thaw`] does.
     pub frozen_as: Option<&'static str>,
     /// Whether `profiles/<id>.json` states its facts.
     pub profile: bool,
@@ -177,7 +178,7 @@ pub struct Encoding {
     pub since: Option<&'static str>,
 }
 
-impl Encoding {
+impl WireEntry {
     /// The spelling core freezes: `frozen_as`, or else the wire name.
     pub const fn frozen(&self) -> &'static str {
         match self.frozen_as {
@@ -461,7 +462,7 @@ pub struct Sizes {
 
 /// The size rules of the official format whose wire name is `id`.
 pub fn sizes(id: &str) -> Option<&'static Sizes> {
-    encoding(id).and_then(|e| e.sizes)
+    wire(id).and_then(|e| e.sizes)
 }
 
 /// The guarantee `id`.
@@ -479,14 +480,20 @@ pub fn facts_of(kind: Kind) -> impl Iterator<Item = &'static Fact> {
     FACTS.iter().filter(move |f| f.applies_to == kind)
 }
 
-/// The official encoding whose wire name is `id`.
-pub fn encoding(id: &str) -> Option<&'static Encoding> {
-    ENCODINGS.iter().find(|e| e.id == id)
+/// The official wire entry whose wire name is `id`.
+pub fn wire(id: &str) -> Option<&'static WireEntry> {
+    WIRE.iter().find(|e| e.id == id)
 }
 
-/// The official encoding `name` spells: its wire name or one of its aliases.
-pub fn resolve(name: &str) -> Option<&'static Encoding> {
-    encoding(name).or_else(|| ENCODINGS.iter().find(|e| e.aliases.contains(&name)))
+/// The official wire entry `name` spells: its wire name or one of its aliases.
+pub fn resolve(name: &str) -> Option<&'static WireEntry> {
+    wire(name).or_else(|| WIRE.iter().find(|e| e.aliases.contains(&name)))
+}
+
+/// The official wire entry a frozen spelling from core's stored IR stands for:
+/// its `frozen_as`, or else its wire name.
+pub fn thaw(frozen: &str) -> Option<&'static WireEntry> {
+    WIRE.iter().find(|e| e.frozen() == frozen)
 }
 
 /// The feature `id`.
@@ -504,13 +511,13 @@ mod tests {
             assert!(guarantee(id).is_some(), "{id}");
         }
         for id in sets::OFFICIAL {
-            assert!(encoding(id).is_some(), "{id}");
+            assert!(wire(id).is_some(), "{id}");
         }
         for id in sets::FEATURES {
             assert!(feature(id).is_some(), "{id}");
         }
         assert_eq!(guarantee(guarantee::BOUNDED_SIZE).unwrap().title, "bounded size");
-        assert_eq!(encoding(encoding::PACKED_1).unwrap().kind, Kind::Format);
+        assert_eq!(wire(wire::COMLINE_PACKED_1).unwrap().kind, Kind::Format);
     }
 
     #[test]
@@ -518,17 +525,28 @@ mod tests {
         for (alias, id) in sets::ALIASES {
             assert_eq!(resolve(alias).map(|e| e.id), Some(*id), "{alias}");
         }
-        assert_eq!(resolve("json-rpc").unwrap().id, encoding::JSONRPC_1);
-        assert_eq!(resolve(encoding::DATAGRAM_1).unwrap().frozen(), "datagram");
-        assert_eq!(resolve(encoding::PACKED_1).unwrap().frozen(), encoding::PACKED_1);
+        assert_eq!(resolve("json-rpc").unwrap().id, wire::JSONRPC_1);
         assert!(resolve("packed@2").is_none());
+    }
+
+    #[test]
+    fn frozen_spellings_thaw_but_dont_resolve() {
+        for (frozen, id) in sets::FROZEN {
+            assert_eq!(thaw(frozen).map(|e| e.id), Some(*id), "{frozen}");
+            assert_eq!(wire(id).unwrap().frozen(), *frozen);
+        }
+        assert_eq!(resolve(wire::COMLINE_CALL_1).unwrap().frozen(), "datagram");
+        assert_eq!(thaw("datagram@3").unwrap().id, wire::COMLINE_CALL_3);
+        assert!(resolve("datagram@3").is_none());
+        assert!(resolve("datagram").is_none());
+        assert_eq!(thaw("json@1").unwrap().id, wire::JSON_1);
     }
 
     #[test]
     fn facts_match_their_sets_in_order() {
         let ids = |kind| facts_of(kind).map(|f| f.id);
         assert!(ids(Kind::Format).eq(sets::FORMAT_FACTS.iter().copied()));
-        assert!(ids(Kind::Framing).eq(sets::FRAMING_FACTS.iter().copied()));
+        assert!(ids(Kind::Envelope).eq(sets::ENVELOPE_FACTS.iter().copied()));
         assert!(ids(Kind::Handshake).eq(sets::HANDSHAKE_FACTS.iter().copied()));
         assert!(fact(fact::CALLS).unwrap().allows("by_id"));
         assert!(!fact(fact::CALLS).unwrap().allows("by_guess"));
@@ -600,14 +618,14 @@ mod tests {
 
     #[test]
     fn scalar_widths_are_what_each_format_writes() {
-        let packed = sizes_of(encoding::PACKED_1);
+        let packed = sizes_of(wire::COMLINE_PACKED_1);
         assert_eq!(range(&packed.scalars.u32), (4, 4));
         assert_eq!(range(&packed.scalars.char), (1, 4));
         assert_eq!(range(&packed.scalars.unit), (0, 0));
-        let msgpack = sizes_of(encoding::MSGPACK_1);
+        let msgpack = sizes_of(wire::MSGPACK_1);
         assert_eq!(range(&msgpack.scalars.u64), (1, 9));
         assert_eq!(range(&msgpack.scalars.u128), (18, 18));
-        let json = sizes_of(encoding::JSON_1);
+        let json = sizes_of(wire::JSON_1);
         assert_eq!(range(json.scalars.of(Primitive::S64)), (1, 20));
         assert_eq!(range(&json.scalars.f64), (3, 24));
         assert_eq!(range(&json.scalars.f32), (3, 16));
@@ -625,13 +643,13 @@ mod tests {
 
     #[test]
     fn only_the_official_formats_have_sizes() {
-        for e in ENCODINGS {
+        for e in WIRE {
             assert_eq!(e.sizes.is_some(), e.kind == Kind::Format, "{}", e.id);
         }
         for id in sets::FORMATS {
             assert!(sizes(id).is_some(), "{id}");
         }
-        assert!(sizes(encoding::DATAGRAM_3).is_none());
+        assert!(sizes(wire::COMLINE_CALL_3).is_none());
         assert!(sizes("com.acme.custom-format").is_none());
     }
 
@@ -674,14 +692,14 @@ mod tests {
 
     #[test]
     fn each_format_writes_structs_and_enums_as_its_facts_say() {
-        let packed = sizes_of(encoding::PACKED_1);
+        let packed = sizes_of(wire::COMLINE_PACKED_1);
         assert_eq!(packed.struct_.header, Header::None);
         assert_eq!(packed.struct_.key_extra, None);
         assert_eq!(packed.enum_.tag, EnumTag::VarintIndex);
-        let msgpack = sizes_of(encoding::MSGPACK_1);
+        let msgpack = sizes_of(wire::MSGPACK_1);
         assert_eq!(msgpack.struct_.header, Header::MsgpackArray);
         assert_eq!(msgpack.enum_.tag, EnumTag::Name(Header::MsgpackStr));
-        let json = sizes_of(encoding::JSON_1);
+        let json = sizes_of(wire::JSON_1);
         assert_eq!(json.struct_.key_extra, Some(3));
         assert_eq!(json.string.body, Body::JsonEscaped);
         assert_eq!((json.option.none, json.option.some), (4, 0));

@@ -1,4 +1,4 @@
-//! The connection handshake: `Client::connect` ⇆ `Server::serve` (`comline@1`)
+//! The connection handshake: `Client::connect` ⇆ `Server::serve` (`comline.handshake@1`)
 //! agree and a call goes through; a schema-hash mismatch is refused before any
 //! call; `Client::new_unverified` / `Server::serve_unverified` skip it, as does
 //! the declared `none`; and a custom handshake plugs in through
@@ -9,11 +9,11 @@ use std::thread;
 
 use comline_runtime::client::Client;
 use comline_runtime::contract::{
-    DatagramFraming, Dispatch, Envelope, Kind, Reply, RuntimeError, WireFormat, HANDSHAKE_COMLINE,
+    Call1Envelope, Dispatch, Kind, Outcome, Reply, RuntimeError, WireFormat, HANDSHAKE_1,
     HANDSHAKE_NONE,
 };
 use comline_runtime::format::MsgPack;
-use comline_runtime::handshake::{ComlineHandshake, Facts, Handshake, NoHandshake};
+use comline_runtime::handshake::{Facts, Handshake, Handshake1, NoHandshake};
 use comline_runtime::serve::Server;
 use comline_runtime::transport::{duplex, Transport};
 use serde::{Deserialize, Serialize};
@@ -82,9 +82,9 @@ fn matching_handshakes_connect_and_a_call_round_trips() {
 
     let (reply, fmt) = client.call(0, &BumpParams { n: 41 }).unwrap();
     let n: u32 = match reply {
-        Envelope::Ok(payload) => fmt.decode(payload).unwrap(),
-        Envelope::Err { .. } => panic!("unexpected error frame"),
-        Envelope::Fault => panic!("unexpected fault frame"),
+        Outcome::Ok(payload) => fmt.decode(payload).unwrap(),
+        Outcome::Err { .. } => panic!("unexpected error frame"),
+        Outcome::Fault => panic!("unexpected fault frame"),
     };
     assert_eq!(n, 42);
 
@@ -130,9 +130,9 @@ fn the_unverified_paths_skip_the_handshake_entirely() {
     let mut client = Client::new_unverified(client_side, MsgPack);
     let (reply, fmt) = client.call(0, &BumpParams { n: 7 }).unwrap();
     let n: u32 = match reply {
-        Envelope::Ok(payload) => fmt.decode(payload).unwrap(),
-        Envelope::Err { .. } => panic!("unexpected error frame"),
-        Envelope::Fault => panic!("unexpected fault frame"),
+        Outcome::Ok(payload) => fmt.decode(payload).unwrap(),
+        Outcome::Err { .. } => panic!("unexpected error frame"),
+        Outcome::Fault => panic!("unexpected fault frame"),
     };
     assert_eq!(n, 8);
 
@@ -142,7 +142,7 @@ fn the_unverified_paths_skip_the_handshake_entirely() {
 
 fn bump_once<T: Transport>(client: &mut Client<T, MsgPack>, n: u32) -> u32 {
     match client.call(0, &BumpParams { n }).unwrap() {
-        (Envelope::Ok(payload), fmt) => fmt.decode(payload).unwrap(),
+        (Outcome::Ok(payload), fmt) => fmt.decode(payload).unwrap(),
         _ => panic!("unexpected reply"),
     }
 }
@@ -162,7 +162,7 @@ fn the_declared_none_sends_nothing_and_checks_nothing() {
     let mut client = Client::connect_with(
         client_side,
         MsgPack,
-        DatagramFraming,
+        Call1Envelope,
         &mut NoHandshake,
         SCHEMA,
     )
@@ -173,8 +173,8 @@ fn the_declared_none_sends_nothing_and_checks_nothing() {
     provider.join().unwrap();
 }
 
-/// A legacy peer's own hello: the consumer sends `HELLO <framing>`, the
-/// provider answers `OK` if it speaks that framing. Checks no schema at all.
+/// A legacy peer's own hello: the consumer sends `HELLO <envelope>`, the
+/// provider answers `OK` if it speaks that envelope. Checks no schema at all.
 struct Hello;
 
 impl Handshake for Hello {
@@ -187,7 +187,7 @@ impl Handshake for Hello {
         transport: &mut T,
         local: &Facts<'_>,
     ) -> Result<(), RuntimeError> {
-        transport.send(format!("HELLO {}", local.framing).as_bytes())?;
+        transport.send(format!("HELLO {}", local.envelope).as_bytes())?;
         let mut answer = Vec::new();
         transport.recv(&mut answer)?;
         if answer == b"OK" {
@@ -204,7 +204,7 @@ impl Handshake for Hello {
     ) -> Result<(), RuntimeError> {
         let mut hello = Vec::new();
         transport.recv(&mut hello)?;
-        if hello != format!("HELLO {}", local.framing).as_bytes() {
+        if hello != format!("HELLO {}", local.envelope).as_bytes() {
             transport.send(b"NO")?;
             return Err(RuntimeError::Handshake);
         }
@@ -223,9 +223,8 @@ fn a_custom_handshake_runs_in_place_of_comlines() {
             .unwrap();
     });
 
-    let mut client =
-        Client::connect_with(client_side, MsgPack, DatagramFraming, &mut Hello, SCHEMA)
-            .expect("hello");
+    let mut client = Client::connect_with(client_side, MsgPack, Call1Envelope, &mut Hello, SCHEMA)
+        .expect("hello");
     assert_eq!(bump_once(&mut client, 9), 10);
 
     drop(client);
@@ -234,8 +233,8 @@ fn a_custom_handshake_runs_in_place_of_comlines() {
 
 #[test]
 fn handshakes_carry_their_versioned_names() {
-    assert_eq!(ComlineHandshake.name(), HANDSHAKE_COMLINE);
-    assert_eq!(HANDSHAKE_COMLINE, "comline@1");
+    assert_eq!(Handshake1.name(), HANDSHAKE_1);
+    assert_eq!(HANDSHAKE_1, "comline.handshake@1");
     assert_eq!(NoHandshake.name(), HANDSHAKE_NONE);
     assert_eq!(Hello.name(), "com.example.hello@1");
 }

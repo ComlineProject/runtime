@@ -18,7 +18,7 @@
  The ABI's minor version: it changes when functions, codes or flag bits
  are added. Before 1.0 a binding accepts only its own minor.
  */
-#define COMLINE_ABI_MINOR 2
+#define COMLINE_ABI_MINOR 3
 
 /*
  The default frame limit, in bytes (16 MiB), not counting a stream's
@@ -40,104 +40,104 @@
 #define COMLINE_PREFIX_LEN 4
 
 /*
- The `comline@1` handshake frame's size in bytes.
+ The `comline.handshake@1` handshake frame's size in bytes.
  */
 #define COMLINE_HANDSHAKE_LEN 31
 
 /*
- `comline_config.handshake`: Comline's own `comline@1`. Each end sends a
- 31-byte frame naming its schema hash, wire format and framing, and
+ `comline_config.handshake`: Comline's own `comline.handshake@1`. Each end sends a
+ 31-byte frame naming its schema hash, wire format and envelope, and
  refuses a peer that names others. The default (0).
  */
-#define COMLINE_HANDSHAKE_COMLINE 0
+#define COMLINE_HANDSHAKE_V1 0
 
 /*
  `comline_config.handshake`: `none`. Nothing is sent or checked, and the
- connection is open from the start. Gives up schema and encoding
+ connection is open from the start. Gives up schema and wire
  agreement (`@unverified` in the schema).
  */
 #define COMLINE_HANDSHAKE_NONE 1
 
 /*
- `comline_config.handshake`: `comline@2`, which checks compatibility by each
+ `comline_config.handshake`: `comline.handshake@2`, which checks compatibility by each
  protocol's line. It needs its facts and parameters, so only
- `comline_connection_new_comline2` takes it; `comline_connection_new` refuses
+ `comline_connection_new_handshake2` takes it; `comline_connection_new` refuses
  it with `COMLINE_ERR_INVALID_ARGUMENT`.
  */
-#define COMLINE_HANDSHAKE_COMLINE2 2
+#define COMLINE_HANDSHAKE_V2 2
 
 /*
- `comline_comline2_config.side` and `comline_refusal.side`: the end that
+ `comline_handshake2_config.side` and `comline_refusal.side`: the end that
  opened the connection (the consumer).
  */
 #define COMLINE_SIDE_INITIATOR 0
 
 /*
- `comline_comline2_config.side` and `comline_refusal.side`: the end that
+ `comline_handshake2_config.side` and `comline_refusal.side`: the end that
  accepted it (the provider).
  */
 #define COMLINE_SIDE_RESPONDER 1
 
 /*
- `comline_comline2_config.scope`: a protocol's refusal refuses that protocol
+ `comline_handshake2_config.scope`: a protocol's refusal refuses that protocol
  alone. The default (0).
  */
 #define COMLINE_SCOPE_PROTOCOL 0
 
 /*
- `comline_comline2_config.scope`: a protocol's refusal refuses the whole
+ `comline_handshake2_config.scope`: a protocol's refusal refuses the whole
  connection (`unknown_protocol` excepted).
  */
 #define COMLINE_SCOPE_PACKAGE 1
 
 /*
- `comline_comline2_config.newer_consumer`: connect, and calls to the
+ `comline_handshake2_config.newer_consumer`: connect, and calls to the
  functions the peer lacks fail locally. The default (0).
  */
 #define COMLINE_NEWER_CONSUMER_DEGRADE 0
 
 /*
- `comline_comline2_config.newer_consumer`: refuse the protocol.
+ `comline_handshake2_config.newer_consumer`: refuse the protocol.
  */
 #define COMLINE_NEWER_CONSUMER_REFUSE 1
 
 /*
- `comline_comline2_config.same_version_differs`: refuse the protocol. The
+ `comline_handshake2_config.same_version_differs`: refuse the protocol. The
  default (0).
  */
 #define COMLINE_SAME_VERSION_DIFFERS_REFUSE 0
 
 /*
- `comline_comline2_config.same_version_differs`: connect, and report the
+ `comline_handshake2_config.same_version_differs`: connect, and report the
  protocol in `comline_connection_warnings`.
  */
 #define COMLINE_SAME_VERSION_DIFFERS_WARN 1
 
 /*
- `comline_comline2_config.exchange`: the initiator offers, the responder
+ `comline_handshake2_config.exchange`: the initiator offers, the responder
  answers, the initiator gives its verdict. The default (0).
  */
 #define COMLINE_EXCHANGE_OFFER 0
 
 /*
- `comline_comline2_config.exchange`: both send a hello, both give a verdict.
+ `comline_handshake2_config.exchange`: both send a hello, both give a verdict.
  */
 #define COMLINE_EXCHANGE_SYMMETRIC 1
 
 /*
- `comline_comline2_message_check`: a hello.
+ `comline_handshake2_message_check`: a hello.
  */
-#define COMLINE_COMLINE2_HELLO 1
+#define COMLINE_HANDSHAKE2_HELLO 1
 
 /*
- `comline_comline2_message_check`: an answer.
+ `comline_handshake2_message_check`: an answer.
  */
-#define COMLINE_COMLINE2_ANSWER 2
+#define COMLINE_HANDSHAKE2_ANSWER 2
 
 /*
- `comline_comline2_message_check`: a verdict.
+ `comline_handshake2_message_check`: a verdict.
  */
-#define COMLINE_COMLINE2_VERDICT 3
+#define COMLINE_HANDSHAKE2_VERDICT 3
 
 /*
  `comline_refusal.reason` and `comline_protocol_outcome.reason`: the peer's
@@ -147,7 +147,7 @@
 #define COMLINE_REASON_MALFORMED 1
 
 /*
- The peer speaks another version of the handshake (a `comline@1` frame, say).
+ The peer speaks another version of the handshake (a `comline.handshake@1` frame, say).
  */
 #define COMLINE_REASON_HANDSHAKE_VERSION 2
 
@@ -162,9 +162,9 @@
 #define COMLINE_REASON_PACKAGE_MISMATCH 4
 
 /*
- The two ends' encodings differ, by parameter hash.
+ The two ends' wire entries differ, by parameter hash.
  */
-#define COMLINE_REASON_ENCODING_MISMATCH 5
+#define COMLINE_REASON_WIRE_MISMATCH 5
 
 /*
  The protocol broke between the two ends' versions: its lines differ.
@@ -212,14 +212,14 @@
 #define COMLINE_EVENT_STALE 3
 
 /*
- `comline_event.kind`: a `comline@2` handshake message was taken in, and the
+ `comline_event.kind`: a `comline.handshake@2` handshake message was taken in, and the
  handshake goes on. Nothing in the event but `frame` and `COMLINE_EVENT_SEND`.
  */
 #define COMLINE_EVENT_HANDSHAKE_CONTINUE 4
 
 /*
  `comline_event.flags`: `protocol` holds the protocol the request is for.
- Set on `datagram@2` and `datagram@3` requests. A `jsonrpc@1` request names only its
+ Set on `comline.call@2` and `comline.call@3` requests. A `jsonrpc@1` request names only its
  method; the protocol is whichever one this side provides with a call by
  that name.
  */
@@ -228,7 +228,7 @@
 /*
  `comline_event.flags`: the request is one-way and wants no reply. Set
  whenever the frame says so (a `jsonrpc@1` notification), and never
- inferred from a request id of 0. `datagram@2` and `datagram@3` have no way
+ inferred from a request id of 0. `comline.call@2` and `comline.call@3` have no way
  to say it on the wire, so there a one-way call is told apart by the schema alone.
  */
 #define COMLINE_EVENT_ONE_WAY (1 << 1)
@@ -254,27 +254,27 @@
 #define COMLINE_EVENT_NAME_ESCAPED (1 << 4)
 
 /*
- `comline_event.flags`, and beside `COMLINE_ERR_REFUSED`: `comline@2` has a
+ `comline_event.flags`, and beside `COMLINE_ERR_REFUSED`: `comline.handshake@2` has a
  message for the peer. Call `comline_connection_start` to get it.
  */
 #define COMLINE_EVENT_SEND (1 << 5)
 
 /*
- `comline_event.envelope` and `comline_connection_encode_reply`: the call
+ `comline_event.outcome` and `comline_connection_encode_reply`: the call
  succeeded; the body is its result.
  */
-#define COMLINE_ENVELOPE_OK 0
+#define COMLINE_OUTCOME_OK 0
 
 /*
  The call raised a schema error: `error_id` is its schema-global ordinal
  and the body its fields.
  */
-#define COMLINE_ENVELOPE_ERR 1
+#define COMLINE_OUTCOME_ERR 1
 
 /*
  The provider failed outside the schema. No body and no ordinal.
  */
-#define COMLINE_ENVELOPE_FAULT 2
+#define COMLINE_OUTCOME_FAULT 2
 
 /*
  One end of a connection. Opaque: made by `comline_connection_new`, freed
@@ -290,13 +290,13 @@ typedef int32_t comline_status;
 
 /*
  How to set up a connection, read once by `comline_connection_new` or
- `comline_connection_new_comline2`. The
+ `comline_connection_new_handshake2`. The
  name pointers are borrowed for that call only.
 
- A connection always speaks a **connection framing**, whose frames say
+ A connection always speaks a **connection envelope**, whose frames say
  whether they're a request or a reply, so either end can call the other:
- `datagram@2`, `datagram@3` or `jsonrpc@1`. The lockstep `datagram@1` has no connection
- form and is `COMLINE_ERR_UNKNOWN_FRAMING`. On `jsonrpc@1` a one-way call
+ `comline.call@2`, `comline.call@3` or `jsonrpc@1`. The lockstep `comline.call@1` has no connection
+ form and is `COMLINE_ERR_UNKNOWN_ENVELOPE`. On `jsonrpc@1` a one-way call
  is therefore a JSON-RPC notification, with no `id`.
  */
 typedef struct comline_config {
@@ -306,7 +306,7 @@ typedef struct comline_config {
    */
   uint64_t ir_hash;
   /*
-   The wire format's name (`"packed@1"`), UTF-8, not NUL-terminated. The
+   The wire format's name (`"comline.packed@1"`), UTF-8, not NUL-terminated. The
    codecs are the host's, so any name is taken; only the handshake reads
    it, hashed. Bodies aren't checked: on `jsonrpc@1` each must be one JSON
    value, and a request's params an array, an object or empty, or a peer
@@ -315,11 +315,11 @@ typedef struct comline_config {
   const uint8_t *wire_format;
   size_t wire_format_len;
   /*
-   The framing's name: `"datagram@2"`, `"datagram@3"` or `"jsonrpc@1"`.
+   The envelope's name: `"comline.call@2"`, `"comline.call@3"` or `"jsonrpc@1"`.
    UTF-8, not NUL-terminated.
    */
-  const uint8_t *framing;
-  size_t framing_len;
+  const uint8_t *envelope;
+  size_t envelope_len;
   /*
    The largest frame sent or taken, prefix not counted. 0 is
    `COMLINE_DEFAULT_MAX_FRAME`. It may be lowered, or raised up to
@@ -339,8 +339,8 @@ typedef struct comline_config {
    */
   uint32_t max_waiting;
   /*
-   `COMLINE_HANDSHAKE_COMLINE`, `COMLINE_HANDSHAKE_NONE`, or
-   `COMLINE_HANDSHAKE_COMLINE2` with `comline_connection_new_comline2`.
+   `COMLINE_HANDSHAKE_V1`, `COMLINE_HANDSHAKE_NONE`, or
+   `COMLINE_HANDSHAKE_V2` with `comline_connection_new_handshake2`.
    */
   uint8_t handshake;
   /*
@@ -362,10 +362,10 @@ typedef struct comline_config {
 } comline_config;
 
 /*
- A `comline@2` connection's facts and parameters, read once by
- `comline_connection_new_comline2`. `hello` is borrowed for that call only.
+ A `comline.handshake@2` connection's facts and parameters, read once by
+ `comline_connection_new_handshake2`. `hello` is borrowed for that call only.
  */
-typedef struct comline_comline2_config {
+typedef struct comline_handshake2_config {
   /*
    This end's facts, as an encoded hello message (`docs` → Reference →
    Wire → Handshakes). A generator can write them out as a constant: they
@@ -398,7 +398,7 @@ typedef struct comline_comline2_config {
    Must be 0.
    */
   uint8_t _reserved[3];
-} comline_comline2_config;
+} comline_handshake2_config;
 
 /*
  A part of the caller's input: `offset` bytes from its start, `len` bytes
@@ -432,12 +432,12 @@ typedef struct comline_event {
    */
   uint16_t call_id;
   /*
-   For a reply: `COMLINE_ENVELOPE_*`.
+   For a reply: `COMLINE_OUTCOME_*`.
    */
-  uint8_t envelope;
+  uint8_t outcome;
   uint8_t _reserved;
   /*
-   For a reply with `COMLINE_ENVELOPE_ERR`: the schema-global ordinal.
+   For a reply with `COMLINE_OUTCOME_ERR`: the schema-global ordinal.
    */
   uint16_t error_id;
   uint16_t _reserved2;
@@ -465,7 +465,7 @@ typedef struct comline_event {
 } comline_event;
 
 /*
- Why `comline@2` refused a connection.
+ Why `comline.handshake@2` refused a connection.
  */
 typedef struct comline_refusal {
   /*
@@ -486,7 +486,7 @@ typedef struct comline_refusal {
 } comline_refusal;
 
 /*
- What one protocol of this end's came to under `comline@2`.
+ What one protocol of this end's came to under `comline.handshake@2`.
  */
 typedef struct comline_protocol_outcome {
   /*
@@ -510,13 +510,13 @@ typedef struct comline_version {
 } comline_version;
 
 /*
- A decoded `comline@1` handshake frame. The names are carried hashed
+ A decoded `comline.handshake@1` handshake frame. The names are carried hashed
  (`comline_name_hash`).
  */
 typedef struct comline_handshake {
   uint64_t ir_hash;
   uint64_t wire_format;
-  uint64_t framing;
+  uint64_t envelope;
   uint32_t capabilities;
   uint32_t _reserved;
 } comline_handshake;
@@ -544,11 +544,11 @@ typedef struct comline_handshake {
  innermost waiting call. The frame was consumed and the connection stays
  usable; whether to drop it is the host's choice.
  */
-#define COMLINE_ERR_FRAMING 16
+#define COMLINE_ERR_ENVELOPE 16
 
 /*
- The peer's `comline@1` handshake frame didn't parse, or names another
- schema, wire format or framing. The connection is closed.
+ The peer's `comline.handshake@1` handshake frame didn't parse, or names another
+ schema, wire format or envelope. The connection is closed.
  */
 #define COMLINE_ERR_HANDSHAKE 17
 
@@ -566,10 +566,10 @@ typedef struct comline_handshake {
 #define COMLINE_ERR_FRAME_TOO_LARGE 18
 
 /*
- A framing name this library has no connection form of. See
+ An envelope name this library has no connection form of. See
  `comline_supports`.
  */
-#define COMLINE_ERR_UNKNOWN_FRAMING 19
+#define COMLINE_ERR_UNKNOWN_ENVELOPE 19
 
 /*
  A null pointer where one isn't allowed, a name that isn't UTF-8, or a
@@ -599,14 +599,14 @@ typedef struct comline_handshake {
 
 /*
  Fed a `jsonrpc@1` error with a `null` id: the peer says it couldn't read a
- request of this side's, and not which. Like `COMLINE_ERR_FRAMING` it changes
+ request of this side's, and not which. Like `COMLINE_ERR_ENVELOPE` it changes
  nothing on the connection, and every call still waits, so the host decides
  whether to go on; a peer that can't read one frame usually can't read any.
  */
 #define COMLINE_ERR_PEER_REFUSED 24
 
 /*
- The `comline@2` handshake refused the connection, this side or the peer:
+ The `comline.handshake@2` handshake refused the connection, this side or the peer:
  `comline_connection_refusal` says why and which. It can leave a last
  message to send (`COMLINE_EVENT_SEND`); after that the connection is closed.
  */
@@ -636,7 +636,7 @@ uint32_t comline_abi_version(void);
  Errors: `COMLINE_ERR_INVALID_ARGUMENT` (a null pointer, a name that isn't
  UTF-8, a field outside its values, `max_frame` above the ceiling,
  `*out` overlapping the config or its names) or
- `COMLINE_ERR_UNKNOWN_FRAMING`. `*out` is null on any error, unless it
+ `COMLINE_ERR_UNKNOWN_ENVELOPE`. `*out` is null on any error, unless it
  overlaps an input, when it is left as it was.
 
  # Safety
@@ -647,21 +647,21 @@ comline_status comline_connection_new(const struct comline_config *cfg,
                                       struct comline_connection **out);
 
 /*
- [`comline_connection_new`] for a `comline@2` connection: `cfg->handshake`
- must be `COMLINE_HANDSHAKE_COMLINE2`, and `comline2` holds its facts and
- parameters. `cfg->ir_hash` and `cfg->capabilities` aren't read: `comline@2`
+ [`comline_connection_new`] for a `comline.handshake@2` connection: `cfg->handshake`
+ must be `COMLINE_HANDSHAKE_V2`, and `handshake2` holds its facts and
+ parameters. `cfg->ir_hash` and `cfg->capabilities` aren't read: `comline.handshake@2`
  carries neither.
 
  Errors: as `comline_connection_new`, and `COMLINE_ERR_INVALID_ARGUMENT` for
  a `hello` that isn't an encoded hello message or a field outside its values.
 
  # Safety
- As `comline_connection_new`; `comline2` is null or a valid
- `comline_comline2_config` whose `hello` satisfies `hello_len`.
+ As `comline_connection_new`; `handshake2` is null or a valid
+ `comline_handshake2_config` whose `hello` satisfies `hello_len`.
  */
-comline_status comline_connection_new_comline2(const struct comline_config *cfg,
-                                               const struct comline_comline2_config *comline2,
-                                               struct comline_connection **out);
+comline_status comline_connection_new_handshake2(const struct comline_config *cfg,
+                                                 const struct comline_handshake2_config *handshake2,
+                                                 struct comline_connection **out);
 
 /*
  Free a connection. Null is a no-op. Works on a poisoned or closed handle.
@@ -680,7 +680,7 @@ void comline_connection_free(struct comline_connection *conn);
  The peer's frame is the first one fed (`COMLINE_EVENT_HANDSHAKE_OK`), and
  may arrive before or after this call. Requests and replies need both.
 
- **`comline@2`** has several messages, so call this again whenever an event
+ **`comline.handshake@2`** has several messages, so call this again whenever an event
  or a refusal says `COMLINE_EVENT_SEND`, and once at the start. It writes the
  next message, or nothing (`*written` 0, `COMLINE_OK`) when there's none: under
  `exchange = offer` the responder has nothing to send until it has read the
@@ -688,7 +688,7 @@ void comline_connection_free(struct comline_connection *conn);
  replies need every message written and the handshake finished.
 
  Errors: `COMLINE_BUFFER_TOO_SMALL` (`*written` = 31, or 35 in stream
- mode; for `comline@2`, the message's size), `COMLINE_ERR_FRAME_TOO_LARGE`
+ mode; for `comline.handshake@2`, the message's size), `COMLINE_ERR_FRAME_TOO_LARGE`
  (`max_frame` below 31, or below that message),
  `COMLINE_ERR_STATE` when it was already written.
 
@@ -714,11 +714,11 @@ comline_status comline_connection_start(struct comline_connection *conn,
  - **Message mode:** `in` is exactly one frame, and `*consumed` is its
    length.
 
- On a `comline@1` connection the first frame is the peer's handshake:
+ On a `comline.handshake@1` connection the first frame is the peer's handshake:
  `COMLINE_EVENT_HANDSHAKE_OK`, or `COMLINE_ERR_HANDSHAKE` and the
  connection closes.
 
- On a `comline@2` connection the first frames are the handshake's:
+ On a `comline.handshake@2` connection the first frames are the handshake's:
  `COMLINE_EVENT_HANDSHAKE_CONTINUE` while it goes on,
  `COMLINE_EVENT_HANDSHAKE_OK` when it's done, or `COMLINE_ERR_REFUSED`
  (`comline_connection_refusal`). `COMLINE_EVENT_SEND` on any of them means
@@ -728,14 +728,14 @@ comline_status comline_connection_start(struct comline_connection *conn,
 
  After that, a frame is a request, a reply to a waiting call (which then
  waits no more), or a stale reply. A malformed frame is
- `COMLINE_ERR_FRAMING` with the frame consumed. In stream mode, a prefix
+ `COMLINE_ERR_ENVELOPE` with the frame consumed. In stream mode, a prefix
  over `max_frame` is `COMLINE_ERR_FRAME_TOO_LARGE` and closes the
  connection.
 
- **What each framing reads:**
- - `datagram@2`: the protocol number (`COMLINE_EVENT_HAS_PROTOCOL`), the
+ **What each envelope reads:**
+ - `comline.call@2`: the protocol number (`COMLINE_EVENT_HAS_PROTOCOL`), the
    `call_id` and the request id. It can't mark a call one-way.
- - `datagram@3`: the same, the protocol and `call_id` being wire numbers,
+ - `comline.call@3`: the same, the protocol and `call_id` being wire numbers,
    each written as a shortest-form varint.
  - `jsonrpc@1`: the method (`COMLINE_EVENT_CALL_BY_NAME`; with
    `COMLINE_EVENT_NAME_ESCAPED` when the frame spelled it with escapes) and
@@ -747,7 +747,7 @@ comline_status comline_connection_start(struct comline_connection *conn,
  breaks the rule that nothing allocates after `comline_connection_new`.
  The JSON parser allocates for any refused frame, for a member name
  written with escapes, and for brackets nested three deep in the frame
- (`"params":[[1]]`, counting the frame's own `{`). `datagram@2` never
+ (`"params":[[1]]`, counting the frame's own `{`). `comline.call@2` never
  allocates here.
 
  # Safety
@@ -767,15 +767,15 @@ comline_status comline_connection_feed(struct comline_connection *conn,
  waits until its reply is fed or it is abandoned; a one-way call (0) does
  not wait.
 
- **What each framing reads:**
- - `datagram@2`: `protocol` and `call_id`; `name` is ignored. The frame
+ **What each envelope reads:**
+ - `comline.call@2`: `protocol` and `call_id`; `name` is ignored. The frame
    can't say one-way.
- - `datagram@3`: the same, `protocol` and `call_id` being wire numbers.
+ - `comline.call@3`: the same, `protocol` and `call_id` being wire numbers.
  - `jsonrpc@1`: `name`, escaped as a JSON string as serde_json escapes
    one; `protocol` and `call_id` are ignored. A one-way call is a
    notification, with no `id`. An empty body is written as `null`.
 
- `name` is any UTF-8 text (it may be empty for `datagram@2`).
+ `name` is any UTF-8 text (it may be empty for `comline.call@2`).
 
  Errors, none of which spend a request id or leave a call waiting:
  - `COMLINE_BUFFER_TOO_SMALL`: `*written` is the exact size needed;
@@ -805,12 +805,12 @@ comline_status comline_connection_encode_request(struct comline_connection *conn
 
 /*
  Frame the reply to a request this side was given, with its length prefix
- in stream mode. `envelope` is `COMLINE_ENVELOPE_OK` (`body` is the
- result), `COMLINE_ENVELOPE_ERR` (`error_id` is the schema-global ordinal,
- `body` the error's fields) or `COMLINE_ENVELOPE_FAULT` (no body:
+ in stream mode. `outcome` is `COMLINE_OUTCOME_OK` (`body` is the
+ result), `COMLINE_OUTCOME_ERR` (`error_id` is the schema-global ordinal,
+ `body` the error's fields) or `COMLINE_OUTCOME_FAULT` (no body:
  `body_len` must be 0).
 
- **What each framing reads:** `datagram@2` and `datagram@3` write `protocol`
+ **What each envelope reads:** `comline.call@2` and `comline.call@3` write `protocol`
  (the one the request was for) and the request id; `jsonrpc@1` ignores `protocol`,
  writes an empty body as `null`, an error as a JSON-RPC `error` object with
  `code` = `error_id`, and a fault as `-32603`.
@@ -827,7 +827,7 @@ comline_status comline_connection_encode_request(struct comline_connection *conn
 comline_status comline_connection_encode_reply(struct comline_connection *conn,
                                                uint16_t protocol,
                                                uint64_t request_id,
-                                               uint8_t envelope,
+                                               uint8_t outcome,
                                                uint16_t error_id,
                                                const uint8_t *body,
                                                size_t body_len,
@@ -859,7 +859,7 @@ comline_status comline_connection_is_waiting(struct comline_connection *conn, ui
  function or the protocol was refused. Call it before encoding a request,
  so a call the peer can't take never reaches the wire.
 
- On a connection without `comline@2` it's always `COMLINE_OK`: there nothing
+ On a connection without `comline.handshake@2` it's always `COMLINE_OK`: there nothing
  is negotiated per function. Before the handshake concluded, or after it
  refused, it's `COMLINE_ERR_STATE`.
 
@@ -871,7 +871,7 @@ comline_status comline_connection_check_call(struct comline_connection *conn,
                                              uint16_t function);
 
 /*
- Why `comline@2` refused this connection, into `*refusal`, after
+ Why `comline.handshake@2` refused this connection, into `*refusal`, after
  `COMLINE_ERR_REFUSED`. It works on the closed handle a refusal leaves.
 
  Errors: `COMLINE_ERR_STATE` when nothing was refused.
@@ -890,7 +890,7 @@ comline_status comline_connection_refusal(struct comline_connection *conn,
 
  Errors: `COMLINE_BUFFER_TOO_SMALL` (`*written` is how many there are),
  `COMLINE_ERR_STATE` before the handshake concluded, after it refused, or
- without `comline@2`.
+ without `comline.handshake@2`.
 
  # Safety
  `conn` is null or a live handle; `out` is null or `cap` writable numbers;
@@ -953,8 +953,8 @@ comline_status comline_connection_peer_version(struct comline_connection *conn,
                                                size_t *written);
 
 /*
- Read one `comline@2` message: `COMLINE_OK` and its type in `*kind`
- (`COMLINE_COMLINE2_*`), or `COMLINE_ERR_HANDSHAKE` and why it can't be read
+ Read one `comline.handshake@2` message: `COMLINE_OK` and its type in `*kind`
+ (`COMLINE_HANDSHAKE2_*`), or `COMLINE_ERR_HANDSHAKE` and why it can't be read
  in `*reason` (`COMLINE_REASON_MALFORMED`, or
  `COMLINE_REASON_HANDSHAKE_VERSION` for another version's frame). The other
  is 0. For a tool or a test: a connection reads its messages itself.
@@ -962,13 +962,13 @@ comline_status comline_connection_peer_version(struct comline_connection *conn,
  # Safety
  `in` is null or readable for `len`; `kind` and `reason` are null or writable.
  */
-comline_status comline_comline2_message_check(const uint8_t *in_,
-                                              size_t len,
-                                              uint8_t *kind,
-                                              uint8_t *reason);
+comline_status comline_handshake2_message_check(const uint8_t *in_,
+                                                size_t len,
+                                                uint8_t *kind,
+                                                uint8_t *reason);
 
 /*
- The FNV-1a-64 hash of an encoding name (UTF-8), as the handshake carries
+ The FNV-1a-64 hash of a wire name (UTF-8), as the handshake carries
  it, into `*hash`.
 
  # Safety
@@ -977,9 +977,9 @@ comline_status comline_comline2_message_check(const uint8_t *in_,
 comline_status comline_name_hash(const uint8_t *name, size_t len, uint64_t *hash);
 
 /*
- Write a `comline@1` handshake frame (31 bytes, no length prefix), for a
+ Write a `comline.handshake@1` handshake frame (31 bytes, no length prefix), for a
  host that runs the handshake itself. The names are UTF-8 and any name
- is taken, `datagram@1` included; they are hashed into the frame.
+ is taken, `comline.call@1` included; they are hashed into the frame.
 
  Errors: `COMLINE_BUFFER_TOO_SMALL` (`*written` = 31),
  `COMLINE_ERR_INVALID_ARGUMENT`.
@@ -991,18 +991,18 @@ comline_status comline_name_hash(const uint8_t *name, size_t len, uint64_t *hash
 comline_status comline_handshake_encode(uint64_t ir_hash,
                                         const uint8_t *wire_format,
                                         size_t wire_format_len,
-                                        const uint8_t *framing,
-                                        size_t framing_len,
+                                        const uint8_t *envelope,
+                                        size_t envelope_len,
                                         uint32_t capabilities,
                                         uint8_t *out,
                                         size_t cap,
                                         size_t *written);
 
 /*
- Check a peer's `comline@1` handshake frame against ours, for a host that
+ Check a peer's `comline.handshake@1` handshake frame against ours, for a host that
  runs the handshake itself. `ours` is our frame as
  `comline_handshake_encode` wrote it. `COMLINE_OK` when they agree on
- schema, wire format and framing (capability bits may differ);
+ schema, wire format and envelope (capability bits may differ);
  `COMLINE_ERR_HANDSHAKE` when they don't, or `peer` doesn't parse. As in
  the core, bytes after the 31-byte frame are ignored (runtime#33).
 
@@ -1022,12 +1022,12 @@ comline_status comline_handshake_check(const uint8_t *ours,
                                        struct comline_handshake *peer_out);
 
 /*
- 1 when this library carries the named framing or handshake (UTF-8) on a
- connection, 0 otherwise: `datagram@2`, `datagram@3`, `jsonrpc@1`,
- `comline@1`, `comline@2`, `none`.
- A binding checks a schema's `@framing` here at setup, not at the first
+ 1 when this library carries the named envelope or handshake (UTF-8) on a
+ connection, 0 otherwise: `comline.call@2`, `comline.call@3`, `jsonrpc@1`,
+ `comline.handshake@1`, `comline.handshake@2`, `none`.
+ A binding checks a schema's `@envelope` here at setup, not at the first
  frame. Wire formats are the host's codecs, so none is listed; the
- lockstep `datagram@1` has no connection form and is 0.
+ lockstep `comline.call@1` has no connection form and is 0.
 
  # Safety
  `name` is null or readable for `len`.

@@ -6,17 +6,17 @@ use crate::{
 use comline_runtime::connection::State;
 use comline_runtime::contract::stream::{self, PREFIX_LEN};
 use comline_runtime::contract::{BufMut, CountBuf, HandshakeFrame, Side, SliceBuf};
-use comline_runtime::handshake::comline2::{Comline2, Exchange, Negotiated, Refusal, Step};
+use comline_runtime::handshake::v2::{Exchange, Negotiated, Refusal, Step, V2};
 
 /// One end of a connection. Opaque: made by `comline_connection_new`, freed
 /// by `comline_connection_free`.
 pub struct comline_connection {
     pub(crate) state: State,
-    pub(crate) framing: Framing,
-    /// Our `comline@1` frame; `None` without one.
+    pub(crate) envelope: Envelope,
+    /// Our `comline.handshake@1` frame; `None` without one.
     pub(crate) ours: Option<HandshakeFrame>,
-    /// The `comline@2` handshake and what it came to; `None` without one.
-    pub(crate) comline2: Option<Box<Handshake2>>,
+    /// The `comline.handshake@2` handshake and what it came to; `None` without one.
+    pub(crate) handshake2: Option<Box<Handshake2>>,
     /// Our handshake frame was written (always, without one).
     pub(crate) sent: bool,
     /// The peer's handshake frame arrived and agreed (always, without one).
@@ -32,15 +32,15 @@ pub struct comline_connection {
     pub(crate) panic_next: bool,
 }
 
-/// The connection framings, dispatched here so no generic crosses.
+/// The connection envelopes, dispatched here so no generic crosses.
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum Framing {
-    Datagram2,
-    Datagram3,
+pub(crate) enum Envelope {
+    Call2,
+    Call3,
     JsonRpc,
 }
 
-/// What a `comline@2` connection reads next.
+/// What a `comline.handshake@2` connection reads next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Awaiting {
     Hello,
@@ -49,10 +49,10 @@ pub(crate) enum Awaiting {
     Nothing,
 }
 
-/// `comline@2` on a connection: [`Comline2`]'s sans-IO steps, in the order
-/// [`comline_runtime::handshake::comline2::Comline2Handshake`] runs them over a transport.
+/// `comline.handshake@2` on a connection: [`V2`]'s sans-IO steps, in the order
+/// [`comline_runtime::handshake::v2::Handshake2`] runs them over a transport.
 pub(crate) struct Handshake2 {
-    pub(crate) local: Comline2,
+    pub(crate) local: V2,
     pub(crate) side: Side,
     /// This end still has to send its hello.
     pub(crate) hello_due: bool,
@@ -66,7 +66,7 @@ pub(crate) struct Handshake2 {
 }
 
 impl Handshake2 {
-    pub(crate) fn new(local: Comline2, side: Side) -> Self {
+    pub(crate) fn new(local: V2, side: Side) -> Self {
         let offer = local.params.exchange == Exchange::Offer;
         let initiates = side == Side::Initiator;
         Handshake2 {
@@ -122,7 +122,7 @@ impl Handshake2 {
                     .expect("a verdict is awaited after a conclusion");
                 Step {
                     reply: None,
-                    result: Comline2::finish(self.side, negotiated, frame),
+                    result: V2::finish(self.side, negotiated, frame),
                 }
             }
             Awaiting::Nothing => unreachable!("a finished handshake reads no more messages"),
@@ -159,20 +159,20 @@ impl Handshake2 {
     }
 }
 
-/// Runs `$body` with `$f` bound to the framing as its concrete type.
-macro_rules! with_framing {
-    ($framing:expr, |$f:ident| $body:expr) => {
-        match $framing {
-            $crate::connection::Framing::Datagram2 => {
-                let $f = &Datagram2Framing;
+/// Runs `$body` with `$f` bound to the envelope as its concrete type.
+macro_rules! with_envelope {
+    ($envelope:expr, |$f:ident| $body:expr) => {
+        match $envelope {
+            $crate::connection::Envelope::Call2 => {
+                let $f = &Call2Envelope;
                 $body
             }
-            $crate::connection::Framing::Datagram3 => {
-                let $f = &Datagram3Framing;
+            $crate::connection::Envelope::Call3 => {
+                let $f = &Call3Envelope;
                 $body
             }
-            $crate::connection::Framing::JsonRpc => {
-                let $f = &JsonRpcFraming;
+            $crate::connection::Envelope::JsonRpc => {
+                let $f = &JsonRpcEnvelope;
                 $body
             }
         }

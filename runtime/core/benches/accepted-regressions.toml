@@ -65,3 +65,579 @@ pr = 78
 bench = "format/encode/small-scalar/packed@1"
 max_percent = 3.67
 reason = "packed@1 reports a bound failure as RuntimeError::BoundExceeded, telling its error apart from other malformed input: a few instructions on the smallest message (core#98)"
+
+[[accepted]]
+pr = 135
+bench = "ffi/core/name-hash"
+max_percent = 55.11
+reason = "hashing the longer wire name comline.packed@1 (was packed@1), done once per connection: core#341's rename"
+
+[[accepted]]
+pr = 135
+bench = "ffi/core/handshake-encode"
+max_percent = 11.92
+reason = "hashing the longer wire names comline.packed@1 and comline.call@2 (were packed@1 and datagram@2) into the frame, once per connection: core#341's rename"
+
+[[accepted]]
+pr = 135
+bench = "ffi/abi/handshake-encode"
+max_percent = 4.99
+reason = "hashing the longer wire names comline.packed@1 and comline.call@2 (were packed@1 and datagram@2) into the frame, once per connection: core#341's rename"
+
+[[removed]]
+pr = 135
+bench = "comline2/answer"
+renamed_to = "handshake2/answer"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "comline2/decode"
+renamed_to = "handshake2/decode"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "comline2/encode"
+renamed_to = "handshake2/encode"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/encode-reply/datagram@2/message/16"
+renamed_to = "ffi/abi/encode-reply/comline.call@2/message/16"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/encode-reply/datagram@2/message/256"
+renamed_to = "ffi/abi/encode-reply/comline.call@2/message/256"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/encode-reply/datagram@2/message/4096"
+renamed_to = "ffi/abi/encode-reply/comline.call@2/message/4096"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/encode-reply/datagram@2/message/65536"
+renamed_to = "ffi/abi/encode-reply/comline.call@2/message/65536"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/encode-reply/datagram@2/stream/16"
+renamed_to = "ffi/abi/encode-reply/comline.call@2/stream/16"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/encode-reply/datagram@2/stream/256"
+renamed_to = "ffi/abi/encode-reply/comline.call@2/stream/256"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/encode-reply/datagram@2/stream/4096"
+renamed_to = "ffi/abi/encode-reply/comline.call@2/stream/4096"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/encode-reply/datagram@2/stream/65536"
+renamed_to = "ffi/abi/encode-reply/comline.call@2/stream/65536"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/encode-request/datagram@2/message/16"
+renamed_to = "ffi/abi/encode-request/comline.call@2/message/16"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/encode-request/datagram@2/message/256"
+renamed_to = "ffi/abi/encode-request/comline.call@2/message/256"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/encode-request/datagram@2/message/4096"
+renamed_to = "ffi/abi/encode-request/comline.call@2/message/4096"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/encode-request/datagram@2/message/65536"
+renamed_to = "ffi/abi/encode-request/comline.call@2/message/65536"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/encode-request/datagram@2/stream/16"
+renamed_to = "ffi/abi/encode-request/comline.call@2/stream/16"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/encode-request/datagram@2/stream/256"
+renamed_to = "ffi/abi/encode-request/comline.call@2/stream/256"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/encode-request/datagram@2/stream/4096"
+renamed_to = "ffi/abi/encode-request/comline.call@2/stream/4096"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/encode-request/datagram@2/stream/65536"
+renamed_to = "ffi/abi/encode-request/comline.call@2/stream/65536"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/feed/datagram@2/message/16"
+renamed_to = "ffi/abi/feed/comline.call@2/message/16"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/feed/datagram@2/message/256"
+renamed_to = "ffi/abi/feed/comline.call@2/message/256"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/feed/datagram@2/message/4096"
+renamed_to = "ffi/abi/feed/comline.call@2/message/4096"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/feed/datagram@2/message/65536"
+renamed_to = "ffi/abi/feed/comline.call@2/message/65536"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/feed/datagram@2/stream/16"
+renamed_to = "ffi/abi/feed/comline.call@2/stream/16"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/feed/datagram@2/stream/256"
+renamed_to = "ffi/abi/feed/comline.call@2/stream/256"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/feed/datagram@2/stream/4096"
+renamed_to = "ffi/abi/feed/comline.call@2/stream/4096"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/abi/feed/datagram@2/stream/65536"
+renamed_to = "ffi/abi/feed/comline.call@2/stream/65536"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/encode-reply/datagram@2/message/16"
+renamed_to = "ffi/core/encode-reply/comline.call@2/message/16"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/encode-reply/datagram@2/message/256"
+renamed_to = "ffi/core/encode-reply/comline.call@2/message/256"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/encode-reply/datagram@2/message/4096"
+renamed_to = "ffi/core/encode-reply/comline.call@2/message/4096"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/encode-reply/datagram@2/message/65536"
+renamed_to = "ffi/core/encode-reply/comline.call@2/message/65536"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/encode-reply/datagram@2/stream/16"
+renamed_to = "ffi/core/encode-reply/comline.call@2/stream/16"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/encode-reply/datagram@2/stream/256"
+renamed_to = "ffi/core/encode-reply/comline.call@2/stream/256"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/encode-reply/datagram@2/stream/4096"
+renamed_to = "ffi/core/encode-reply/comline.call@2/stream/4096"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/encode-reply/datagram@2/stream/65536"
+renamed_to = "ffi/core/encode-reply/comline.call@2/stream/65536"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/encode-request/datagram@2/message/16"
+renamed_to = "ffi/core/encode-request/comline.call@2/message/16"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/encode-request/datagram@2/message/256"
+renamed_to = "ffi/core/encode-request/comline.call@2/message/256"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/encode-request/datagram@2/message/4096"
+renamed_to = "ffi/core/encode-request/comline.call@2/message/4096"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/encode-request/datagram@2/message/65536"
+renamed_to = "ffi/core/encode-request/comline.call@2/message/65536"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/encode-request/datagram@2/stream/16"
+renamed_to = "ffi/core/encode-request/comline.call@2/stream/16"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/encode-request/datagram@2/stream/256"
+renamed_to = "ffi/core/encode-request/comline.call@2/stream/256"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/encode-request/datagram@2/stream/4096"
+renamed_to = "ffi/core/encode-request/comline.call@2/stream/4096"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/encode-request/datagram@2/stream/65536"
+renamed_to = "ffi/core/encode-request/comline.call@2/stream/65536"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/feed/datagram@2/message/16"
+renamed_to = "ffi/core/feed/comline.call@2/message/16"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/feed/datagram@2/message/256"
+renamed_to = "ffi/core/feed/comline.call@2/message/256"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/feed/datagram@2/message/4096"
+renamed_to = "ffi/core/feed/comline.call@2/message/4096"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/feed/datagram@2/message/65536"
+renamed_to = "ffi/core/feed/comline.call@2/message/65536"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/feed/datagram@2/stream/16"
+renamed_to = "ffi/core/feed/comline.call@2/stream/16"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/feed/datagram@2/stream/256"
+renamed_to = "ffi/core/feed/comline.call@2/stream/256"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/feed/datagram@2/stream/4096"
+renamed_to = "ffi/core/feed/comline.call@2/stream/4096"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "ffi/core/feed/datagram@2/stream/65536"
+renamed_to = "ffi/core/feed/comline.call@2/stream/65536"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "format/decode/enum-heavy/packed@1"
+renamed_to = "format/decode/enum-heavy/comline.packed@1"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "format/decode/large-array/packed@1"
+renamed_to = "format/decode/large-array/comline.packed@1"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "format/decode/nested/packed@1"
+renamed_to = "format/decode/nested/comline.packed@1"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "format/decode/small-scalar/packed@1"
+renamed_to = "format/decode/small-scalar/comline.packed@1"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "format/decode/string-heavy/packed@1"
+renamed_to = "format/decode/string-heavy/comline.packed@1"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "format/encode/enum-heavy/packed@1"
+renamed_to = "format/encode/enum-heavy/comline.packed@1"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "format/encode/large-array/packed@1"
+renamed_to = "format/encode/large-array/comline.packed@1"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "format/encode/nested/packed@1"
+renamed_to = "format/encode/nested/comline.packed@1"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "format/encode/small-scalar/packed@1"
+renamed_to = "format/encode/small-scalar/comline.packed@1"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "format/encode/string-heavy/packed@1"
+renamed_to = "format/encode/string-heavy/comline.packed@1"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/decode/datagram@1/16"
+renamed_to = "envelope/decode/comline.call@1/16"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/decode/datagram@1/256"
+renamed_to = "envelope/decode/comline.call@1/256"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/decode/datagram@1/4096"
+renamed_to = "envelope/decode/comline.call@1/4096"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/decode/datagram@1/65536"
+renamed_to = "envelope/decode/comline.call@1/65536"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/decode/datagram@2/16"
+renamed_to = "envelope/decode/comline.call@2/16"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/decode/datagram@2/256"
+renamed_to = "envelope/decode/comline.call@2/256"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/decode/datagram@2/4096"
+renamed_to = "envelope/decode/comline.call@2/4096"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/decode/datagram@2/65536"
+renamed_to = "envelope/decode/comline.call@2/65536"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/decode/datagram@3/16"
+renamed_to = "envelope/decode/comline.call@3/16"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/decode/datagram@3/256"
+renamed_to = "envelope/decode/comline.call@3/256"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/decode/datagram@3/4096"
+renamed_to = "envelope/decode/comline.call@3/4096"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/decode/datagram@3/65536"
+renamed_to = "envelope/decode/comline.call@3/65536"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/decode/jsonrpc@1/16"
+renamed_to = "envelope/decode/jsonrpc@1/16"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/decode/jsonrpc@1/256"
+renamed_to = "envelope/decode/jsonrpc@1/256"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/decode/jsonrpc@1/4096"
+renamed_to = "envelope/decode/jsonrpc@1/4096"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/decode/jsonrpc@1/65536"
+renamed_to = "envelope/decode/jsonrpc@1/65536"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/encode/datagram@1/16"
+renamed_to = "envelope/encode/comline.call@1/16"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/encode/datagram@1/256"
+renamed_to = "envelope/encode/comline.call@1/256"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/encode/datagram@1/4096"
+renamed_to = "envelope/encode/comline.call@1/4096"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/encode/datagram@1/65536"
+renamed_to = "envelope/encode/comline.call@1/65536"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/encode/datagram@2/16"
+renamed_to = "envelope/encode/comline.call@2/16"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/encode/datagram@2/256"
+renamed_to = "envelope/encode/comline.call@2/256"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/encode/datagram@2/4096"
+renamed_to = "envelope/encode/comline.call@2/4096"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/encode/datagram@2/65536"
+renamed_to = "envelope/encode/comline.call@2/65536"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/encode/datagram@3/16"
+renamed_to = "envelope/encode/comline.call@3/16"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/encode/datagram@3/256"
+renamed_to = "envelope/encode/comline.call@3/256"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/encode/datagram@3/4096"
+renamed_to = "envelope/encode/comline.call@3/4096"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/encode/datagram@3/65536"
+renamed_to = "envelope/encode/comline.call@3/65536"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/encode/jsonrpc@1/16"
+renamed_to = "envelope/encode/jsonrpc@1/16"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/encode/jsonrpc@1/256"
+renamed_to = "envelope/encode/jsonrpc@1/256"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/encode/jsonrpc@1/4096"
+renamed_to = "envelope/encode/jsonrpc@1/4096"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"
+
+[[removed]]
+pr = 135
+bench = "framing/encode/jsonrpc@1/65536"
+renamed_to = "envelope/encode/jsonrpc@1/65536"
+reason = "core#341 renames framing to envelope and Comline's wire names to comline.*"

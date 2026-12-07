@@ -60,15 +60,15 @@ facts: {
 	output: {
 		applies_to:  "format"
 		title:       "output"
-		description: "The grammar a format writes in, which a framing's `payload` must take."
+		description: "The grammar a format writes in, which an envelope's `payload` must take."
 		since:       "0.7"
 		values: {
-			bytes: "bytes in no grammar a framing reads"
+			bytes: "bytes in no grammar an envelope reads"
 			json:  "JSON text"
 		}
 	}
 	calls: {
-		applies_to:  "framing"
+		applies_to:  "envelope"
 		title:       "calls"
 		description: "How a request names the function it calls."
 		values: {
@@ -78,7 +78,7 @@ facts: {
 		}
 	}
 	directions: {
-		applies_to:  "framing"
+		applies_to:  "envelope"
 		title:       "directions"
 		description: "Whether a frame says if it's a request or a response."
 		since:       "0.10"
@@ -88,7 +88,7 @@ facts: {
 		}
 	}
 	errors: {
-		applies_to:  "framing"
+		applies_to:  "envelope"
 		title:       "errors"
 		description: "How an error response names its error."
 		values: {
@@ -97,9 +97,9 @@ facts: {
 		}
 	}
 	payload: {
-		applies_to:  "framing"
+		applies_to:  "envelope"
 		title:       "payload"
-		description: "What a framing needs of a payload, which a format's `output` must fit."
+		description: "What an envelope needs of a payload, which a format's `output` must fit."
 		since:       "0.7"
 		values: {
 			opaque: "any bytes, carried as they are"
@@ -107,7 +107,7 @@ facts: {
 		}
 	}
 	protocol: {
-		applies_to:  "framing"
+		applies_to:  "envelope"
 		title:       "protocol"
 		description: "Whether a request's frame names the protocol it calls into."
 		since:       "0.11"
@@ -127,12 +127,12 @@ facts: {
 			"false": "it doesn't"
 		}
 	}
-	encoding_agreement: {
+	wire_agreement: {
 		applies_to:  "handshake"
-		title:       "encoding agreement"
-		description: "Whether the handshake checks both ends use the same format and framing."
+		title:       "wire agreement"
+		description: "Whether the handshake checks both ends use the same format and envelope."
 		since:       "0.2"
-		establishes: "encoding_agreement"
+		establishes: "wire_agreement"
 		values: {
 			"true":  "it does, and refuses a peer that doesn't"
 			"false": "it doesn't"

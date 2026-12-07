@@ -12,14 +12,14 @@ use crate::{
 
 pub(super) fn request(
     id: String,
-    framing: &str,
+    envelope: &str,
     call_id: u16,
     method: &str,
     request_id: u64,
     params: &Value,
 ) -> (String, Input) {
     let input = RequestIn {
-        framing: framing.into(),
+        envelope: envelope.into(),
         protocol: None,
         call_id,
         method: method.into(),
@@ -31,7 +31,7 @@ pub(super) fn request(
     (id, Input::Request(Framed::Full(input)))
 }
 
-/// The same call with its params in `format`, for a framing that carries them
+/// The same call with its params in `format`, for an envelope that carries them
 /// as bytes.
 pub(super) fn with_format((id, mut input): (String, Input), format: &str) -> (String, Input) {
     if let Input::Request(Framed::Full(i)) = &mut input {
@@ -42,12 +42,12 @@ pub(super) fn with_format((id, mut input): (String, Input), format: &str) -> (St
 
 pub(super) fn response(
     id: String,
-    framing: &str,
+    envelope: &str,
     request_id: u64,
     reply: Reply,
 ) -> (String, Input) {
     let input = ResponseIn {
-        framing: framing.into(),
+        envelope: envelope.into(),
         protocol: None,
         request_id,
         reply,
@@ -139,7 +139,7 @@ pub(super) fn format_cases(feature_id: &str, format: &str) -> Vec<(String, Input
             ]),
         ),
         ("unit", Value::Unit(())),
-        // A single `char`, 1 to 4 bytes of UTF-8: raw in `packed@1`, a
+        // A single `char`, 1 to 4 bytes of UTF-8: raw in `comline.packed@1`, a
         // one-character string in `msgpack@1` and `json@1`.
         ("char-ascii", Value::Char('a')),
         ("char-2-byte", Value::Char('é')),
@@ -159,7 +159,7 @@ pub(super) fn format_cases(feature_id: &str, format: &str) -> Vec<(String, Input
         .collect()
 }
 
-/// Shapes only `packed@1` vectors carry: widths the other formats don't
+/// Shapes only `comline.packed@1` vectors carry: widths the other formats don't
 /// keep apart (`f32`), a fixed-size array, and the proposal's example.
 pub(super) fn packed_cases() -> Vec<(String, Input)> {
     let class = |index: u32, variant: &str| Value::UnitVariant {

@@ -6,26 +6,29 @@ sets: {
 	"guarantees": [for id, _ in guarantees {id}]
 	// Where an `@unverified` marker may sit, outermost to innermost.
 	scopes: #Scopes
-	formats: [for id, e in encodings if e.kind == "format" {id}]
-	framings: [for id, e in encodings if e.kind == "framing" {id}]
-	handshakes: [for id, e in encodings if e.kind == "handshake" {id}]
-	official: [for id, e in encodings for t in e.tags if t == "official" {id}]
-	// The encodings with a profile: `profiles/<name>.json` exists for each.
-	profiled: [for id, e in encodings if e.profile {id}]
+	formats: [for id, e in wire if e.kind == "format" {id}]
+	envelopes: [for id, e in wire if e.kind == "envelope" {id}]
+	handshakes: [for id, e in wire if e.kind == "handshake" {id}]
+	official: [for id, e in wire for t in e.tags if t == "official" {id}]
+	// The wire entries with a profile: `profiles/<name>.json` exists for each.
+	profiled: [for id, e in wire if e.profile {id}]
 	format_facts: [for id, f in facts if f.applies_to == "format" {id}]
-	framing_facts: [for id, f in facts if f.applies_to == "framing" {id}]
+	envelope_facts: [for id, f in facts if f.applies_to == "envelope" {id}]
 	handshake_facts: [for id, f in facts if f.applies_to == "handshake" {id}]
 	// Every feature: `vectors/<id>.json` exists for each.
 	"features": [for id, _ in features {id}]
 	// Every alias, to the wire name it resolves to.
 	aliases: _spellings
+	// Every frozen spelling, to the wire name it stands for: what core reads
+	// back from its stored IR. Not an alias: a schema can't write one.
+	frozen: _frozen
 }
 
 // What `catalog/gen/catalog.json` holds, for readers without CUE.
 catalog: {
 	"guarantees": guarantees
 	"facts":      facts
-	"encodings":  encodings
+	"wire":       wire
 	"features":   features
 	"sets":       sets
 }

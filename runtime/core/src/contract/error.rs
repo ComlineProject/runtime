@@ -1,14 +1,14 @@
 use core::fmt;
 
 /// Infrastructure failure on a call — everything that is *not* a
-/// schema-declared error. Schema errors travel in the [`Envelope`] and are
+/// schema-declared error. Schema errors travel in the [`Outcome`] and are
 /// reconstructed by generated code; a mismatch, a dead transport, or an
 /// ordinal this side does not know lands here.
 ///
 /// Deliberately lifetime-free and `'static`: it can be stored and logged
 /// without borrowing the receive buffer.
 ///
-/// [`Envelope`]: crate::contract::Envelope
+/// [`Outcome`]: crate::contract::Outcome
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum RuntimeError {
@@ -17,7 +17,7 @@ pub enum RuntimeError {
     /// A payload could not be encoded or decoded against its type.
     Serialization,
     /// The call frame was malformed.
-    Framing,
+    Envelope,
     /// No response arrived within the call's window.
     Timeout,
     /// The peer addressed a call this side does not have (`Kind` out of range).
@@ -31,8 +31,8 @@ pub enum RuntimeError {
     /// dispatcher could not complete the call. No detail crosses the wire; it
     /// stays on the provider's side to be logged.
     Provider,
-    /// The connection handshake refused the peer: under `comline@1`, the two
-    /// disagreed on schema hash, wire format or framing, or no frame arrived.
+    /// The connection handshake refused the peer: under `comline.handshake@1`, the two
+    /// disagreed on schema hash, wire format or envelope, or no frame arrived.
     /// Never raised when there is none (`none`, `Client::new_unverified` /
     /// `Server::serve_unverified`).
     Handshake,
@@ -65,21 +65,21 @@ pub enum RuntimeError {
     /// The maximum itself is in the type, which the caller knows; the
     /// checks in [`bounds`](crate::bounds) return it too
     /// ([`BoundExceeded`](crate::bounds::BoundExceeded)). Leaving it out
-    /// here keeps this error, and `packed@1`'s inside it, a few bytes:
-    /// carrying it slowed `packed@1` decoding by up to 15%.
+    /// here keeps this error, and `comline.packed@1`'s inside it, a few bytes:
+    /// carrying it slowed `comline.packed@1` decoding by up to 15%.
     ///
     /// - **On decode** it's malformed input, refused like any other, before
     ///   the value is allocated.
     /// - **On encode** nothing was written: the value isn't one its type
     ///   allows, and a conforming peer would refuse it.
     BoundExceeded { measure: crate::bounds::Measure },
-    /// The `comline@2` handshake refused the connection: `side` refused it,
+    /// The `comline.handshake@2` handshake refused the connection: `side` refused it,
     /// for `reason`. Raised on both ends, the refusing side's own included.
     Refused {
         reason: crate::contract::Reason,
         side: crate::contract::Side,
     },
-    /// The call wasn't made: the `comline@2` handshake found that the peer
+    /// The call wasn't made: the `comline.handshake@2` handshake found that the peer
     /// can't take it. Either the peer lacks the function (it's older, and
     /// `newer_consumer = degrade` let the connection through) or the
     /// protocol was refused on its own (`scope = protocol`). Nothing was
@@ -104,7 +104,7 @@ impl fmt::Display for RuntimeError {
         match self {
             RuntimeError::Transport => f.write_str("transport failure"),
             RuntimeError::Serialization => f.write_str("serialization failure"),
-            RuntimeError::Framing => f.write_str("malformed call frame"),
+            RuntimeError::Envelope => f.write_str("malformed call frame"),
             RuntimeError::Timeout => f.write_str("call timed out"),
             RuntimeError::UnknownCall => f.write_str("unknown call"),
             RuntimeError::Remote { id } => write!(f, "unrecognised remote error (ordinal {id})"),

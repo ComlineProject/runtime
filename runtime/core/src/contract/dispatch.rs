@@ -4,7 +4,7 @@ use crate::contract::{BufMut, Peer, RuntimeError, WireFormat};
 ///
 /// `Id` is the compact form — a function's position in its protocol's
 /// declaration order, which is append-only. `Named` is for name-oriented
-/// framings (JSON-RPC) and diagnostics; the `&'static str` comes from generated
+/// envelopes (JSON-RPC) and diagnostics; the `&'static str` comes from generated
 /// `calls_names()`, never an owned `String`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -28,17 +28,17 @@ impl Kind {
     }
 }
 
-/// What a dispatched call produced. Framing-agnostic: the dispatcher calls
+/// What a dispatched call produced. Envelope-agnostic: the dispatcher calls
 /// [`ok`](Reply::ok), [`err`](Reply::err) or [`fault`](Reply::fault) exactly
-/// once, or none of them for a one-way call. The framing then wraps the
+/// once, or none of them for a one-way call. The envelope then wraps the
 /// accumulated body.
 pub struct Reply<'a> {
     body: &'a mut dyn BufMut,
-    outcome: Outcome,
+    outcome: OutcomeKind,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Outcome {
+pub enum OutcomeKind {
     /// One-way — nothing written, no response frame.
     None,
     /// A success payload was written.
@@ -54,31 +54,31 @@ impl<'a> Reply<'a> {
     pub fn new(body: &'a mut dyn BufMut) -> Self {
         Self {
             body,
-            outcome: Outcome::None,
+            outcome: OutcomeKind::None,
         }
     }
 
     /// Record a success: `payload` is the serialised return value.
     pub fn ok(&mut self, payload: &[u8]) {
         self.body.put_slice(payload);
-        self.outcome = Outcome::Ok;
+        self.outcome = OutcomeKind::Ok;
     }
 
     /// Record a raised schema error: `body` is the serialised error struct,
     /// `id` its schema-global ordinal.
     pub fn err(&mut self, id: u16, body: &[u8]) {
         self.body.put_slice(body);
-        self.outcome = Outcome::Err(id);
+        self.outcome = OutcomeKind::Err(id);
     }
 
     /// Record a failure the schema does not describe — the provider returned
     /// [`Fault::Internal`](crate::contract::Fault::Internal), or the dispatcher
     /// itself could not complete the call. Writes no body.
     pub fn fault(&mut self) {
-        self.outcome = Outcome::Fault;
+        self.outcome = OutcomeKind::Fault;
     }
 
-    pub fn outcome(&self) -> Outcome {
+    pub fn outcome(&self) -> OutcomeKind {
         self.outcome
     }
 }
@@ -92,7 +92,7 @@ impl<'a> Reply<'a> {
 /// to it.
 pub trait Dispatch {
     /// The protocol's function names, in declaration order — so a name-oriented
-    /// framing's method name can be resolved to an ordinal. The generated
+    /// envelope's method name can be resolved to an ordinal. The generated
     /// dispatcher returns its `<PROTO>_CALLS` constant.
     fn calls(&self) -> &'static [&'static str];
 

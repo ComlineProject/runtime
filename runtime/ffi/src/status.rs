@@ -16,9 +16,9 @@ pub const COMLINE_BUFFER_TOO_SMALL: comline_status = 2;
 /// A malformed frame, or (ordered connections) a reply that skips the
 /// innermost waiting call. The frame was consumed and the connection stays
 /// usable; whether to drop it is the host's choice.
-pub const COMLINE_ERR_FRAMING: comline_status = 16;
-/// The peer's `comline@1` handshake frame didn't parse, or names another
-/// schema, wire format or framing. The connection is closed.
+pub const COMLINE_ERR_ENVELOPE: comline_status = 16;
+/// The peer's `comline.handshake@1` handshake frame didn't parse, or names another
+/// schema, wire format or envelope. The connection is closed.
 pub const COMLINE_ERR_HANDSHAKE: comline_status = 17;
 /// A frame over the connection's `max_frame`.
 ///
@@ -30,9 +30,9 @@ pub const COMLINE_ERR_HANDSHAKE: comline_status = 17;
 /// - Feeding in message mode: the frame is refused and the connection keeps
 ///   working.
 pub const COMLINE_ERR_FRAME_TOO_LARGE: comline_status = 18;
-/// A framing name this library has no connection form of. See
+/// An envelope name this library has no connection form of. See
 /// `comline_supports`.
-pub const COMLINE_ERR_UNKNOWN_FRAMING: comline_status = 19;
+pub const COMLINE_ERR_UNKNOWN_ENVELOPE: comline_status = 19;
 /// A null pointer where one isn't allowed, a name that isn't UTF-8, or a
 /// field outside its values.
 pub const COMLINE_ERR_INVALID_ARGUMENT: comline_status = 20;
@@ -48,11 +48,11 @@ pub const COMLINE_ERR_POISONED: comline_status = 22;
 /// binding's choice.
 pub const COMLINE_ERR_BUSY: comline_status = 23;
 /// Fed a `jsonrpc@1` error with a `null` id: the peer says it couldn't read a
-/// request of this side's, and not which. Like `COMLINE_ERR_FRAMING` it changes
+/// request of this side's, and not which. Like `COMLINE_ERR_ENVELOPE` it changes
 /// nothing on the connection, and every call still waits, so the host decides
 /// whether to go on; a peer that can't read one frame usually can't read any.
 pub const COMLINE_ERR_PEER_REFUSED: comline_status = 24;
-/// The `comline@2` handshake refused the connection, this side or the peer:
+/// The `comline.handshake@2` handshake refused the connection, this side or the peer:
 /// `comline_connection_refusal` says why and which. It can leave a last
 /// message to send (`COMLINE_EVENT_SEND`); after that the connection is closed.
 pub const COMLINE_ERR_REFUSED: comline_status = 25;
@@ -62,14 +62,14 @@ pub const COMLINE_ERR_REFUSED: comline_status = 25;
 pub const COMLINE_ERR_UNAVAILABLE: comline_status = 26;
 
 /// The status for an error the core returned. Only the sans-IO pieces run
-/// here (framings, `State`, `contract::stream`, the handshake frame), and
+/// here (envelopes, `State`, `contract::stream`, the handshake frame), and
 /// they raise only these. `Transport`, `Serialization`, `Timeout`,
 /// `UnknownCall`, `Remote` and `Provider` are raised by a host's transport,
 /// codec, clock or dispatch, never across this ABI, so one reaching here is
 /// a bug, handled as a panic is: the handle is poisoned.
 pub(crate) fn status_of(error: RuntimeError) -> comline_status {
     match error {
-        RuntimeError::Framing => COMLINE_ERR_FRAMING,
+        RuntimeError::Envelope => COMLINE_ERR_ENVELOPE,
         RuntimeError::Handshake => COMLINE_ERR_HANDSHAKE,
         RuntimeError::FrameTooLarge => COMLINE_ERR_FRAME_TOO_LARGE,
         RuntimeError::Busy => COMLINE_ERR_BUSY,
@@ -101,5 +101,5 @@ pub const COMLINE_DEFAULT_MAX_FRAME: u64 = 16 * 1024 * 1024;
 pub const COMLINE_MAX_FRAME_CEILING: u64 = 4_294_967_291;
 /// The stream length prefix's size in bytes: a `u32`, little-endian.
 pub const COMLINE_PREFIX_LEN: u32 = 4;
-/// The `comline@1` handshake frame's size in bytes.
+/// The `comline.handshake@1` handshake frame's size in bytes.
 pub const COMLINE_HANDSHAKE_LEN: u32 = 31;

@@ -47,8 +47,8 @@ doc = false
 bench = false
 
 [[bin]]
-name = "framing_decode"
-path = "fuzz_targets/framing_decode.rs"
+name = "envelope_decode"
+path = "fuzz_targets/envelope_decode.rs"
 test = false
 doc = false
 bench = false
@@ -75,8 +75,8 @@ doc = false
 bench = false
 
 [[bin]]
-name = "ffi_comline2"
-path = "fuzz_targets/ffi_comline2.rs"
+name = "ffi_handshake2"
+path = "fuzz_targets/ffi_handshake2.rs"
 test = false
 doc = false
 bench = false

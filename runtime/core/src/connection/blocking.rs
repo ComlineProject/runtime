@@ -5,18 +5,18 @@ use core::time::Duration;
 use serde::Serialize;
 
 use crate::contract::{
-    Call, ConnectionFraming, ConnectionId, Datagram2Framing, Dispatch, Envelope, Frame, Kind,
-    Outcome, Peer, ProtocolNumber, Reply, Request, RequestCall, RuntimeError, WireFormat,
+    Call, Call2Envelope, ConnectionEnvelope, ConnectionId, Dispatch, Frame, Kind, Outcome,
+    OutcomeKind, Peer, ProtocolNumber, Reply, Request, RequestCall, RuntimeError, WireFormat,
 };
-use crate::handshake::comline2::Negotiated;
-use crate::handshake::{ComlineHandshake, Facts, Handshake};
+use crate::handshake::v2::Negotiated;
+use crate::handshake::{Facts, Handshake, Handshake1};
 use crate::transport::Transport;
 
 use crate::connection::extensions::{next_connection_id, Extensions};
 use crate::connection::state::{Event, State};
 
 /// One end of a connection, over a blocking [`Transport`]. Generic over the
-/// [`ConnectionFraming`]; defaults to `datagram@2`.
+/// [`ConnectionEnvelope`]; defaults to `comline.call@2`.
 ///
 /// Register what this side provides with [`provide`](Self::provide), then
 /// either [`serve`](Self::serve) the peer, or call it through the [`Peer`]
@@ -28,11 +28,11 @@ use crate::connection::state::{Event, State};
 /// request that made it. To call the peer from another thread or task while
 /// this one serves, use the async driver
 /// ([`AsyncConnection`](crate::connection::AsyncConnection)).
-pub struct Connection<T, W, F = Datagram2Framing> {
+pub struct Connection<T, W, F = Call2Envelope> {
     link: Link<T, W, F>,
     providers: Providers<T, W, F>,
     /// What the connection's handshake agreed, when it negotiated protocol by
-    /// protocol (`comline@2`): what [`provide`](Self::provide) checks against.
+    /// protocol (`comline.handshake@2`): what [`provide`](Self::provide) checks against.
     agreed: Option<Negotiated>,
 }
 
@@ -41,7 +41,7 @@ pub struct Connection<T, W, F = Datagram2Framing> {
 struct Link<T, W, F> {
     transport: T,
     format: W,
-    framing: F,
+    envelope: F,
     state: State,
     id: ConnectionId,
     extensions: Extensions,
@@ -102,7 +102,7 @@ where
     D: Dispatch,
     T: Transport,
     W: WireFormat,
-    F: ConnectionFraming,
+    F: ConnectionEnvelope,
 {
     fn calls(&self) -> &'static [&'static str] {
         Dispatch::calls(self)
@@ -127,48 +127,36 @@ pub struct Handle<'a, T, W, F> {
     providers: &'a Providers<T, W, F>,
 }
 
-impl<T: Transport, W: WireFormat> Connection<T, W, Datagram2Framing> {
-    /// Dial: run the `comline@1` handshake's consumer side over `transport`,
-    /// with `datagram@2`. Refuses (`RuntimeError::Handshake`) on a schema,
-    /// format or framing mismatch.
+impl<T: Transport, W: WireFormat> Connection<T, W, Call2Envelope> {
+    /// Dial: run the `comline.handshake@1` handshake's consumer side over `transport`,
+    /// with `comline.call@2`. Refuses (`RuntimeError::Handshake`) on a schema,
+    /// format or envelope mismatch.
     pub fn connect(transport: T, format: W, ir_hash: u64) -> Result<Self, RuntimeError> {
-        Self::connect_with(
-            transport,
-            format,
-            Datagram2Framing,
-            &mut ComlineHandshake,
-            ir_hash,
-        )
+        Self::connect_with(transport, format, Call2Envelope, &mut Handshake1, ir_hash)
     }
 
-    /// Answer: run the `comline@1` handshake's provider side over
-    /// `transport`, with `datagram@2`.
+    /// Answer: run the `comline.handshake@1` handshake's provider side over
+    /// `transport`, with `comline.call@2`.
     pub fn accept(transport: T, format: W, ir_hash: u64) -> Result<Self, RuntimeError> {
-        Self::accept_with(
-            transport,
-            format,
-            Datagram2Framing,
-            &mut ComlineHandshake,
-            ir_hash,
-        )
+        Self::accept_with(transport, format, Call2Envelope, &mut Handshake1, ir_hash)
     }
 
     /// A connection over `transport` **without a handshake**, with
-    /// `datagram@2`. A mismatch then surfaces later as a decode or framing
+    /// `comline.call@2`. A mismatch then surfaces later as a decode or envelope
     /// error.
     pub fn new_unverified(transport: T, format: W) -> Self {
-        Self::with_framing_unverified(transport, format, Datagram2Framing)
+        Self::with_envelope_unverified(transport, format, Call2Envelope)
     }
 }
 
-impl<T: Transport, W: WireFormat, F: ConnectionFraming> Connection<T, W, F> {
-    /// [`new_unverified`](Connection::new_unverified) with another framing.
-    pub fn with_framing_unverified(transport: T, format: W, framing: F) -> Self {
+impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Connection<T, W, F> {
+    /// [`new_unverified`](Connection::new_unverified) with another envelope.
+    pub fn with_envelope_unverified(transport: T, format: W, envelope: F) -> Self {
         Self {
             link: Link {
                 transport,
                 format,
-                framing,
+                envelope,
                 state: State::default(),
                 id: next_connection_id(),
                 extensions: Extensions::default(),
@@ -185,14 +173,14 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Connection<T, W, F> {
     pub fn connect_with<H: Handshake>(
         mut transport: T,
         format: W,
-        framing: F,
+        envelope: F,
         handshake: &mut H,
         ir_hash: u64,
     ) -> Result<Self, RuntimeError> {
-        let local = Facts::new(ir_hash, format.name(), framing.name());
+        let local = Facts::new(ir_hash, format.name(), envelope.name());
         handshake.initiate(&mut transport, &local)?;
         let agreed = handshake.agreed().cloned();
-        let mut conn = Self::with_framing_unverified(transport, format, framing);
+        let mut conn = Self::with_envelope_unverified(transport, format, envelope);
         conn.agreed = agreed;
         Ok(conn)
     }
@@ -201,14 +189,14 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Connection<T, W, F> {
     pub fn accept_with<H: Handshake>(
         mut transport: T,
         format: W,
-        framing: F,
+        envelope: F,
         handshake: &mut H,
         ir_hash: u64,
     ) -> Result<Self, RuntimeError> {
-        let local = Facts::new(ir_hash, format.name(), framing.name());
+        let local = Facts::new(ir_hash, format.name(), envelope.name());
         handshake.respond(&mut transport, &local)?;
         let agreed = handshake.agreed().cloned();
-        let mut conn = Self::with_framing_unverified(transport, format, framing);
+        let mut conn = Self::with_envelope_unverified(transport, format, envelope);
         conn.agreed = agreed;
         Ok(conn)
     }
@@ -216,12 +204,12 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Connection<T, W, F> {
     /// Provide `protocol` on this connection: the peer's requests to it go to
     /// `dispatcher`. Replaces one already registered for it.
     ///
-    /// On a connection whose handshake ran `comline@2`, a protocol the
+    /// On a connection whose handshake ran `comline.handshake@2`, a protocol the
     /// handshake didn't accept is refused with [`RuntimeError::Unavailable`],
     /// and nothing is registered: one this end's Hello didn't list (a Hello
     /// for a subset leaves protocols out), or one the peer refused
     /// ([`Negotiated::check_provide`]). A connection with no such handshake
-    /// (`comline@1`, `none`, or [`new_unverified`](Connection::new_unverified))
+    /// (`comline.handshake@1`, `none`, or [`new_unverified`](Connection::new_unverified))
     /// has nothing to check against and takes any protocol.
     ///
     /// Direction isn't checked here: a Hello entry says nothing about who
@@ -274,7 +262,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Connection<T, W, F> {
     }
 }
 
-impl<T: Transport, W: WireFormat, F: ConnectionFraming> Peer for Connection<T, W, F> {
+impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Peer for Connection<T, W, F> {
     type Format = W;
 
     fn format(&self) -> &W {
@@ -290,7 +278,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Peer for Connection<T, W
         protocol: ProtocolNumber,
         call: Call,
         params: &P,
-    ) -> Result<(Envelope<'_>, &W), RuntimeError> {
+    ) -> Result<(Outcome<'_>, &W), RuntimeError> {
         self.link
             .call(&self.providers, protocol, call, params, None)
     }
@@ -301,7 +289,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Peer for Connection<T, W
         call: Call,
         params: &P,
         timeout: Duration,
-    ) -> Result<(Envelope<'_>, &W), RuntimeError> {
+    ) -> Result<(Outcome<'_>, &W), RuntimeError> {
         self.link
             .call(&self.providers, protocol, call, params, Some(timeout))
     }
@@ -320,7 +308,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Peer for Connection<T, W
     }
 }
 
-impl<T: Transport, W: WireFormat, F: ConnectionFraming> Peer for Handle<'_, T, W, F> {
+impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Peer for Handle<'_, T, W, F> {
     type Format = W;
 
     fn format(&self) -> &W {
@@ -336,7 +324,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Peer for Handle<'_, T, W
         protocol: ProtocolNumber,
         call: Call,
         params: &P,
-    ) -> Result<(Envelope<'_>, &W), RuntimeError> {
+    ) -> Result<(Outcome<'_>, &W), RuntimeError> {
         self.link.call(self.providers, protocol, call, params, None)
     }
 
@@ -346,7 +334,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Peer for Handle<'_, T, W
         call: Call,
         params: &P,
         timeout: Duration,
-    ) -> Result<(Envelope<'_>, &W), RuntimeError> {
+    ) -> Result<(Outcome<'_>, &W), RuntimeError> {
         self.link
             .call(self.providers, protocol, call, params, Some(timeout))
     }
@@ -365,7 +353,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Peer for Handle<'_, T, W
     }
 }
 
-impl<T: Transport, W: WireFormat, F: ConnectionFraming> Link<T, W, F> {
+impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Link<T, W, F> {
     fn call<P: Serialize + ?Sized>(
         &mut self,
         providers: &Providers<T, W, F>,
@@ -373,9 +361,9 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Link<T, W, F> {
         call: Call,
         params: &P,
         timeout: Option<Duration>,
-    ) -> Result<(Envelope<'_>, &W), RuntimeError> {
+    ) -> Result<(Outcome<'_>, &W), RuntimeError> {
         let request_id = self.state.encode_request(
-            &self.framing,
+            &self.envelope,
             protocol,
             call,
             params,
@@ -389,9 +377,9 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Link<T, W, F> {
             return Err(error);
         }
         self.wait(providers, request_id, timeout)?;
-        match self.framing.decode(&self.recv) {
-            Some(Frame::Reply { envelope, .. }) => Ok((envelope, &self.format)),
-            _ => Err(RuntimeError::Framing),
+        match self.envelope.decode(&self.recv) {
+            Some(Frame::Reply { outcome, .. }) => Ok((outcome, &self.format)),
+            _ => Err(RuntimeError::Envelope),
         }
     }
 
@@ -402,7 +390,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Link<T, W, F> {
         params: &P,
     ) -> Result<(), RuntimeError> {
         let request_id = self.state.encode_request(
-            &self.framing,
+            &self.envelope,
             protocol,
             call,
             params,
@@ -472,7 +460,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Link<T, W, F> {
         // A handler may receive frames of its own (a nested call), so the
         // request's bytes move out of `recv` while it runs.
         let frame = core::mem::take(&mut self.recv);
-        let handled = match self.state.receive(&self.framing, &frame) {
+        let handled = match self.state.receive(&self.envelope, &frame) {
             Ok(Event::Request {
                 protocol,
                 request,
@@ -515,27 +503,27 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Link<T, W, F> {
                 // `Server::serve_one`).
                 None => Err(RuntimeError::UnknownCall),
             };
-            dispatched.unwrap_or(Outcome::Fault)
+            dispatched.unwrap_or(OutcomeKind::Fault)
         };
         let protocol = target
             .map(|(number, ..)| number)
             .or(protocol)
             .unwrap_or_default();
 
-        let envelope = match outcome {
+        let outcome = match outcome {
             _ if one_way => None,
-            Outcome::None => None,
-            Outcome::Ok => Some(Envelope::Ok(&body)),
-            Outcome::Err(id) => Some(Envelope::Err { id, body: &body }),
-            Outcome::Fault => Some(Envelope::Fault),
+            OutcomeKind::None => None,
+            OutcomeKind::Ok => Some(Outcome::Ok(&body)),
+            OutcomeKind::Err(id) => Some(Outcome::Err { id, body: &body }),
+            OutcomeKind::Fault => Some(Outcome::Fault),
         };
-        let sent = match envelope {
-            Some(envelope) => {
+        let sent = match outcome {
+            Some(outcome) => {
                 self.state.encode_reply(
-                    &self.framing,
+                    &self.envelope,
                     protocol,
                     request.request_id,
-                    &envelope,
+                    &outcome,
                     &mut self.send,
                 );
                 if self.send.len() > self.transport.max_frame() {
@@ -543,10 +531,10 @@ impl<T: Transport, W: WireFormat, F: ConnectionFraming> Link<T, W, F> {
                     // silence. This runtime doesn't log; a provider that
                     // wants to know checks its replies' size itself.
                     self.state.encode_reply(
-                        &self.framing,
+                        &self.envelope,
                         protocol,
                         request.request_id,
-                        &Envelope::Fault,
+                        &Outcome::Fault,
                         &mut self.send,
                     );
                 }

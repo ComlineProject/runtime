@@ -10,7 +10,9 @@ use std::io::BufReader;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use comline_runtime_conformance::runner::{judge, load_corpus, questions, run_all, Lines};
+use comline_runtime_conformance::runner::{
+    judge, load_corpus, questions, run_all, Lines, OPS_PROTOCOL,
+};
 use comline_runtime_conformance::{Answer, Case, Outcome};
 
 #[test]
@@ -25,7 +27,7 @@ fn the_reference_process_passes_every_case() {
         BufReader::new(child.stdout.take().unwrap()),
     );
     let version = reference.version().unwrap();
-    assert_eq!(version["protocol"], 1);
+    assert_eq!(version["protocol"], OPS_PROTOCOL);
 
     let corpus =
         load_corpus(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../conformance/spec")).unwrap();
@@ -43,7 +45,7 @@ fn the_reference_process_passes_every_case() {
     }
 
     // One byte flipped in an encode answer fails the case, with a diff.
-    let case = corpus.case("envelope/err").unwrap();
+    let case = corpus.case("outcome/err").unwrap();
     let asked = questions(case);
     let mut answers: Vec<Answer> =
         comline_runtime_conformance::runner::Implementation::answer(&mut reference, &asked)

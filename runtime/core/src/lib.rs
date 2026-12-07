@@ -9,11 +9,11 @@
 #[cfg(feature = "alloc")]
 extern crate alloc;
 
-// The `core ↔ target` contract — `no_std`, allocation-free. The Comline
-// datagram `Framing` lives here (`contract::DatagramFraming`).
+// The `core ↔ target` contract — `no_std`, allocation-free. The
+// `comline.call` `Envelope`s live here (`contract::Call1Envelope`).
 pub mod contract;
 
-// `WireFormat` implementations. `packed@1` needs nothing; JSON and
+// `WireFormat` implementations. `comline.packed@1` needs nothing; JSON and
 // MessagePack need `std`.
 pub mod format;
 
@@ -21,10 +21,10 @@ pub mod format;
 // encoding, the depth limit, and a single `char`'s UTF-8.
 pub mod bounds;
 
-// Alternative `Framing` implementations that need `alloc` and extra deps
-// (JSON-RPC, behind `jsonrpc`). The datagram framing is in `contract`.
+// Alternative `Envelope` implementations that need `alloc` and extra deps
+// (JSON-RPC, behind `jsonrpc`). The `comline.call` envelope is in `contract`.
 #[cfg(feature = "jsonrpc")]
-pub mod framing;
+pub mod envelope;
 
 // The frame transport, the connection handshake, the provider serve loop, the
 // consumer call side, and connections carrying calls both ways.

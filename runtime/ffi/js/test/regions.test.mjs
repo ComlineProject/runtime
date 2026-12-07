@@ -17,7 +17,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { Comline, Envelope, EventKind, Handshake, Status } from "../comline.mjs";
+import { Comline, Outcome, EventKind, Handshake, Status } from "../comline.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const TARGET = process.env.CARGO_TARGET_DIR || join(ROOT, "target");
@@ -47,8 +47,8 @@ test("a region moves or changes only when a reserve asks it for more", () => {
   };
   const OUTPUTS = outPtr + OUT / 2;
   const handleAt = OUTPUTS;
-  const newConn = (framing, maxWaiting) => {
-    const f = utf8.encode(framing);
+  const newConn = (envelope, maxWaiting) => {
+    const f = utf8.encode(envelope);
     const fPtr = put(64, f);
     const cfg = new DataView(x.memory.buffer, put(0, new Uint8Array(48)), 48);
     cfg.setUint32(16, fPtr, true);
@@ -70,7 +70,7 @@ test("a region moves or changes only when a reserve asks it for more", () => {
     assert.equal(x.comline_wasm_reserve_out(1) >>> 0, outPtr);
   }
   // A connection big enough to grow memory.
-  const big = newConn("datagram@2", 4_000_000);
+  const big = newConn("comline.call@2", 4_000_000);
   assert.ok(x.memory.buffer.byteLength > pagesBefore, "memory grew");
   x.comline_connection_free(big);
 
@@ -110,7 +110,7 @@ function counted() {
 test("a call that fits the regions is one crossing", () => {
   const { count, comline } = counted();
   const { connection: conn } = comline.connectionNew({
-    framing: "jsonrpc@1",
+    envelope: "jsonrpc@1",
     handshake: Handshake.NONE,
     maxWaiting: 64,
   });
@@ -127,7 +127,7 @@ test("a call that fits the regions is one crossing", () => {
     const reply = `{"jsonrpc":"2.0","result":${i},"id":${sent.requestId}}`;
     const fed = once("feed", () => conn.feed(reply));
     assert.equal(fed.event.kind, EventKind.REPLY);
-    once("encodeReply", () => conn.encodeReply(0, 9n, Envelope.OK, 0, "1", 256));
+    once("encodeReply", () => conn.encodeReply(0, 9n, Outcome.OK, 0, "1", 256));
     once("isWaiting", () => conn.isWaiting());
     once("abandon", () => conn.abandon(99n));
     once("nameHash", () => comline.nameHash("json@1"));
@@ -138,24 +138,24 @@ test("a call that fits the regions is one crossing", () => {
   // A call that needs more reserves once, then fits.
   const body = "1".repeat(100_000);
   const before = count.reserves;
-  const big = conn.encodeReply(0, 9n, Envelope.OK, 0, body, 100_100);
+  const big = conn.encodeReply(0, 9n, Outcome.OK, 0, body, 100_100);
   assert.equal(big.status, Status.OK);
   assert.equal(count.reserves - before, 2, "in and out, once each");
-  once("encodeReply, large again", () => conn.encodeReply(0, 9n, Envelope.OK, 0, body, 100_100));
+  once("encodeReply, large again", () => conn.encodeReply(0, 9n, Outcome.OK, 0, body, 100_100));
   conn.free();
 });
 
 test("memory growing between calls doesn't disturb the glue", () => {
   const { comline } = counted();
   const { connection: conn } = comline.connectionNew({
-    framing: "datagram@2",
+    envelope: "comline.call@2",
     handshake: Handshake.NONE,
     maxWaiting: 4,
   });
   const first = conn.encodeRequest(3, 4, "", true, "abc", 64);
   // Grow memory through another connection's allocation.
   const { status, connection: big } = comline.connectionNew({
-    framing: "datagram@2",
+    envelope: "comline.call@2",
     handshake: Handshake.NONE,
     maxWaiting: 4_000_000,
   });
@@ -174,7 +174,7 @@ test("memory growing between calls doesn't disturb the glue", () => {
 test("a name from the glue's cache encodes as its bytes do", () => {
   const comline = new Comline(new WebAssembly.Instance(module, {}).exports);
   const { status, connection } = comline.connectionNew({
-    framing: "jsonrpc@1",
+    envelope: "jsonrpc@1",
     handshake: Handshake.NONE,
   });
   assert.equal(status, Status.OK);
@@ -198,7 +198,7 @@ test("a name from the glue's cache encodes as its bytes do", () => {
 test("an encode into a caller's array is one crossing, and copies a frame the default encode would", () => {
   const { count, comline } = counted();
   const open = () =>
-    comline.connectionNew({ framing: "datagram@2", handshake: Handshake.NONE, maxWaiting: 8 }).connection;
+    comline.connectionNew({ envelope: "comline.call@2", handshake: Handshake.NONE, maxWaiting: 8 }).connection;
   const a = open();
   const b = open();
   const body = Uint8Array.from({ length: 4096 }, (_, i) => (i * 31 + 7) & 0xff);
@@ -223,7 +223,7 @@ test("an encode into a caller's array is one crossing, and copies a frame the de
 test("an encode into a caller's array gives the exact size when it's too small, and takes no id", () => {
   const comline = new Comline(new WebAssembly.Instance(module, {}).exports);
   const { connection: conn } = comline.connectionNew({
-    framing: "jsonrpc@1",
+    envelope: "jsonrpc@1",
     handshake: Handshake.NONE,
     maxWaiting: 8,
   });
@@ -240,9 +240,9 @@ test("an encode into a caller's array gives the exact size when it's too small, 
   const into = conn.encodeRequestInto(dest, 0, 0, "app.Chat/send", true, "[1,2,3]");
   assert.equal(into.status, Status.OK);
   assert.equal(into.requestId, want.requestId + 1n, "the refusals took no id");
-  const reply = conn.encodeReply(0, 1n, Envelope.OK, 0, "[1]", 256);
+  const reply = conn.encodeReply(0, 1n, Outcome.OK, 0, "[1]", 256);
   const short = new Uint8Array(reply.written - 1);
-  assert.deepEqual(conn.encodeReplyInto(short, 0, 1n, Envelope.OK, 0, "[1]"), {
+  assert.deepEqual(conn.encodeReplyInto(short, 0, 1n, Outcome.OK, 0, "[1]"), {
     status: Status.BUFFER_TOO_SMALL,
     written: reply.written,
   });
@@ -252,7 +252,7 @@ test("an encode into a caller's array gives the exact size when it's too small, 
 test("an encode into a view of wasm memory is refused without entering the module", () => {
   const { count, comline, memory } = counted();
   const { connection: conn } = comline.connectionNew({
-    framing: "datagram@2",
+    envelope: "comline.call@2",
     handshake: Handshake.NONE,
     maxWaiting: 8,
   });
@@ -269,7 +269,7 @@ test("an encode into a view of wasm memory is refused without entering the modul
       status: Status.ERR_INVALID_ARGUMENT,
       written: 0,
     }, what);
-    assert.deepEqual(conn.encodeReplyInto(dest, 0, 1n, Envelope.OK, 0, "x"), {
+    assert.deepEqual(conn.encodeReplyInto(dest, 0, 1n, Outcome.OK, 0, "x"), {
       status: Status.ERR_INVALID_ARGUMENT,
       written: 0,
     }, what);
@@ -280,7 +280,7 @@ test("an encode into a view of wasm memory is refused without entering the modul
   // Memory grows (through another connection's allocation); a view of the
   // new buffer, taken before the glue has seen it grow, is refused too.
   const { connection: big } = comline.connectionNew({
-    framing: "datagram@2",
+    envelope: "comline.call@2",
     handshake: Handshake.NONE,
     maxWaiting: 4_000_000,
   });
@@ -297,7 +297,7 @@ test("an encode into a view of wasm memory is refused without entering the modul
 test("a caller's array shares nothing with wasm memory after the encode", () => {
   const comline = new Comline(new WebAssembly.Instance(module, {}).exports);
   const open = () =>
-    comline.connectionNew({ framing: "datagram@2", handshake: Handshake.NONE, maxWaiting: 8 }).connection;
+    comline.connectionNew({ envelope: "comline.call@2", handshake: Handshake.NONE, maxWaiting: 8 }).connection;
   const conn = open();
   const dest = new Uint8Array(256);
   const first = conn.encodeRequestInto(dest, 3, 4, "", false, "abc");
@@ -305,9 +305,9 @@ test("a caller's array shares nothing with wasm memory after the encode", () => 
   const frame = dest.slice(0, first.written);
   // The regions are reused, and memory grows: the array keeps its frame.
   conn.encodeRequest(9, 9, "", false, "zzzzzzzz", 256);
-  conn.encodeReply(9, 1n, Envelope.OK, 0, new Uint8Array(100_000).fill(0xee), 100_100);
+  conn.encodeReply(9, 1n, Outcome.OK, 0, new Uint8Array(100_000).fill(0xee), 100_100);
   const big = open();
-  comline.connectionNew({ framing: "datagram@2", handshake: Handshake.NONE, maxWaiting: 4_000_000 })
+  comline.connectionNew({ envelope: "comline.call@2", handshake: Handshake.NONE, maxWaiting: 4_000_000 })
     .connection.free();
   assert.deepEqual(dest.subarray(0, first.written), frame);
   assert.equal(dest.byteLength, 256, "not detached by the grow");

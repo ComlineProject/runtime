@@ -75,6 +75,106 @@
                 "packages"
             ]
         },
+        "CompilerCause": {
+            "description": "Where a chain ends: the kind of cause, and for a value without a maximum\nor a struct with no depth limit the type, as the schema writes it (`string`,\n`u8[]`; the struct's name for a depth).",
+            "anyOf": [
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "kind": {
+                            "const": "unbounded"
+                        },
+                        "type": {
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "kind",
+                        "type"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "kind": {
+                            "const": "unbounded_depth"
+                        },
+                        "type": {
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "kind",
+                        "type"
+                    ]
+                },
+                {
+                    "const": {
+                        "kind": "wire"
+                    }
+                },
+                {
+                    "const": {
+                        "kind": "package_setting"
+                    }
+                },
+                {
+                    "const": {
+                        "kind": "protocol_setting"
+                    }
+                },
+                {
+                    "const": {
+                        "kind": "unseen"
+                    }
+                }
+            ]
+        },
+        "CompilerChain": {
+            "type": "object",
+            "description": "One path from a protocol to a cause of a guarantee it gives up. What a\ncompiler displays about it, such as the function and argument the protocol\nreaches the first hop from, isn't here.",
+            "additionalProperties": false,
+            "properties": {
+                "cause": {
+                    "$ref": "#/$defs/CompilerCause"
+                },
+                "guarantee": {
+                    "$ref": "#/$defs/CompilerGuarantee"
+                },
+                "hops": {
+                    "type": "array",
+                    "description": "The declarations it passes through, outward from the consumer, in the\nfull namespace with `.` before a member: `c::api::Order.blob`. Empty\nwhen the cause is in the protocol's own function.",
+                    "items": {
+                        "$ref": "#/$defs/CompilerHop"
+                    }
+                },
+                "origin_reason": {
+                    "type": "string",
+                    "description": "The reason of the origin's marker nearest the cause, where the case\nasserts it."
+                },
+                "packages": {
+                    "type": "array",
+                    "description": "What each package on the chain says about it, the package built\nincluded. An order says nothing.",
+                    "items": {
+                        "$ref": "#/$defs/CompilerLink"
+                    },
+                    "prefixItems": [
+                        {
+                            "$ref": "#/$defs/CompilerLink"
+                        }
+                    ],
+                    "minItems": 1
+                }
+            },
+            "required": [
+                "cause",
+                "guarantee",
+                "hops",
+                "packages"
+            ]
+        },
         "CompilerError": {
             "enum": [
                 {
@@ -99,6 +199,10 @@
                 },
                 {
                     "code": "unverified::wrong-scope",
+                    "severity": "error"
+                },
+                {
+                    "code": "unverified::unseen",
                     "severity": "error"
                 },
                 {
@@ -150,11 +254,11 @@
                     "severity": "error"
                 },
                 {
-                    "code": "connection::unsupported-encoding",
+                    "code": "connection::unsupported-wire",
                     "severity": "error"
                 },
                 {
-                    "code": "connection::encoding-mismatch",
+                    "code": "connection::wire-mismatch",
                     "severity": "error"
                 },
                 {
@@ -223,10 +327,37 @@
             "description": "A guarantee's id in the catalog.",
             "enum": [
                 "schema_agreement",
-                "encoding_agreement",
-                "encoding_conformance",
+                "wire_agreement",
+                "wire_conformance",
                 "version_honesty",
                 "bounded_size"
+            ]
+        },
+        "CompilerHop": {
+            "type": "string",
+            "description": "`<package>::<namespace>::<Type>`, and `.<member>` where the path leaves the\ntype through a field. A package is named the way its dependant names it.",
+            "pattern": "^[a-z][a-z0-9_]*(::[a-z][a-z0-9_]*)+::[A-Z][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)?$"
+        },
+        "CompilerLink": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "acknowledged": {
+                    "type": "boolean",
+                    "description": "Whether a marker of the package acknowledges the chain: on its part of\nthe path, or on a protocol of its own that reaches the cause. A package\nthat is asked and doesn't makes the build fail, so in a build that\nsucceeds `asked` implies `acknowledged`."
+                },
+                "asked": {
+                    "type": "boolean",
+                    "description": "Whether the package is asked about the chain: a protocol of its own\nreaches the cause. The package built always is, and every consumer of a\nprotocol that reaches the cause; a package whose types lie on the path\nand none of whose protocols reaches the cause is not asked."
+                },
+                "package": {
+                    "$ref": "#/$defs/CompilerPackageName"
+                }
+            },
+            "required": [
+                "acknowledged",
+                "asked",
+                "package"
             ]
         },
         "CompilerPackage": {
@@ -332,6 +463,13 @@
                         ]
                     }
                 },
+                "chains": {
+                    "type": "array",
+                    "description": "The path to each cause of some of what it gives up, package by package\n(the chains of `compiler/readme.md`). For a guarantee with a chain\nlisted, the chains listed are all of its chains, one for each distinct\npath, as a set; a guarantee with none listed isn't asserted.",
+                    "items": {
+                        "$ref": "#/$defs/CompilerChain"
+                    }
+                },
                 "given_up": {
                     "type": "array",
                     "description": "The guarantees it gives up, as a set: what is frozen with it.",
@@ -364,11 +502,11 @@
                     "severity": "warning"
                 },
                 {
-                    "code": "unverified::encoding-agreement",
+                    "code": "unverified::wire-agreement",
                     "severity": "warning"
                 },
                 {
-                    "code": "unverified::encoding-conformance",
+                    "code": "unverified::wire-conformance",
                     "severity": "warning"
                 },
                 {

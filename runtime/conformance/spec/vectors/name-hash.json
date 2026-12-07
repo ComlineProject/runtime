@@ -27,36 +27,36 @@
       "bytes": "2096d428c0c44c62"
     },
     {
-      "id": "name-hash/packed@1",
+      "id": "name-hash/comline.packed@1",
       "op": "name_hash",
       "input": {
-        "name": "packed@1"
+        "name": "comline.packed@1"
       },
-      "bytes": "e6960a0685106336"
+      "bytes": "8970e8de02981d44"
     },
     {
-      "id": "name-hash/datagram@1",
+      "id": "name-hash/comline.call@1",
       "op": "name_hash",
       "input": {
-        "name": "datagram@1"
+        "name": "comline.call@1"
       },
-      "bytes": "d153a199ba45a444"
+      "bytes": "65dd92f1f5567bc4"
     },
     {
-      "id": "name-hash/datagram@2",
+      "id": "name-hash/comline.call@2",
       "op": "name_hash",
       "input": {
-        "name": "datagram@2"
+        "name": "comline.call@2"
       },
-      "bytes": "b84ea199ba42a444"
+      "bytes": "4cd892f1f5537bc4"
     },
     {
-      "id": "name-hash/datagram@3",
+      "id": "name-hash/comline.call@3",
       "op": "name_hash",
       "input": {
-        "name": "datagram@3"
+        "name": "comline.call@3"
       },
-      "bytes": "6b50a199ba43a444"
+      "bytes": "ffd992f1f5547bc4"
     },
     {
       "id": "name-hash/jsonrpc@1",

@@ -16,7 +16,7 @@
 //!   allocating, since N characters take at most 4 × N bytes of UTF-8, then
 //!   counts exactly ([`chars_from_utf8`], [`check_chars`]).
 //! - **Arrays** are refused at a count prefix above N, before allocating,
-//!   where the format has one (`packed@1`, `msgpack@1`), and at item N + 1
+//!   where the format has one (`comline.packed@1`, `msgpack@1`), and at item N + 1
 //!   where it doesn't (`json@1`) ([`check_items`], [`ItemsSeed`]).
 //! - **Depth** counts the values of the recursive type on the way down: the
 //!   outermost is level 1, and a value at level D + 1 is refused ([`Depth`]).
@@ -224,7 +224,7 @@ pub fn utf8_width(first: u8) -> Option<usize> {
     }
 }
 
-/// A single `char` as `packed@1` sends it: its UTF-8 bytes, no prefix. Reads
+/// A single `char` as `comline.packed@1` sends it: its UTF-8 bytes, no prefix. Reads
 /// the one character at the start of `bytes`, and how many bytes it took.
 /// Strict: an overlong form, a surrogate or a truncated character is refused.
 pub fn char_from_utf8(bytes: &[u8]) -> Result<(char, usize), RuntimeError> {

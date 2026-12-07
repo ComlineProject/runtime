@@ -36,10 +36,10 @@ _Static_assert(offsetof(comline_protocol_outcome, number) == 0, "comline_protoco
 _Static_assert(offsetof(comline_protocol_outcome, reason) == 2, "comline_protocol_outcome.reason");
 _Static_assert(sizeof(comline_version) == 12, "comline_version size");
 _Static_assert(offsetof(comline_version, patch) == 8, "comline_version.patch");
-_Static_assert(offsetof(comline_comline2_config, hello_len) == sizeof(void *), "comline_comline2_config.hello_len");
-_Static_assert(offsetof(comline_comline2_config, side) == 2 * sizeof(void *), "comline_comline2_config.side");
-_Static_assert(offsetof(comline_comline2_config, exchange) == 2 * sizeof(void *) + 4, "comline_comline2_config.exchange");
-_Static_assert(sizeof(comline_comline2_config) == 2 * sizeof(void *) + 8, "comline_comline2_config size");
+_Static_assert(offsetof(comline_handshake2_config, hello_len) == sizeof(void *), "comline_handshake2_config.hello_len");
+_Static_assert(offsetof(comline_handshake2_config, side) == 2 * sizeof(void *), "comline_handshake2_config.side");
+_Static_assert(offsetof(comline_handshake2_config, exchange) == 2 * sizeof(void *) + 4, "comline_handshake2_config.exchange");
+_Static_assert(sizeof(comline_handshake2_config) == 2 * sizeof(void *) + 8, "comline_handshake2_config size");
 
 _Static_assert(sizeof(comline_span) == 8, "comline_span size");
 _Static_assert(offsetof(comline_span, offset) == 0, "comline_span.offset");
@@ -51,7 +51,7 @@ _Static_assert(offsetof(comline_event, kind) == 0, "comline_event.kind");
 _Static_assert(offsetof(comline_event, flags) == 1, "comline_event.flags");
 _Static_assert(offsetof(comline_event, protocol) == 2, "comline_event.protocol");
 _Static_assert(offsetof(comline_event, call_id) == 4, "comline_event.call_id");
-_Static_assert(offsetof(comline_event, envelope) == 6, "comline_event.envelope");
+_Static_assert(offsetof(comline_event, outcome) == 6, "comline_event.outcome");
 _Static_assert(offsetof(comline_event, _reserved) == 7, "comline_event._reserved");
 _Static_assert(offsetof(comline_event, error_id) == 8, "comline_event.error_id");
 _Static_assert(offsetof(comline_event, _reserved2) == 10, "comline_event._reserved2");
@@ -64,7 +64,7 @@ _Static_assert(offsetof(comline_event, request_id) == 40, "comline_event.request
 _Static_assert(sizeof(comline_handshake) == 32, "comline_handshake size");
 _Static_assert(offsetof(comline_handshake, ir_hash) == 0, "comline_handshake.ir_hash");
 _Static_assert(offsetof(comline_handshake, wire_format) == 8, "comline_handshake.wire_format");
-_Static_assert(offsetof(comline_handshake, framing) == 16, "comline_handshake.framing");
+_Static_assert(offsetof(comline_handshake, envelope) == 16, "comline_handshake.envelope");
 _Static_assert(offsetof(comline_handshake, capabilities) == 24, "comline_handshake.capabilities");
 
 /* `comline_config` holds pointers, so its layout follows the pointer
@@ -74,8 +74,8 @@ _Static_assert(sizeof(size_t) == P, "size_t is pointer-sized");
 _Static_assert(offsetof(comline_config, ir_hash) == 0, "comline_config.ir_hash");
 _Static_assert(offsetof(comline_config, wire_format) == 8, "comline_config.wire_format");
 _Static_assert(offsetof(comline_config, wire_format_len) == 8 + P, "comline_config.wire_format_len");
-_Static_assert(offsetof(comline_config, framing) == 8 + 2 * P, "comline_config.framing");
-_Static_assert(offsetof(comline_config, framing_len) == 8 + 3 * P, "comline_config.framing_len");
+_Static_assert(offsetof(comline_config, envelope) == 8 + 2 * P, "comline_config.envelope");
+_Static_assert(offsetof(comline_config, envelope_len) == 8 + 3 * P, "comline_config.envelope_len");
 _Static_assert(offsetof(comline_config, max_frame) == 8 + 4 * P, "comline_config.max_frame");
 _Static_assert(offsetof(comline_config, capabilities) == 16 + 4 * P, "comline_config.capabilities");
 _Static_assert(offsetof(comline_config, max_waiting) == 20 + 4 * P, "comline_config.max_waiting");
@@ -90,14 +90,14 @@ _Static_assert(_Alignof(comline_config) == 8, "comline_config align");
 _Static_assert(COMLINE_PREFIX_LEN == 4, "the stream prefix is a u32");
 _Static_assert(COMLINE_MAX_FRAME_CEILING == 4294967295u - COMLINE_PREFIX_LEN, "the frame ceiling");
 _Static_assert(COMLINE_DEFAULT_MAX_FRAME <= COMLINE_MAX_FRAME_CEILING, "the default frame limit");
-_Static_assert(COMLINE_HANDSHAKE_LEN == 31, "the comline@1 frame");
+_Static_assert(COMLINE_HANDSHAKE_LEN == 31, "the comline.handshake@1 frame");
 
 /* ── the files ─────────────────────────────────────────────────────────── */
 
 static const char *const FILES[] = {
-    "name-hash",         "handshake",         "handshake-comline2",
-    "envelope",          "framing-datagram",  "framing-datagram2",
-    "framing-datagram3", "framing-jsonrpc",
+    "name-hash",         "handshake-1",         "handshake-2",
+    "outcome",          "envelope-call1",  "envelope-call2",
+    "envelope-call3", "envelope-jsonrpc",
 };
 #define NFILES (sizeof FILES / sizeof FILES[0])
 
@@ -217,16 +217,16 @@ static int span_is(const bytes *input, comline_span span, const uint8_t *want, s
 /* A connection's setup: `Setup::plain` is no handshake, message mode, room
  * for 16 waiting calls. */
 typedef struct {
-    const char *framing;
+    const char *envelope;
     const char *wire_format;
     uint64_t ir_hash;
     uint32_t capabilities;
     uint8_t handshake;
 } setup;
 
-static setup plain(const char *framing) {
+static setup plain(const char *envelope) {
     setup s;
-    s.framing = framing;
+    s.envelope = envelope;
     s.wire_format = "json@1";
     s.ir_hash = 0x0102030405060708u;
     s.capabilities = 0;
@@ -241,8 +241,8 @@ static comline_status conn_new(const setup *s, comline_connection **out) {
     cfg.ir_hash = s->ir_hash;
     cfg.wire_format = (const uint8_t *)s->wire_format;
     cfg.wire_format_len = strlen(s->wire_format);
-    cfg.framing = (const uint8_t *)s->framing;
-    cfg.framing_len = strlen(s->framing);
+    cfg.envelope = (const uint8_t *)s->envelope;
+    cfg.envelope_len = strlen(s->envelope);
     cfg.max_frame = 0;
     cfg.capabilities = s->capabilities;
     cfg.max_waiting = 16;
@@ -299,11 +299,11 @@ static void request(comline_connection *conn, uint16_t protocol, uint16_t call_i
 }
 
 static void reply(comline_connection *conn, uint16_t protocol, uint64_t request_id,
-                  uint8_t envelope, uint16_t error_id, const bytes *body, size_t cap,
+                  uint8_t outcome, uint16_t error_id, const bytes *body, size_t cap,
                   encoded *e) {
     e->written = SIZE_MAX;
     e->request_id = 0;
-    e->status = comline_connection_encode_reply(conn, protocol, request_id, envelope, error_id,
+    e->status = comline_connection_encode_reply(conn, protocol, request_id, outcome, error_id,
                                                 body->p, body->n, e->out, cap, &e->written);
 }
 
@@ -344,12 +344,12 @@ static int supports(const char *name) {
 }
 
 static comline_status handshake_encode(uint64_t ir_hash, const char *wire_format,
-                                       const char *framing, uint32_t capabilities, size_t cap,
+                                       const char *envelope, uint32_t capabilities, size_t cap,
                                        encoded *e) {
     e->written = SIZE_MAX;
     e->status = comline_handshake_encode(ir_hash, (const uint8_t *)wire_format,
-                                         strlen(wire_format), (const uint8_t *)framing,
-                                         strlen(framing), capabilities, e->out, cap, &e->written);
+                                         strlen(wire_format), (const uint8_t *)envelope,
+                                         strlen(envelope), capabilities, e->out, cap, &e->written);
     return e->status;
 }
 
@@ -382,14 +382,14 @@ static int method_is(const bytes *input, const comline_event *ev, const bytes *w
     return ok;
 }
 
-/* A reply event holds `(envelope, error_id, body)`. */
-static int reply_is(const bytes *input, const fed *f, uint8_t envelope, uint16_t error_id,
+/* A reply event holds `(outcome, error_id, body)`. */
+static int reply_is(const bytes *input, const fed *f, uint8_t outcome, uint16_t error_id,
                     const bytes *body) {
     if (f->status != COMLINE_OK || f->ev.kind != COMLINE_EVENT_REPLY ||
-        f->ev.envelope != envelope || f->ev.error_id != error_id ||
+        f->ev.outcome != outcome || f->ev.error_id != error_id ||
         (f->ev.flags & COMLINE_EVENT_BODY_ABSENT)) {
-        fprintf(stderr, "%s: feed gave status %d, kind %u, envelope %u, error %u, flags %#x\n",
-                case_id, (int)f->status, f->ev.kind, f->ev.envelope, f->ev.error_id,
+        fprintf(stderr, "%s: feed gave status %d, kind %u, outcome %u, error %u, flags %#x\n",
+                case_id, (int)f->status, f->ev.kind, f->ev.outcome, f->ev.error_id,
                 (unsigned)f->ev.flags);
         return 0;
     }
@@ -431,7 +431,7 @@ static enum ran case_name_hash(const line *l) {
 
 static enum ran handshake_reject(const bytes *frame) {
     encoded some;
-    CHECK(handshake_encode(1, "json@1", "datagram@2", 0, 64, &some) == COMLINE_OK);
+    CHECK(handshake_encode(1, "json@1", "comline.call@2", 0, 64, &some) == COMLINE_OK);
     comline_handshake unset, peer;
     memset(&unset, 0, sizeof unset);
     unset._reserved = 0xdead;
@@ -443,8 +443,8 @@ static enum ran handshake_reject(const bytes *frame) {
     CHECK(memcmp(&peer, &unset, sizeof peer) == 0);
 
     /* And on a connection, as the first frame fed. */
-    setup s = plain("datagram@2");
-    s.handshake = COMLINE_HANDSHAKE_COMLINE;
+    setup s = plain("comline.call@2");
+    s.handshake = COMLINE_HANDSHAKE_V1;
     comline_connection *conn;
     CHECK(conn_new(&s, &conn) == COMLINE_OK);
     fed first = feed(conn, frame);
@@ -481,7 +481,7 @@ static enum ran case_handshake(const line *l) {
     }
     CHECK(l->n == 6 && strcmp(l->how, "exact") == 0);
     FIELD_U64(ir_hash, 0, UINT64_MAX);
-    const char *wire_format = l->f[1], *framing = l->f[2];
+    const char *wire_format = l->f[1], *envelope = l->f[2];
     FIELD_U64(capabilities, 3, UINT32_MAX);
     FIELD_BYTES(input, 4);
     FIELD_BYTES(want, 5);
@@ -491,12 +491,12 @@ static enum ran case_handshake(const line *l) {
     uint32_t caps = (uint32_t)capabilities;
 
     /* Encode. */
-    handshake_encode(ir_hash, wire_format, framing, caps, 30, &e);
+    handshake_encode(ir_hash, wire_format, envelope, caps, 30, &e);
     if (e.status != COMLINE_BUFFER_TOO_SMALL || e.written != 31) {
         fprintf(stderr, "%s: 30 bytes of room gave %d, %zu\n", case_id, (int)e.status, e.written);
         goto out;
     }
-    if (handshake_encode(ir_hash, wire_format, framing, caps, 64, &e) != COMLINE_OK) {
+    if (handshake_encode(ir_hash, wire_format, envelope, caps, 64, &e) != COMLINE_OK) {
         fprintf(stderr, "%s: encode gave %d\n", case_id, (int)e.status);
         goto out;
     }
@@ -507,16 +507,16 @@ static enum ran case_handshake(const line *l) {
     memset(&peer, 0xa5, sizeof peer);
     comline_status status = comline_handshake_check(e.out, e.written, input.p, input.n, &peer);
     if (status != COMLINE_OK || peer.ir_hash != ir_hash ||
-        peer.wire_format != name_hash(wire_format) || peer.framing != name_hash(framing) ||
+        peer.wire_format != name_hash(wire_format) || peer.envelope != name_hash(envelope) ||
         peer.capabilities != caps || peer._reserved != 0) {
         fprintf(stderr, "%s: check gave %d and another peer\n", case_id, (int)status);
         goto out;
     }
 
-    /* On a connection, when the framing is a connection framing. */
-    if (supports(framing)) {
-        setup s = plain(framing);
-        s.handshake = COMLINE_HANDSHAKE_COMLINE;
+    /* On a connection, when the envelope is a connection envelope. */
+    if (supports(envelope)) {
+        setup s = plain(envelope);
+        s.handshake = COMLINE_HANDSHAKE_V1;
         s.ir_hash = ir_hash;
         s.wire_format = wire_format;
         s.capabilities = caps;
@@ -546,9 +546,9 @@ out:
     return r;
 }
 
-/* A `datagram@2` connection waiting on request 0. */
+/* A `comline.call@2` connection waiting on request 0. */
 static comline_connection *waiting_on_zero(void) {
-    setup s = plain("datagram@2");
+    setup s = plain("comline.call@2");
     comline_connection *conn;
     if (conn_new(&s, &conn) != COMLINE_OK) return NULL;
     encoded e;
@@ -562,7 +562,7 @@ static comline_connection *waiting_on_zero(void) {
     return conn;
 }
 
-static enum ran case_envelope(const line *l) {
+static enum ran case_outcome(const line *l) {
     if (strcmp(l->how, "reject") == 0) {
         CHECK(l->n == 1);
         FIELD_BYTES(frame, 0);
@@ -572,11 +572,11 @@ static enum ran case_envelope(const line *l) {
         comline_connection_free(conn);
         bytes_free(&frame);
         CHECK(conn != NULL);
-        CHECK(f.status == COMLINE_ERR_FRAMING);
+        CHECK(f.status == COMLINE_ERR_ENVELOPE);
         return FULL;
     }
     CHECK(l->n == 5 && strcmp(l->how, "exact") == 0);
-    FIELD_U64(envelope, 0, 255);
+    FIELD_U64(outcome, 0, 255);
     FIELD_U64(error_id, 1, UINT16_MAX);
     FIELD_BYTES(body, 2);
     FIELD_BYTES(frame, 3);
@@ -585,9 +585,9 @@ static enum ran case_envelope(const line *l) {
     comline_connection *conn = NULL, *waiting = NULL;
     encoded e;
 
-    setup s = plain("datagram@2");
+    setup s = plain("comline.call@2");
     if (conn_new(&s, &conn) != COMLINE_OK) goto out;
-    reply(conn, 0, 0, (uint8_t)envelope, (uint16_t)error_id, &body, 256, &e);
+    reply(conn, 0, 0, (uint8_t)outcome, (uint16_t)error_id, &body, 256, &e);
     if (e.status != COMLINE_OK) {
         fprintf(stderr, "%s: encode gave %d\n", case_id, (int)e.status);
         goto out;
@@ -597,7 +597,7 @@ static enum ran case_envelope(const line *l) {
     waiting = waiting_on_zero();
     if (!waiting) goto out;
     fed f = feed(waiting, &frame);
-    if (!reply_is(&frame, &f, (uint8_t)envelope, (uint16_t)error_id, &body)) goto out;
+    if (!reply_is(&frame, &f, (uint8_t)outcome, (uint16_t)error_id, &body)) goto out;
     r = FULL;
 out:
     comline_connection_free(conn);
@@ -610,15 +610,15 @@ out:
 
 /* A rejected request or response: `feed` refuses it as malformed, or reads
  * it as the other kind of frame. */
-static enum ran reject_frame(const char *framing, const bytes *frame, int is_request) {
-    setup s = plain(framing);
+static enum ran reject_frame(const char *envelope, const bytes *frame, int is_request) {
+    setup s = plain(envelope);
     comline_connection *conn;
     CHECK(conn_new(&s, &conn) == COMLINE_OK);
     fed f = feed(conn, frame);
     comline_connection_free(conn);
     if (f.status != COMLINE_OK) {
         /* A refusal is no response, and has a status of its own. */
-        CHECK(f.status == COMLINE_ERR_FRAMING || f.status == COMLINE_ERR_PEER_REFUSED);
+        CHECK(f.status == COMLINE_ERR_ENVELOPE || f.status == COMLINE_ERR_PEER_REFUSED);
         return FULL;
     }
     if (is_request) {
@@ -639,9 +639,9 @@ static enum ran case_request(const line *l) {
     }
     int patched = strcmp(l->how, "patched") == 0;
     CHECK(l->n == 10 && (patched || strcmp(l->how, "exact") == 0));
-    const char *framing = l->f[0];
-    int datagram = strcmp(framing, "datagram@2") == 0 || strcmp(framing, "datagram@3") == 0;
-    CHECK(datagram || strcmp(framing, "jsonrpc@1") == 0);
+    const char *envelope = l->f[0];
+    int is_call = strcmp(envelope, "comline.call@2") == 0 || strcmp(envelope, "comline.call@3") == 0;
+    CHECK(is_call || strcmp(envelope, "jsonrpc@1") == 0);
     FIELD_U64(protocol, 1, UINT16_MAX);
     FIELD_U64(call_id, 2, UINT16_MAX);
     FIELD_U64(one_way, 4, 1);
@@ -654,7 +654,7 @@ static enum ran case_request(const line *l) {
     enum ran r = FAILED;
     comline_connection *conn = NULL, *peer = NULL;
     encoded e;
-    setup s = plain(framing);
+    setup s = plain(envelope);
 
     /* Encode, at the vector's id when the connection can be driven to it,
      * else at 0, for which the export's bytes are. */
@@ -698,7 +698,7 @@ static enum ran case_request(const line *l) {
     } else if (!span_is(&input, f.ev.body, params.p, params.n)) {
         goto out;
     }
-    if (datagram) {
+    if (is_call) {
         if (!(f.ev.flags & COMLINE_EVENT_HAS_PROTOCOL) || (f.ev.flags & COMLINE_EVENT_CALL_BY_NAME) ||
             f.ev.protocol != protocol || f.ev.call_id != call_id) {
             fprintf(stderr, "%s: feed gave flags %#x, protocol %u, call %u\n", case_id,
@@ -732,12 +732,12 @@ static enum ran case_response(const line *l) {
         return r;
     }
     CHECK(l->n == 8 && strcmp(l->how, "exact") == 0);
-    const char *framing = l->f[0];
-    CHECK(supports(framing));
+    const char *envelope = l->f[0];
+    CHECK(supports(envelope));
     FIELD_U64(protocol, 1, UINT16_MAX);
     /* A reply id too large to wait on isn't exported. */
     FIELD_U64(request_id, 2, 1000);
-    FIELD_U64(envelope, 3, 255);
+    FIELD_U64(outcome, 3, 255);
     FIELD_U64(error_id, 4, UINT16_MAX);
     FIELD_BYTES(body, 5);
     FIELD_BYTES(input, 6);
@@ -745,11 +745,11 @@ static enum ran case_response(const line *l) {
     enum ran r = FAILED;
     comline_connection *conn = NULL, *caller = NULL;
     encoded e;
-    setup s = plain(framing);
+    setup s = plain(envelope);
 
     /* Encode: a reply carries the peer's request id, so nothing to drive. */
     if (conn_new(&s, &conn) != COMLINE_OK) goto out;
-    reply(conn, (uint16_t)protocol, request_id, (uint8_t)envelope, (uint16_t)error_id, &body,
+    reply(conn, (uint16_t)protocol, request_id, (uint8_t)outcome, (uint16_t)error_id, &body,
           OUT_CAP, &e);
     if (e.status != COMLINE_OK) {
         fprintf(stderr, "%s: encode gave %d\n", case_id, (int)e.status);
@@ -768,7 +768,7 @@ static enum ran case_response(const line *l) {
         goto out;
     }
     fed f = feed(caller, &input);
-    if (!reply_is(&input, &f, (uint8_t)envelope, (uint16_t)error_id, &body)) goto out;
+    if (!reply_is(&input, &f, (uint8_t)outcome, (uint16_t)error_id, &body)) goto out;
     if (f.ev.request_id != request_id) {
         fprintf(stderr, "%s: the reply answers %llu\n", case_id, (unsigned long long)f.ev.request_id);
         goto out;
@@ -787,18 +787,18 @@ out:
     return r;
 }
 
-/* A `comline@2` connection with `hello` as its facts; on `datagram@3`. */
-static comline_status comline2_new(const bytes *hello, uint8_t side, uint8_t scope, uint8_t newer,
+/* A `comline.handshake@2` connection with `hello` as its facts; on `comline.call@3`. */
+static comline_status handshake2_new(const bytes *hello, uint8_t side, uint8_t scope, uint8_t newer,
                                    uint8_t svd, uint8_t exchange, comline_connection **out) {
     comline_config cfg;
     memset(&cfg, 0, sizeof cfg);
-    cfg.wire_format = (const uint8_t *)"packed@1";
-    cfg.wire_format_len = 8;
-    cfg.framing = (const uint8_t *)"datagram@3";
-    cfg.framing_len = 10;
+    cfg.wire_format = (const uint8_t *)"comline.packed@1";
+    cfg.wire_format_len = 16;
+    cfg.envelope = (const uint8_t *)"comline.call@3";
+    cfg.envelope_len = 14;
     cfg.max_waiting = 16;
-    cfg.handshake = COMLINE_HANDSHAKE_COMLINE2;
-    comline_comline2_config c2;
+    cfg.handshake = COMLINE_HANDSHAKE_V2;
+    comline_handshake2_config c2;
     memset(&c2, 0, sizeof c2);
     c2.hello = hello->p;
     c2.hello_len = hello->n;
@@ -808,15 +808,15 @@ static comline_status comline2_new(const bytes *hello, uint8_t side, uint8_t sco
     c2.same_version_differs = svd;
     c2.exchange = exchange;
     *out = NULL;
-    return comline_connection_new_comline2(&cfg, &c2, out);
+    return comline_connection_new_handshake2(&cfg, &c2, out);
 }
 
-static enum ran case_comline2_message(const line *l) {
+static enum ran case_handshake2_message(const line *l) {
     uint8_t kind = 0xff, reason = 0xff;
     if (strcmp(l->how, "reject") == 0) {
         CHECK(l->n == 1);
         FIELD_BYTES(frame, 0);
-        comline_status status = comline_comline2_message_check(frame.p, frame.n, &kind, &reason);
+        comline_status status = comline_handshake2_message_check(frame.p, frame.n, &kind, &reason);
         bytes_free(&frame);
         if (status != COMLINE_ERR_HANDSHAKE || kind != 0 || reason == 0) {
             fprintf(stderr, "%s: check gave %d, kind %u, reason %u\n", case_id, (int)status, kind, reason);
@@ -830,14 +830,14 @@ static enum ran case_comline2_message(const line *l) {
     FIELD_BYTES(frame, 2);
     enum ran r = FAILED;
     comline_connection *conn = NULL;
-    comline_status status = comline_comline2_message_check(frame.p, frame.n, &kind, &reason);
+    comline_status status = comline_handshake2_message_check(frame.p, frame.n, &kind, &reason);
     if (status != COMLINE_OK || kind != type || reason != 0) {
         fprintf(stderr, "%s: check gave %d, kind %u, reason %u\n", case_id, (int)status, kind, reason);
         goto out;
     }
-    if (type == COMLINE_COMLINE2_HELLO) {
+    if (type == COMLINE_HANDSHAKE2_HELLO) {
         /* A hello is what a connection given it writes. */
-        if (comline2_new(&frame, COMLINE_SIDE_INITIATOR, 0, 0, 0, (uint8_t)exchange, &conn) != COMLINE_OK) {
+        if (handshake2_new(&frame, COMLINE_SIDE_INITIATOR, 0, 0, 0, (uint8_t)exchange, &conn) != COMLINE_OK) {
             fprintf(stderr, "%s: new failed\n", case_id);
             goto out;
         }
@@ -912,7 +912,7 @@ static int outcome(comline_connection *conn, char *text, size_t cap) {
     return 1;
 }
 
-static enum ran case_comline2_negotiate(const line *l) {
+static enum ran case_handshake2_negotiate(const line *l) {
     CHECK(strcmp(l->how, "exact") == 0 && l->n == 10);
     FIELD_U64(side, 0, 1);
     FIELD_U64(scope, 1, 1);
@@ -930,7 +930,7 @@ static enum ran case_comline2_negotiate(const line *l) {
     static uint8_t out_buf[OUT_CAP];
     size_t written = SIZE_MAX;
     static char got[1024];
-    if (comline2_new(&local, (uint8_t)side, (uint8_t)scope, (uint8_t)newer, (uint8_t)svd,
+    if (handshake2_new(&local, (uint8_t)side, (uint8_t)scope, (uint8_t)newer, (uint8_t)svd,
                      (uint8_t)exchange, &conn) != COMLINE_OK) {
         fprintf(stderr, "%s: new failed\n", case_id);
         goto out;
@@ -980,7 +980,7 @@ out:
     return r;
 }
 
-/* `datagram@1`: no ABI operation does it, and the ABI refuses it. */
+/* `comline.call@1`: no ABI operation does it, and the ABI refuses it. */
 static enum ran case_unmapped(const line *l) {
     CHECK(l->n == 1 && strcmp(l->how, "refused") == 0);
     CHECK(!supports(l->f[0]));
@@ -988,7 +988,7 @@ static enum ran case_unmapped(const line *l) {
     comline_connection *conn;
     comline_status status = conn_new(&s, &conn);
     if (status == COMLINE_OK) comline_connection_free(conn);
-    CHECK(status == COMLINE_ERR_UNKNOWN_FRAMING);
+    CHECK(status == COMLINE_ERR_UNKNOWN_ENVELOPE);
     return NOT_MAPPED;
 }
 
@@ -1056,9 +1056,9 @@ static unsigned replay_file(const char *dir, const char *feature) {
         if (strcmp(op, "name_hash") == 0) r = case_name_hash(&l);
         else if (strcmp(op, "handshake") == 0) r = case_handshake(&l);
         else if (strcmp(op, "handshake_check") == 0) r = case_handshake_check(&l);
-        else if (strcmp(op, "comline2_message") == 0) r = case_comline2_message(&l);
-        else if (strcmp(op, "comline2_negotiate") == 0) r = case_comline2_negotiate(&l);
-        else if (strcmp(op, "envelope") == 0) r = case_envelope(&l);
+        else if (strcmp(op, "handshake2_message") == 0) r = case_handshake2_message(&l);
+        else if (strcmp(op, "handshake2_negotiate") == 0) r = case_handshake2_negotiate(&l);
+        else if (strcmp(op, "outcome") == 0) r = case_outcome(&l);
         else if (strcmp(op, "request") == 0) r = case_request(&l);
         else if (strcmp(op, "response") == 0) r = case_response(&l);
         else if (strcmp(op, "unmapped") == 0) r = case_unmapped(&l);

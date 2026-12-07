@@ -1,0 +1,686 @@
+{
+  "$schema": "../specs/gen/vectors.schema.json",
+  "feature": "envelope-jsonrpc",
+  "cases": [
+    {
+      "id": "envelope-jsonrpc/request",
+      "op": "request",
+      "input": {
+        "call_id": 3,
+        "envelope": "jsonrpc@1",
+        "format": "json@1",
+        "method": "greet",
+        "params": {
+          "array": [
+            {
+              "u32": 7
+            },
+            {
+              "string": "x"
+            }
+          ]
+        },
+        "request_id": "42"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226d6574686f64223a226772656574222c22706172616d73223a5b372c2278225d2c226964223a34327d",
+      "compare": "json"
+    },
+    {
+      "id": "envelope-jsonrpc/request-large-id",
+      "op": "request",
+      "input": {
+        "call_id": 65535,
+        "envelope": "jsonrpc@1",
+        "format": "json@1",
+        "method": "ping",
+        "params": {
+          "array": []
+        },
+        "request_id": "18446744073709551615"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226d6574686f64223a2270696e67222c22706172616d73223a5b5d2c226964223a31383434363734343037333730393535313631357d",
+      "compare": "json"
+    },
+    {
+      "id": "envelope-jsonrpc/response-ok",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1",
+        "kind": "ok",
+        "payload": "7b22626f6479223a226869227d",
+        "request_id": "7"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c22726573756c74223a7b22626f6479223a226869227d2c226964223a377d",
+      "compare": "json"
+    },
+    {
+      "id": "envelope-jsonrpc/response-ok-exact-numbers",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1",
+        "kind": "ok",
+        "payload": "7b226e223a393030373139393235343734303939332c2266223a312e307d",
+        "request_id": "8"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c22726573756c74223a7b226e223a393030373139393235343734303939332c2266223a312e307d2c226964223a387d",
+      "compare": "json"
+    },
+    {
+      "id": "envelope-jsonrpc/response-err",
+      "op": "response",
+      "input": {
+        "body": "7b22776879223a226e6f227d",
+        "envelope": "jsonrpc@1",
+        "id": 2,
+        "kind": "err",
+        "request_id": "7"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226572726f72223a7b22636f6465223a322c226d657373616765223a226170706c69636174696f6e206572726f72222c2264617461223a7b22776879223a226e6f227d7d2c226964223a377d",
+      "compare": "json"
+    },
+    {
+      "id": "envelope-jsonrpc/response-fault",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1",
+        "kind": "fault",
+        "request_id": "9"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226572726f72223a7b22636f6465223a2d33323630332c226d657373616765223a22496e7465726e616c206572726f72227d2c226964223a397d",
+      "compare": "json"
+    },
+    {
+      "id": "envelope-jsonrpc/request-qualified-method",
+      "op": "request",
+      "input": {
+        "call_id": 0,
+        "envelope": "jsonrpc@1",
+        "format": "json@1",
+        "method": "chat.Chat/send",
+        "params": {
+          "array": [
+            {
+              "string": "hi"
+            }
+          ]
+        },
+        "request_id": "5"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226d6574686f64223a22636861742e436861742f73656e64222c22706172616d73223a5b226869225d2c226964223a357d",
+      "compare": "json"
+    },
+    {
+      "id": "envelope-jsonrpc/notification",
+      "op": "request",
+      "input": {
+        "call_id": 0,
+        "envelope": "jsonrpc@1",
+        "format": "json@1",
+        "method": "chat.ChatClient/pushed",
+        "one_way": true,
+        "params": {
+          "array": [
+            {
+              "string": "hi"
+            }
+          ]
+        },
+        "request_id": "0"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226d6574686f64223a22636861742e43686174436c69656e742f707573686564222c22706172616d73223a5b226869225d7d",
+      "compare": "json"
+    },
+    {
+      "id": "envelope-jsonrpc/request-no-params",
+      "op": "request",
+      "input": {
+        "call_id": 0,
+        "envelope": "jsonrpc@1",
+        "format": "json@1",
+        "method": "ping",
+        "params": {
+          "unit": null
+        },
+        "request_id": "8"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226d6574686f64223a2270696e67222c226964223a387d",
+      "compare": "json"
+    },
+    {
+      "id": "envelope-jsonrpc/notification-no-params",
+      "op": "request",
+      "input": {
+        "call_id": 0,
+        "envelope": "jsonrpc@1",
+        "format": "json@1",
+        "method": "ping",
+        "one_way": true,
+        "params": {
+          "unit": null
+        },
+        "request_id": "0"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226d6574686f64223a2270696e67227d",
+      "compare": "json"
+    },
+    {
+      "id": "envelope-jsonrpc/found-request-method-needs-escapes",
+      "op": "request",
+      "input": {
+        "call_id": 0,
+        "envelope": "jsonrpc@1",
+        "format": "json@1",
+        "method": "app.Chat/say \"hi\" \\ \n\t\u0001\u001f é😀",
+        "params": {
+          "array": [
+            {
+              "string": "hi"
+            }
+          ]
+        },
+        "request_id": "6"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226d6574686f64223a226170702e436861742f736179205c2268695c22205c5c205c6e5c745c75303030315c75303031667f20c3a9f09f9880222c22706172616d73223a5b226869225d2c226964223a367d",
+      "compare": "json"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-request-not-json",
+      "op": "request",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-request-without-method",
+      "op": "request",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c22706172616d73223a5b5d2c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-response-without-id",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c22726573756c74223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-request-other-version",
+      "op": "request",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22312e30222c226d6574686f64223a226772656574222c22706172616d73223a5b5d2c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-request-without-version",
+      "op": "request",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226d6574686f64223a226772656574222c22706172616d73223a5b5d2c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-request-scalar-params",
+      "op": "request",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226d6574686f64223a226772656574222c22706172616d73223a2278222c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-request-null-id",
+      "op": "request",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226d6574686f64223a226772656574222c22706172616d73223a5b5d2c226964223a6e756c6c7d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-response-result-and-error",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c22726573756c74223a312c226572726f72223a7b22636f6465223a312c226d657373616765223a2278227d2c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-response-error-without-message",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226572726f72223a7b22636f6465223a317d2c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-response-without-version",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b22726573756c74223a312c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/accept-request-params-null",
+      "op": "request",
+      "input": {
+        "call_id": 0,
+        "envelope": "jsonrpc@1",
+        "format": "json@1",
+        "method": "ping",
+        "params": {
+          "unit": null
+        },
+        "request_id": "8"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226d6574686f64223a2270696e67222c22706172616d73223a6e756c6c2c226964223a387d",
+      "expect": "accept"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-request-repeated-jsonrpc",
+      "op": "request",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226a736f6e727063223a22322e30222c226d6574686f64223a226772656574222c22706172616d73223a5b5d2c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-request-repeated-method",
+      "op": "request",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226d6574686f64223a226772656574222c22706172616d73223a5b5d2c226d6574686f64223a226f74686572222c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-request-repeated-params",
+      "op": "request",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226d6574686f64223a226772656574222c22706172616d73223a5b5d2c22706172616d73223a5b315d2c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-request-repeated-id",
+      "op": "request",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226d6574686f64223a226772656574222c226964223a312c22706172616d73223a5b5d2c226964223a327d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-response-repeated-jsonrpc",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226a736f6e727063223a22322e30222c22726573756c74223a312c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-response-repeated-result",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c22726573756c74223a312c22726573756c74223a322c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-response-repeated-id",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c22726573756c74223a312c226964223a312c226964223a327d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-response-repeated-error",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226572726f72223a7b22636f6465223a312c226d657373616765223a2278227d2c226572726f72223a7b22636f6465223a322c226d657373616765223a2279227d2c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-response-repeated-error-code",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226572726f72223a7b22636f6465223a312c22636f6465223a322c226d657373616765223a2278227d2c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-response-repeated-error-message",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226572726f72223a7b22636f6465223a312c226d657373616765223a2278222c226d657373616765223a2279227d2c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-response-repeated-error-data",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226572726f72223a7b22636f6465223a312c226d657373616765223a2278222c2264617461223a312c2264617461223a327d2c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/found-reject-request-invalid-utf8-in-jsonrpc",
+      "op": "request",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322eff222c226d6574686f64223a226772656574222c22706172616d73223a5b5d2c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/found-reject-request-invalid-utf8-in-unknown-member",
+      "op": "request",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226d6574686f64223a226772656574222c22706172616d73223a5b5d2c2278223a22ff222c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/found-reject-response-invalid-utf8-in-jsonrpc",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322eff222c22726573756c74223a312c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-response-no-outcome",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/found-reject-response-invalid-utf8-in-unknown-member",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c22726573756c74223a312c2278223a22ff222c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/found-reject-response-invalid-utf8-in-error-message",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226572726f72223a7b22636f6465223a312c226d657373616765223a22ff227d2c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-request-params-msgpack",
+      "op": "request",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226d6574686f64223a226772656574222c22706172616d73223a9207a1782c226964223a34327d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-response-result-msgpack",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c22726573756c74223a9207a1782c226964223a377d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-response-error-data-msgpack",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226572726f72223a7b22636f6465223a322c226d657373616765223a226170706c69636174696f6e206572726f72222c2264617461223a9207a1787d2c226964223a377d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-request-params-packed",
+      "op": "request",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226d6574686f64223a226772656574222c22706172616d73223a020700000001782c226964223a34327d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-response-result-packed",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c22726573756c74223a020700000001782c226964223a377d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-response-error-data-packed",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226572726f72223a7b22636f6465223a322c226d657373616765223a226170706c69636174696f6e206572726f72222c2264617461223a020700000001787d2c226964223a377d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-response-as-request",
+      "op": "request",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c22726573756c74223a7b22626f6479223a226869227d2c226964223a377d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-request-as-response",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226d6574686f64223a226772656574222c22706172616d73223a5b372c2278225d2c226964223a34327d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/found-request-method-escaped-slash",
+      "op": "request",
+      "input": {
+        "call_id": 0,
+        "envelope": "jsonrpc@1",
+        "format": "json@1",
+        "method": "app.Chat/count",
+        "params": {
+          "array": []
+        },
+        "request_id": "1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226d6574686f64223a226170702e436861745c2f636f756e74222c22706172616d73223a5b5d2c226964223a317d",
+      "compare": "json"
+    },
+    {
+      "id": "envelope-jsonrpc/found-request-method-unicode-escapes",
+      "op": "request",
+      "input": {
+        "call_id": 0,
+        "envelope": "jsonrpc@1",
+        "format": "json@1",
+        "method": "greeté😀",
+        "params": {
+          "array": []
+        },
+        "request_id": "1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226d6574686f64223a225c7530303637726565745c75303045395c75643833645c7564653030222c22706172616d73223a5b5d2c226964223a317d",
+      "compare": "json"
+    },
+    {
+      "id": "envelope-jsonrpc/accept-request-unknown-member",
+      "op": "request",
+      "input": {
+        "call_id": 0,
+        "envelope": "jsonrpc@1",
+        "format": "json@1",
+        "method": "greet",
+        "params": {
+          "array": [
+            {
+              "u32": 7
+            },
+            {
+              "string": "x"
+            }
+          ]
+        },
+        "request_id": "42"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226d6574686f64223a226772656574222c22706172616d73223a5b372c2278225d2c2278223a5b315d2c226964223a34327d",
+      "expect": "accept"
+    },
+    {
+      "id": "envelope-jsonrpc/accept-response-unknown-member",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1",
+        "kind": "ok",
+        "payload": "7b22626f6479223a226869227d",
+        "request_id": "7"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c22726573756c74223a7b22626f6479223a226869227d2c2278223a5b315d2c226964223a377d",
+      "expect": "accept"
+    },
+    {
+      "id": "envelope-jsonrpc/accept-response-error-unknown-member",
+      "op": "response",
+      "input": {
+        "body": "7b22776879223a226e6f227d",
+        "envelope": "jsonrpc@1",
+        "id": 2,
+        "kind": "err",
+        "request_id": "7"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226572726f72223a7b22636f6465223a322c226d657373616765223a226170706c69636174696f6e206572726f72222c2278223a5b315d2c2264617461223a7b22776879223a226e6f227d7d2c226964223a377d",
+      "expect": "accept"
+    },
+    {
+      "id": "envelope-jsonrpc/peer-refusal-parse-error",
+      "op": "peer_refusal",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226572726f72223a7b22636f6465223a2d33323730302c226d657373616765223a225061727365206572726f72227d2c226964223a6e756c6c7d"
+    },
+    {
+      "id": "envelope-jsonrpc/peer-refusal-invalid-request",
+      "op": "peer_refusal",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226572726f72223a7b22636f6465223a2d33323630302c226d657373616765223a22496e76616c69642052657175657374222c2264617461223a7b22776879223a226e6f227d7d2c226964223a6e756c6c7d"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-response-peer-refusal",
+      "op": "response",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226572726f72223a7b22636f6465223a2d33323730302c226d657373616765223a225061727365206572726f72227d2c226964223a6e756c6c7d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-peer-refusal-of-a-call",
+      "op": "peer_refusal",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226572726f72223a7b22636f6465223a2d33323730302c226d657373616765223a225061727365206572726f72227d2c226964223a317d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-peer-refusal-without-id",
+      "op": "peer_refusal",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226572726f72223a7b22636f6465223a2d33323730302c226d657373616765223a225061727365206572726f72227d7d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-peer-refusal-result",
+      "op": "peer_refusal",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c22726573756c74223a312c226964223a6e756c6c7d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-peer-refusal-result-and-error",
+      "op": "peer_refusal",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c22726573756c74223a312c226572726f72223a7b22636f6465223a2d33323730302c226d657373616765223a2278227d2c226964223a6e756c6c7d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-peer-refusal-without-message",
+      "op": "peer_refusal",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226572726f72223a7b22636f6465223a2d33323730307d2c226964223a6e756c6c7d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-peer-refusal-other-version",
+      "op": "peer_refusal",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22312e30222c226572726f72223a7b22636f6465223a2d33323730302c226d657373616765223a2278227d2c226964223a6e756c6c7d",
+      "expect": "reject"
+    },
+    {
+      "id": "envelope-jsonrpc/reject-peer-refusal-repeated-id",
+      "op": "peer_refusal",
+      "input": {
+        "envelope": "jsonrpc@1"
+      },
+      "bytes": "7b226a736f6e727063223a22322e30222c226572726f72223a7b22636f6465223a2d33323730302c226d657373616765223a2278227d2c226964223a6e756c6c2c226964223a6e756c6c7d",
+      "expect": "reject"
+    }
+  ]
+}

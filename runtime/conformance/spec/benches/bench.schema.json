@@ -1,226 +1,6 @@
 {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "$defs": {
-        "Comline2Bench": {
-            "type": "object",
-            "description": "`comline2.json`: the `comline@2` handshake's hello.",
-            "additionalProperties": false,
-            "properties": {
-                "$schema": {
-                    "type": "string"
-                },
-                "hello": {
-                    "$ref": "#/$defs/Comline2Hello"
-                },
-                "ops": {
-                    "type": "array",
-                    "items": {
-                        "enum": [
-                            "encode",
-                            "decode",
-                            "answer"
-                        ]
-                    }
-                }
-            },
-            "required": [
-                "hello",
-                "ops"
-            ]
-        },
-        "Comline2Hello": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-                "encodings": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "properties": {
-                            "kind": {
-                                "enum": [
-                                    "format",
-                                    "framing",
-                                    "handshake"
-                                ]
-                            },
-                            "param_hash": {
-                                "$ref": "#/$defs/Hash128"
-                            }
-                        },
-                        "required": [
-                            "kind",
-                            "param_hash"
-                        ]
-                    }
-                },
-                "exchange": {
-                    "enum": [
-                        "offer",
-                        "symmetric"
-                    ]
-                },
-                "package_id": {
-                    "$ref": "#/$defs/Hash128"
-                },
-                "protocols": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "properties": {
-                            "functions": {
-                                "type": "array",
-                                "items": {
-                                    "allOf": [
-                                        {
-                                            "type": "number"
-                                        },
-                                        {
-                                            "type": "integer",
-                                            "maximum": 65535,
-                                            "minimum": 0
-                                        }
-                                    ]
-                                }
-                            },
-                            "line": {
-                                "$ref": "#/$defs/Comline2Release"
-                            },
-                            "number": {
-                                "allOf": [
-                                    {
-                                        "type": "number"
-                                    },
-                                    {
-                                        "type": "integer",
-                                        "maximum": 65535,
-                                        "minimum": 0
-                                    }
-                                ]
-                            },
-                            "shape_hash": {
-                                "$ref": "#/$defs/Hash128"
-                            }
-                        },
-                        "required": [
-                            "functions",
-                            "line",
-                            "number",
-                            "shape_hash"
-                        ]
-                    }
-                },
-                "version": {
-                    "$ref": "#/$defs/Comline2Version"
-                }
-            },
-            "required": [
-                "encodings",
-                "exchange",
-                "package_id",
-                "protocols",
-                "version"
-            ]
-        },
-        "Comline2Release": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-                "major": {
-                    "allOf": [
-                        {
-                            "type": "number"
-                        },
-                        {
-                            "type": "integer",
-                            "maximum": 4294967295,
-                            "minimum": 0
-                        }
-                    ]
-                },
-                "minor": {
-                    "allOf": [
-                        {
-                            "type": "number"
-                        },
-                        {
-                            "type": "integer",
-                            "maximum": 4294967295,
-                            "minimum": 0
-                        }
-                    ]
-                },
-                "patch": {
-                    "allOf": [
-                        {
-                            "type": "number"
-                        },
-                        {
-                            "type": "integer",
-                            "maximum": 4294967295,
-                            "minimum": 0
-                        }
-                    ]
-                }
-            },
-            "required": [
-                "major",
-                "minor",
-                "patch"
-            ]
-        },
-        "Comline2Version": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-                "major": {
-                    "allOf": [
-                        {
-                            "type": "number"
-                        },
-                        {
-                            "type": "integer",
-                            "maximum": 4294967295,
-                            "minimum": 0
-                        }
-                    ]
-                },
-                "minor": {
-                    "allOf": [
-                        {
-                            "type": "number"
-                        },
-                        {
-                            "type": "integer",
-                            "maximum": 4294967295,
-                            "minimum": 0
-                        }
-                    ]
-                },
-                "patch": {
-                    "allOf": [
-                        {
-                            "type": "number"
-                        },
-                        {
-                            "type": "integer",
-                            "maximum": 4294967295,
-                            "minimum": 0
-                        }
-                    ]
-                },
-                "pre": {
-                    "type": "string"
-                }
-            },
-            "required": [
-                "major",
-                "minor",
-                "patch"
-            ]
-        },
         "Connection": {
             "type": "object",
             "description": "`connection.json`: one connection step, a call and its reply.",
@@ -254,11 +34,11 @@
                         "name"
                     ]
                 },
-                "format": {
-                    "$ref": "#/$defs/EncodingName"
+                "envelope": {
+                    "$ref": "#/$defs/WireName"
                 },
-                "framing": {
-                    "$ref": "#/$defs/EncodingName"
+                "format": {
+                    "$ref": "#/$defs/WireName"
                 },
                 "params": {
                     "type": "string",
@@ -296,52 +76,26 @@
             },
             "required": [
                 "call",
+                "envelope",
                 "format",
-                "framing",
                 "params",
                 "protocol",
                 "reply"
             ]
         },
-        "EncodingName": {
-            "type": "string",
-            "description": "A wire format's or a framing's name, versioned or not, namespaced or not.",
-            "pattern": "^[a-z0-9._-]+(@[0-9]+)?$"
-        },
-        "Formats": {
+        "Envelopes": {
             "type": "object",
-            "description": "`formats.json`: encode and decode, per format, per shape.",
+            "description": "`envelopes.json`: envelope encode and decode, per envelope, per payload size.",
             "additionalProperties": false,
             "properties": {
                 "$schema": {
                     "type": "string"
                 },
-                "formats": {
-                    "type": "array",
-                    "description": "The formats each shape is measured in",
-                    "items": {
-                        "$ref": "#/$defs/EncodingName"
-                    }
-                },
-                "shapes": {
+                "envelopes": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/$defs/Shape"
+                        "$ref": "#/$defs/WireName"
                     }
-                }
-            },
-            "required": [
-                "formats",
-                "shapes"
-            ]
-        },
-        "Framings": {
-            "type": "object",
-            "description": "`framings.json`: framing encode and decode, per framing, per payload size.",
-            "additionalProperties": false,
-            "properties": {
-                "$schema": {
-                    "type": "string"
                 },
                 "frame": {
                     "type": "object",
@@ -355,7 +109,7 @@
                             "type": "string"
                         },
                         "protocol": {
-                            "description": "The protocol number, in the framings whose reply carries one\n(`datagram@2`, `datagram@3`); the others ignore it",
+                            "description": "The protocol number, in the envelopes whose reply carries one\n(`comline.call@2`, `comline.call@3`); the others ignore it",
                             "allOf": [
                                 {
                                     "type": "number"
@@ -378,12 +132,6 @@
                         "request_id"
                     ]
                 },
-                "framings": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/$defs/EncodingName"
-                    }
-                },
                 "payload_sizes": {
                     "type": "array",
                     "items": {
@@ -400,9 +148,36 @@
                 }
             },
             "required": [
+                "envelopes",
                 "frame",
-                "framings",
                 "payload_sizes"
+            ]
+        },
+        "Formats": {
+            "type": "object",
+            "description": "`formats.json`: encode and decode, per format, per shape.",
+            "additionalProperties": false,
+            "properties": {
+                "$schema": {
+                    "type": "string"
+                },
+                "formats": {
+                    "type": "array",
+                    "description": "The formats each shape is measured in",
+                    "items": {
+                        "$ref": "#/$defs/WireName"
+                    }
+                },
+                "shapes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/Shape"
+                    }
+                }
+            },
+            "required": [
+                "formats",
+                "shapes"
             ]
         },
         "Generate": {
@@ -466,6 +241,226 @@
                 "ops"
             ]
         },
+        "Handshake2Bench": {
+            "type": "object",
+            "description": "`handshake2.json`: the `comline.handshake@2` handshake's hello.",
+            "additionalProperties": false,
+            "properties": {
+                "$schema": {
+                    "type": "string"
+                },
+                "hello": {
+                    "$ref": "#/$defs/Handshake2Hello"
+                },
+                "ops": {
+                    "type": "array",
+                    "items": {
+                        "enum": [
+                            "encode",
+                            "decode",
+                            "answer"
+                        ]
+                    }
+                }
+            },
+            "required": [
+                "hello",
+                "ops"
+            ]
+        },
+        "Handshake2Hello": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "exchange": {
+                    "enum": [
+                        "offer",
+                        "symmetric"
+                    ]
+                },
+                "package_id": {
+                    "$ref": "#/$defs/Hash128"
+                },
+                "protocols": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "functions": {
+                                "type": "array",
+                                "items": {
+                                    "allOf": [
+                                        {
+                                            "type": "number"
+                                        },
+                                        {
+                                            "type": "integer",
+                                            "maximum": 65535,
+                                            "minimum": 0
+                                        }
+                                    ]
+                                }
+                            },
+                            "line": {
+                                "$ref": "#/$defs/Handshake2Release"
+                            },
+                            "number": {
+                                "allOf": [
+                                    {
+                                        "type": "number"
+                                    },
+                                    {
+                                        "type": "integer",
+                                        "maximum": 65535,
+                                        "minimum": 0
+                                    }
+                                ]
+                            },
+                            "shape_hash": {
+                                "$ref": "#/$defs/Hash128"
+                            }
+                        },
+                        "required": [
+                            "functions",
+                            "line",
+                            "number",
+                            "shape_hash"
+                        ]
+                    }
+                },
+                "version": {
+                    "$ref": "#/$defs/Handshake2Version"
+                },
+                "wire": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "kind": {
+                                "enum": [
+                                    "format",
+                                    "envelope",
+                                    "handshake"
+                                ]
+                            },
+                            "param_hash": {
+                                "$ref": "#/$defs/Hash128"
+                            }
+                        },
+                        "required": [
+                            "kind",
+                            "param_hash"
+                        ]
+                    }
+                }
+            },
+            "required": [
+                "exchange",
+                "package_id",
+                "protocols",
+                "version",
+                "wire"
+            ]
+        },
+        "Handshake2Release": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "major": {
+                    "allOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "integer",
+                            "maximum": 4294967295,
+                            "minimum": 0
+                        }
+                    ]
+                },
+                "minor": {
+                    "allOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "integer",
+                            "maximum": 4294967295,
+                            "minimum": 0
+                        }
+                    ]
+                },
+                "patch": {
+                    "allOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "integer",
+                            "maximum": 4294967295,
+                            "minimum": 0
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "major",
+                "minor",
+                "patch"
+            ]
+        },
+        "Handshake2Version": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "major": {
+                    "allOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "integer",
+                            "maximum": 4294967295,
+                            "minimum": 0
+                        }
+                    ]
+                },
+                "minor": {
+                    "allOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "integer",
+                            "maximum": 4294967295,
+                            "minimum": 0
+                        }
+                    ]
+                },
+                "patch": {
+                    "allOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "integer",
+                            "maximum": 4294967295,
+                            "minimum": 0
+                        }
+                    ]
+                },
+                "pre": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "major",
+                "minor",
+                "patch"
+            ]
+        },
         "HandshakeFrame": {
             "type": "object",
             "description": "names unhashed",
@@ -483,7 +478,7 @@
                         }
                     ]
                 },
-                "framing": {
+                "envelope": {
                     "type": "string"
                 },
                 "ir_hash": {
@@ -495,7 +490,7 @@
             },
             "required": [
                 "capabilities",
-                "framing",
+                "envelope",
                 "ir_hash",
                 "wire_format"
             ]
@@ -1386,6 +1381,11 @@
                     }
                 }
             ]
+        },
+        "WireName": {
+            "type": "string",
+            "description": "A wire format's or an envelope's name, versioned or not, namespaced or not.",
+            "pattern": "^[a-z0-9._-]+(@[0-9]+)?$"
         }
     },
     "description": "One file of `benches/`: the work every runtime's benchmarks measure.",
@@ -1394,13 +1394,13 @@
             "$ref": "#/$defs/Formats"
         },
         {
-            "$ref": "#/$defs/Framings"
+            "$ref": "#/$defs/Envelopes"
         },
         {
             "$ref": "#/$defs/Handshake"
         },
         {
-            "$ref": "#/$defs/Comline2Bench"
+            "$ref": "#/$defs/Handshake2Bench"
         },
         {
             "$ref": "#/$defs/Connection"

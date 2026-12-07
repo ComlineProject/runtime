@@ -5,11 +5,11 @@ use crate::{
     COMLINE_BUFFER_TOO_SMALL, COMLINE_ERR_INVALID_ARGUMENT, COMLINE_HANDSHAKE_LEN, COMLINE_OK,
 };
 use comline_runtime::contract::{
-    name_hash, HandshakeFrame, MethodName, SliceBuf, FRAMING_DATAGRAM2, FRAMING_DATAGRAM3,
-    FRAMING_JSONRPC, HANDSHAKE_COMLINE, HANDSHAKE_COMLINE2, HANDSHAKE_NONE,
+    name_hash, HandshakeFrame, MethodName, SliceBuf, ENVELOPE_CALL2, ENVELOPE_CALL3,
+    ENVELOPE_JSONRPC, HANDSHAKE_1, HANDSHAKE_2, HANDSHAKE_NONE,
 };
 
-/// The FNV-1a-64 hash of an encoding name (UTF-8), as the handshake carries
+/// The FNV-1a-64 hash of a wire name (UTF-8), as the handshake carries
 /// it, into `*hash`.
 ///
 /// # Safety
@@ -34,9 +34,9 @@ pub unsafe extern "C" fn comline_name_hash(
     })
 }
 
-/// Write a `comline@1` handshake frame (31 bytes, no length prefix), for a
+/// Write a `comline.handshake@1` handshake frame (31 bytes, no length prefix), for a
 /// host that runs the handshake itself. The names are UTF-8 and any name
-/// is taken, `datagram@1` included; they are hashed into the frame.
+/// is taken, `comline.call@1` included; they are hashed into the frame.
 ///
 /// Errors: `COMLINE_BUFFER_TOO_SMALL` (`*written` = 31),
 /// `COMLINE_ERR_INVALID_ARGUMENT`.
@@ -50,8 +50,8 @@ pub unsafe extern "C" fn comline_handshake_encode(
     ir_hash: u64,
     wire_format: *const u8,
     wire_format_len: usize,
-    framing: *const u8,
-    framing_len: usize,
+    envelope: *const u8,
+    envelope_len: usize,
     capabilities: u32,
     out: *mut u8,
     cap: usize,
@@ -60,22 +60,22 @@ pub unsafe extern "C" fn comline_handshake_encode(
     guarded(|| {
         if !disjoint!(
             writes [(out, cap), (written, 1)],
-            reads [(wire_format, wire_format_len), (framing, framing_len)]
+            reads [(wire_format, wire_format_len), (envelope, envelope_len)]
         ) {
             return COMLINE_ERR_INVALID_ARGUMENT;
         }
         // SAFETY: the caller's contract.
-        let (Some(wire_format), Some(framing), Some(out), Some(written)) = (unsafe {
+        let (Some(wire_format), Some(envelope), Some(out), Some(written)) = (unsafe {
             (
                 text(wire_format, wire_format_len),
-                text(framing, framing_len),
+                text(envelope, envelope_len),
                 output(out, cap),
                 written.as_mut(),
             )
         }) else {
             return COMLINE_ERR_INVALID_ARGUMENT;
         };
-        let frame = HandshakeFrame::new(ir_hash, wire_format, framing, capabilities);
+        let frame = HandshakeFrame::new(ir_hash, wire_format, envelope, capabilities);
         let mut buf = SliceBuf::new(out);
         frame.encode(&mut buf);
         if buf.overflowed() {
@@ -87,10 +87,10 @@ pub unsafe extern "C" fn comline_handshake_encode(
     })
 }
 
-/// Check a peer's `comline@1` handshake frame against ours, for a host that
+/// Check a peer's `comline.handshake@1` handshake frame against ours, for a host that
 /// runs the handshake itself. `ours` is our frame as
 /// `comline_handshake_encode` wrote it. `COMLINE_OK` when they agree on
-/// schema, wire format and framing (capability bits may differ);
+/// schema, wire format and envelope (capability bits may differ);
 /// `COMLINE_ERR_HANDSHAKE` when they don't, or `peer` doesn't parse. As in
 /// the core, bytes after the 31-byte frame are ignored (runtime#33).
 ///
@@ -136,7 +136,7 @@ pub unsafe extern "C" fn comline_handshake_check(
                 *out = comline_handshake {
                     ir_hash: frame.ir_hash,
                     wire_format: frame.wire_format,
-                    framing: frame.framing,
+                    envelope: frame.envelope,
                     capabilities: frame.capabilities,
                     _reserved: 0,
                 };
@@ -149,12 +149,12 @@ pub unsafe extern "C" fn comline_handshake_check(
     })
 }
 
-/// 1 when this library carries the named framing or handshake (UTF-8) on a
-/// connection, 0 otherwise: `datagram@2`, `datagram@3`, `jsonrpc@1`,
-/// `comline@1`, `comline@2`, `none`.
-/// A binding checks a schema's `@framing` here at setup, not at the first
+/// 1 when this library carries the named envelope or handshake (UTF-8) on a
+/// connection, 0 otherwise: `comline.call@2`, `comline.call@3`, `jsonrpc@1`,
+/// `comline.handshake@1`, `comline.handshake@2`, `none`.
+/// A binding checks a schema's `@envelope` here at setup, not at the first
 /// frame. Wire formats are the host's codecs, so none is listed; the
-/// lockstep `datagram@1` has no connection form and is 0.
+/// lockstep `comline.call@1` has no connection form and is 0.
 ///
 /// # Safety
 /// `name` is null or readable for `len`.
@@ -166,11 +166,11 @@ pub unsafe extern "C" fn comline_supports(name: *const u8, len: usize) -> u8 {
         u8::from(matches!(
             name,
             Some(
-                FRAMING_DATAGRAM2
-                    | FRAMING_DATAGRAM3
-                    | FRAMING_JSONRPC
-                    | HANDSHAKE_COMLINE
-                    | HANDSHAKE_COMLINE2
+                ENVELOPE_CALL2
+                    | ENVELOPE_CALL3
+                    | ENVELOPE_JSONRPC
+                    | HANDSHAKE_1
+                    | HANDSHAKE_2
                     | HANDSHAKE_NONE
             )
         ))

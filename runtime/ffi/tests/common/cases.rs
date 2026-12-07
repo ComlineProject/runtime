@@ -11,7 +11,7 @@
 
 #![allow(dead_code)]
 
-use comline_runtime::handshake::comline2::{
+use comline_runtime::handshake::v2::{
     Exchange, Hash128, Hello, Message, Negotiated, PackageVersion, Params, Protocol, ProtocolState,
     Release,
 };
@@ -21,27 +21,27 @@ pub use comline_runtime_conformance::hex;
 use comline_runtime_conformance::{
     encode_as, Framed, Input, NegotiateIn, NegotiateResult, Reply, RequestIn, Step, Vectors, Wire,
 };
-use comline_runtime_ffi::{COMLINE_ENVELOPE_ERR, COMLINE_ENVELOPE_FAULT, COMLINE_ENVELOPE_OK};
+use comline_runtime_ffi::{COMLINE_OUTCOME_ERR, COMLINE_OUTCOME_FAULT, COMLINE_OUTCOME_OK};
 
 /// The files with cases on the ABI: every one a `comline_connection` or a
-/// free function can do, and `framing-datagram`, whose cases are listed to
-/// show the ABI refuses `datagram@1`.
+/// free function can do, and `envelope-call1`, whose cases are listed to
+/// show the ABI refuses `comline.call@1`.
 pub const FILES: [&str; 8] = [
     "name-hash",
-    "handshake",
-    "handshake-comline2",
-    "envelope",
-    "framing-datagram",
-    "framing-datagram2",
-    "framing-datagram3",
-    "framing-jsonrpc",
+    "handshake-1",
+    "handshake-2",
+    "outcome",
+    "envelope-call1",
+    "envelope-call2",
+    "envelope-call3",
+    "envelope-jsonrpc",
 ];
 
 /// The largest request id a connection is driven to by spending ids.
 pub const DRIVABLE: u64 = 1_000;
 
-/// A `datagram@2` reply's header for protocol 0, request 0: what an
-/// envelope is the tail of.
+/// A `comline.call@2` reply's header for protocol 0, request 0: what an
+/// outcome is the tail of.
 pub const REPLY_HEADER: [u8; 10] = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
 /// The vectors, compiled in rather than read at run time, so the replay
@@ -57,13 +57,13 @@ pub fn vectors(feature: &str) -> Vectors {
     }
     const FILES_TEXT: [(&str, &str); 8] = [
         file!("name-hash"),
-        file!("handshake"),
-        file!("handshake-comline2"),
-        file!("envelope"),
-        file!("framing-datagram"),
-        file!("framing-datagram2"),
-        file!("framing-datagram3"),
-        file!("framing-jsonrpc"),
+        file!("handshake-1"),
+        file!("handshake-2"),
+        file!("outcome"),
+        file!("envelope-call1"),
+        file!("envelope-call2"),
+        file!("envelope-call3"),
+        file!("envelope-jsonrpc"),
     ];
     let (_, text) = FILES_TEXT
         .iter()
@@ -72,14 +72,14 @@ pub fn vectors(feature: &str) -> Vectors {
     serde_json::from_str(text).unwrap_or_else(|e| panic!("{feature}: {e}"))
 }
 
-/// The framing a `request` or `response` input names.
-pub fn framing_of(input: &Input) -> Option<&str> {
+/// The envelope a `request` or `response` input names.
+pub fn envelope_of(input: &Input) -> Option<&str> {
     match input {
-        Input::Request(Framed::Full(i)) => Some(&i.framing),
-        Input::Response(Framed::Full(i)) => Some(&i.framing),
-        Input::Request(Framed::Selector { framing })
-        | Input::Response(Framed::Selector { framing }) => Some(framing),
-        Input::PeerRefusal(i) => Some(&i.framing),
+        Input::Request(Framed::Full(i)) => Some(&i.envelope),
+        Input::Response(Framed::Full(i)) => Some(&i.envelope),
+        Input::Request(Framed::Selector { envelope })
+        | Input::Response(Framed::Selector { envelope }) => Some(envelope),
+        Input::PeerRefusal(i) => Some(&i.envelope),
         _ => None,
     }
 }
@@ -90,12 +90,12 @@ pub fn params_of(input: &RequestIn) -> Result<Vec<u8>, String> {
         .ok_or_else(|| format!("params in {} don't encode", input.format))
 }
 
-/// `(envelope, error_id, body)` from an `envelope` / `response` input.
+/// `(outcome, error_id, body)` from an `outcome` / `response` input.
 pub fn reply_of(reply: &Reply) -> (u8, u16, Vec<u8>) {
     match reply {
-        Reply::Ok { payload } => (COMLINE_ENVELOPE_OK, 0, payload.0.clone()),
-        Reply::Err { id, body } => (COMLINE_ENVELOPE_ERR, *id, body.0.clone()),
-        Reply::Fault => (COMLINE_ENVELOPE_FAULT, 0, Vec::new()),
+        Reply::Ok { payload } => (COMLINE_OUTCOME_OK, 0, payload.0.clone()),
+        Reply::Err { id, body } => (COMLINE_OUTCOME_ERR, *id, body.0.clone()),
+        Reply::Fault => (COMLINE_OUTCOME_FAULT, 0, Vec::new()),
     }
 }
 
@@ -108,18 +108,18 @@ fn varint_len(n: u16) -> usize {
     }
 }
 
-/// `frame` with its request id set to `id`: the id field of a `datagram@2`
-/// or `datagram@3` request, or a JSON-RPC request's `id` member.
+/// `frame` with its request id set to `id`: the id field of a `comline.call@2`
+/// or `comline.call@3` request, or a JSON-RPC request's `id` member.
 pub fn with_request_id(
-    framing: &str,
+    envelope: &str,
     frame: &[u8],
     protocol: u16,
     call_id: u16,
     id: u64,
 ) -> Result<Vec<u8>, String> {
-    match framing {
-        "datagram@2" | "datagram@3" => {
-            let call = if framing == "datagram@2" {
+    match envelope {
+        "comline.call@2" | "comline.call@3" => {
+            let call = if envelope == "comline.call@2" {
                 2
             } else {
                 varint_len(call_id)
@@ -138,7 +138,7 @@ pub fn with_request_id(
     }
 }
 
-/// A `comline2_negotiate` case, as the connection replays it: set up with
+/// A `handshake2_negotiate` case, as the connection replays it: set up with
 /// these, `start`, feed `first` and send what it asks for when there is one, then
 /// feed the case's bytes: `reply` is what `start` then writes, and `outcome`
 /// ([`outcome_of`]) what the connection concluded.
@@ -219,7 +219,7 @@ fn leading_to(pending: &Negotiated) -> Result<(Hello, Hello), String> {
         exchange: Exchange::Symmetric,
         package_id: Hash128([1; 16]),
         version,
-        encodings: Vec::new(),
+        wire: Vec::new(),
         protocols: pending
             .protocols
             .iter()

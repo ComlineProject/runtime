@@ -208,7 +208,7 @@ fn malformed_line_does_not_stop_it() {
     assert!(good["bytes"].is_string(), "{good}");
 
     let version = reference.ask(r#"{"id": 3, "op": "version"}"#);
-    assert_eq!(version["version"]["protocol"], 1);
+    assert_eq!(version["version"]["protocol"], 2);
     reference.finish();
 }
 
@@ -218,8 +218,8 @@ fn malformed_line_does_not_stop_it() {
 fn session_runs_a_connection() {
     let mut reference = Reference::spawn();
 
-    // `datagram@2` frames, by hand. A reply: kind 1, protocol, request id
-    // (u64 LE), envelope (tag 0 ok, 1 err, 2 fault).
+    // `comline.call@2` frames, by hand. A reply: kind 1, protocol, request id
+    // (u64 LE), outcome (tag 0 ok, 1 err, 2 fault).
     let reply_ok = |id: u8, payload: &str| format!("0101{id:02x}0000000000000000{payload}");
     let events = json!([
         // Two nested calls and a one-way one: ids 0, 1, 2.
@@ -231,7 +231,7 @@ fn session_runs_a_connection() {
         // The peer calls this side meanwhile (protocol 1, call 5, id 7),
         // and this side answers it with an error.
         { "receive": "000105000700000000000000cc" },
-        { "reply": { "protocol": 1, "request_id": "7", "envelope": { "kind": "err", "id": 3, "body": "ee" } } },
+        { "reply": { "protocol": 1, "request_id": "7", "outcome": { "kind": "err", "id": 3, "body": "ee" } } },
         // The inner call's reply.
         { "receive": reply_ok(1, "11") },
         // The outer call times out; its late reply is stale.
@@ -248,7 +248,7 @@ fn session_runs_a_connection() {
         { "call": { "protocol": 0, "call_id": 1, "method": "again", "params": "" } },
     ]);
     let got = reference.ask(
-        &json!({ "id": "s", "op": "session", "input": { "framing": "datagram@2", "ordered": true, "events": events } })
+        &json!({ "id": "s", "op": "session", "input": { "envelope": "comline.call@2", "ordered": true, "events": events } })
             .to_string(),
     );
     assert_eq!(
@@ -257,15 +257,15 @@ fn session_runs_a_connection() {
             { "frame": "000102000000000000000000aa", "request_id": "0" },
             { "frame": "000103000100000000000000bb", "request_id": "1" },
             { "frame": "000104000200000000000000", "request_id": "2" },
-            { "error": "framing" },
+            { "error": "envelope" },
             { "event": { "request": { "protocol": 1, "call_id": 5, "request_id": "7", "one_way": false, "params": "cc" } } },
             { "frame": "01010700000000000000010300ee" },
-            { "event": { "reply": { "request_id": "1", "envelope": { "kind": "ok", "payload": "11" } } } },
+            { "event": { "reply": { "request_id": "1", "outcome": { "kind": "ok", "payload": "11" } } } },
             {},
             { "event": "stale" },
             { "event": "stale" },
             { "event": "stale" },
-            { "error": "framing" },
+            { "error": "envelope" },
             {},
             { "frame": "000001000300000000000000", "request_id": "3" },
         ] })
@@ -282,10 +282,10 @@ fn session_runs_a_connection() {
         { "receive": hex(r#"{"jsonrpc":"2.0","error":{"code":-32603,"message":"Internal error"},"id":0}"#) },
         { "receive": hex(r#"{"jsonrpc":"2.0","result":null,"id":0}"#) },
         { "receive": hex(r#"{"jsonrpc":"2.0","method":"chat.Chat/send","params":{"x":1}}"#) },
-        { "reply": { "protocol": 0, "request_id": "5", "envelope": { "kind": "ok", "payload": hex("true") } } },
+        { "reply": { "protocol": 0, "request_id": "5", "outcome": { "kind": "ok", "payload": hex("true") } } },
     ]);
     let got = reference.ask(
-        &json!({ "id": "j", "op": "session", "input": { "framing": "jsonrpc@1", "ordered": false, "events": events } })
+        &json!({ "id": "j", "op": "session", "input": { "envelope": "jsonrpc@1", "ordered": false, "events": events } })
             .to_string(),
     );
     assert_eq!(
@@ -294,21 +294,21 @@ fn session_runs_a_connection() {
             { "frame": hex(r#"{"jsonrpc":"2.0","method":"a","params":[1],"id":0}"#), "request_id": "0" },
             { "frame": hex(r#"{"jsonrpc":"2.0","method":"b","params":[1],"id":1}"#), "request_id": "1" },
             { "frame": hex(r#"{"jsonrpc":"2.0","method":"n","params":[1]}"#), "request_id": "2" },
-            { "event": { "reply": { "request_id": "1", "envelope": { "kind": "ok", "payload": hex("\"two\"") } } } },
-            { "event": { "reply": { "request_id": "0", "envelope": { "kind": "fault" } } } },
+            { "event": { "reply": { "request_id": "1", "outcome": { "kind": "ok", "payload": hex("\"two\"") } } } },
+            { "event": { "reply": { "request_id": "0", "outcome": { "kind": "fault" } } } },
             { "event": "stale" },
             { "event": { "request": { "method": "chat.Chat/send", "request_id": "0", "one_way": true, "params": hex(r#"{"x":1}"#) } } },
             { "frame": hex(r#"{"jsonrpc":"2.0","result":true,"id":5}"#) },
         ] })
     );
 
-    // A framing a connection can't use, and a malformed event.
+    // An envelope a connection can't use, and a malformed event.
     let got = reference.ask(
-        r#"{"id": 1, "op": "session", "input": {"framing": "datagram@1", "ordered": true, "events": []}}"#,
+        r#"{"id": 1, "op": "session", "input": {"envelope": "comline.call@1", "ordered": true, "events": []}}"#,
     );
     assert!(got["not_implemented"].is_string(), "{got}");
     let got = reference.ask(
-        r#"{"id": 2, "op": "session", "input": {"framing": "datagram@2", "ordered": true, "events": [{"receive": "zz"}]}}"#,
+        r#"{"id": 2, "op": "session", "input": {"envelope": "comline.call@2", "ordered": true, "events": [{"receive": "zz"}]}}"#,
     );
     assert!(got["error"].is_string(), "{got}");
     reference.finish();

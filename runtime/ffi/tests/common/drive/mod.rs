@@ -14,7 +14,7 @@
 //! **What a sequence is.** A [`Config`] for `comline_connection_new`, then
 //! [`Op`]s: this side's calls (`start`, `encode_request`, `encode_reply`,
 //! `abandon`, `is_waiting`), frames the peer sends (written by the core's
-//! framings, or raw bytes), byte flips in what the peer sent, and
+//! envelopes, or raw bytes), byte flips in what the peer sent, and
 //! deliveries, which hand queued bytes to `feed` in chunks (stream mode) or
 //! one message at a time (message mode).
 //!
@@ -42,11 +42,11 @@
 //!   `COMLINE_ERR_STATE`.
 //!
 //! **The reference** ([`Mode::Differential`]) does what the ABI promises
-//! from `State`, the connection framings and `HandshakeFrame` directly, the
+//! from `State`, the connection envelopes and `HandshakeFrame` directly, the
 //! way a Rust host would: sizes from encoding into a `Vec`, the stream
 //! prefix read by hand. Each call must give the same status, bytes,
 //! `*written`, request id, `*consumed` and event (kind, flags, ids,
-//! envelope, and spans at the same offsets). Where the ABI doesn't say
+//! outcome, and spans at the same offsets). Where the ABI doesn't say
 //! which of two refusals wins (a bad argument on a connection that isn't
 //! open, say), either is taken.
 
@@ -84,7 +84,7 @@ pub(super) const SENTINEL_BYTE: u8 = 0xa5;
 /// The settings `comline_connection_new` reads, any value allowed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
-    pub framing: Vec<u8>,
+    pub envelope: Vec<u8>,
     pub wire_format: Vec<u8>,
     pub ir_hash: u64,
     pub capabilities: u32,
@@ -133,7 +133,7 @@ pub enum Theirs {
     Raw(u64),
 }
 
-/// The peer's `comline@1` frame.
+/// The peer's `comline.handshake@1` frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hello {
     /// The names and schema this side has.
@@ -142,17 +142,17 @@ pub enum Hello {
     IrHash,
     /// Another wire format.
     WireFormat,
-    /// Another framing.
-    Framing,
+    /// Another envelope.
+    Envelope,
     /// An agreeing frame cut to `n % 31` bytes.
     Short(u8),
     /// An agreeing frame with `n` bytes after it, which are ignored.
     Trailing(u8),
 }
 
-/// A reply's envelope, as the peer writes it.
+/// A reply's outcome, as the peer writes it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PeerEnvelope {
+pub enum PeerOutcome {
     Ok,
     Err(u16),
     Fault,
@@ -172,11 +172,11 @@ pub enum Op {
         body: Vec<u8>,
         cap: Cap,
     },
-    /// `comline_connection_encode_reply`; `envelope` as it is.
+    /// `comline_connection_encode_reply`; `outcome` as it is.
     Answer {
         protocol: u16,
         to: Theirs,
-        envelope: u8,
+        outcome: u8,
         error_id: u16,
         body: Vec<u8>,
         cap: Cap,
@@ -201,7 +201,7 @@ pub enum Op {
     PeerReply {
         to: Ours,
         protocol: u16,
-        envelope: PeerEnvelope,
+        outcome: PeerOutcome,
         body: Vec<u8>,
     },
     /// The peer sends these bytes: as a frame (behind a length prefix in
@@ -290,18 +290,18 @@ pub const METHODS: [&str; 7] = [
 /// JSON texts, as `state_model.rs` has them, for bodies under `jsonrpc@1`.
 pub const JSON_TEXTS: [&str; 6] = ["null", "1", "\"x\"", "[1,2]", "{\"a\":true}", "-3.5"];
 
-pub const WIRE_FORMATS: [&str; 3] = ["packed@1", "json@1", "msgpack@1"];
+pub const WIRE_FORMATS: [&str; 3] = ["comline.packed@1", "json@1", "msgpack@1"];
 
 /// A connection for [`exchange`]: a handshake, room for two waiting calls.
-pub fn exchange_config(framing: &str, stream: u8) -> Config {
+pub fn exchange_config(envelope: &str, stream: u8) -> Config {
     Config {
-        framing: framing.as_bytes().to_vec(),
+        envelope: envelope.as_bytes().to_vec(),
         wire_format: b"json@1".to_vec(),
         ir_hash: 7,
         capabilities: 3,
         max_frame: 0,
         max_waiting: 2,
-        handshake: COMLINE_HANDSHAKE_COMLINE,
+        handshake: COMLINE_HANDSHAKE_V1,
         stream,
         unordered: 0,
         reserved: 0,
@@ -349,7 +349,7 @@ pub fn exchange() -> Vec<Op> {
         Op::Answer {
             protocol: 0,
             to: Theirs::Received(0),
-            envelope: COMLINE_ENVELOPE_ERR,
+            outcome: COMLINE_OUTCOME_ERR,
             error_id: 5,
             body: b"{}".to_vec(),
             cap: Cap::Plenty,
@@ -357,13 +357,13 @@ pub fn exchange() -> Vec<Op> {
         Op::PeerReply {
             to: Ours::Waiting(0),
             protocol: 1,
-            envelope: PeerEnvelope::Ok,
+            outcome: PeerOutcome::Ok,
             body: b"true".to_vec(),
         },
         Op::PeerReply {
             to: Ours::Spent(0),
             protocol: 1,
-            envelope: PeerEnvelope::Fault,
+            outcome: PeerOutcome::Fault,
             body: Vec::new(),
         },
         Op::Deliver(0),

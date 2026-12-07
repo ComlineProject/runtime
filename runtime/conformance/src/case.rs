@@ -13,9 +13,9 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value as Json;
 
-use comline_runtime::handshake::comline2::Message;
+use comline_runtime::handshake::v2::Message;
 
-use crate::comline2::NegotiateIn;
+use crate::handshake2::NegotiateIn;
 use crate::{decimal, Type, Value};
 
 /// Bytes as lowercase hex, in vectors.
@@ -68,7 +68,7 @@ impl<'de> Deserialize<'de> for Hex {
 pub struct Case {
     pub id: String,
     /// The operation and its input; for a rejection, only what selects the
-    /// decoder (a framing's name).
+    /// decoder (an envelope's name).
     pub input: Input,
     pub bytes: Hex,
     pub expect: Expect,
@@ -143,28 +143,28 @@ impl From<Case> for CaseWire {
 pub enum Op {
     /// `{name}` → the hash, 8 bytes little-endian. Encode only.
     NameHash,
-    /// `{ir_hash, wire_format, framing, capabilities}`, names unhashed.
+    /// `{ir_hash, wire_format, envelope, capabilities}`, names unhashed.
     Handshake,
-    /// `{ir_hash, wire_format, framing, capabilities}`, one end's own
-    /// declaration (`comline@1`'s), and `bytes`, the frame its peer sent.
+    /// `{ir_hash, wire_format, envelope, capabilities}`, one end's own
+    /// declaration (`comline.handshake@1`'s), and `bytes`, the frame its peer sent.
     /// Decoding checks the peer's frame against the input: it's accepted,
     /// and gives the input back, when the schema fingerprint, format and
-    /// framing agree (capability bits may differ), and refused otherwise.
+    /// envelope agree (capability bits may differ), and refused otherwise.
     /// Decode only. A handshake profile's facts are about this.
     HandshakeCheck,
     /// A [`Reply`].
-    Envelope,
-    /// `{framing}`, and `bytes`, a frame that isn't a response to any one
+    Outcome,
+    /// `{envelope}`, and `bytes`, a frame that isn't a response to any one
     /// call: the peer saying it couldn't read a request (JSON-RPC's error with
     /// a `null` id). Decoding accepts it and gives the input back. Decode only.
     PeerRefusal,
-    /// `{framing, call_id, method, request_id, format, params}`. Decoding
-    /// yields the call (the id for datagram framing, the method for
-    /// JSON-RPC), the request id, and `params` encoded in `format`. A framing
-    /// that carries the protocol (`datagram@2`) has a `protocol` number too.
+    /// `{envelope, call_id, method, request_id, format, params}`. Decoding
+    /// yields the call (the id for `comline.call` envelope, the method for
+    /// JSON-RPC), the request id, and `params` encoded in `format`. An envelope
+    /// that carries the protocol (`comline.call@2`) has a `protocol` number too.
     Request,
-    /// `{framing, request_id}` and a [`Reply`], plus `protocol` for a
-    /// framing that carries it.
+    /// `{envelope, request_id}` and a [`Reply`], plus `protocol` for a
+    /// envelope that carries it.
     Response,
     /// `{format, value}` → the encoded value. Encode only.
     Encode,
@@ -186,18 +186,18 @@ pub enum Op {
     /// incomplete. A rejection's bytes declare a frame over `max`; its
     /// input is `{max}`.
     StreamSplit,
-    /// A `comline@2` message, `{"type": "hello" | "answer" | "verdict",
-    /// "message": {...}}`, as `comline_runtime::handshake::comline2::Message`
+    /// A `comline.handshake@2` message, `{"type": "hello" | "answer" | "verdict",
+    /// "message": {...}}`, as `comline_runtime::handshake::v2::Message`
     /// serialises it. Encode and decode.
-    Comline2Message,
-    /// One `comline@2` negotiation step, `{step, side, params, local,
+    Handshake2Message,
+    /// One `comline.handshake@2` negotiation step, `{step, side, params, local,
     /// pending, reply, result}`, and `bytes`, the message the peer sent.
     /// Decoding runs the step and gives the input back when its `reply` (the
     /// message this end sends, or `null`) and `result` (`{"accepted":
     /// {...}}` or `{"refused": {reason, side, protocol}}`) are what the
-    /// runtime concludes. Decode only. `comline@2`'s profile facts are
+    /// runtime concludes. Decode only. `comline.handshake@2`'s profile facts are
     /// about this.
-    Comline2Negotiate,
+    Handshake2Negotiate,
     /// `{format, type, min, max, witnesses}`: how many bytes `type` takes in
     /// `format`, at least `min` and at most `max` (`null`: no bound), and
     /// values that write to the ends of that, each with its `bytes`. A case
@@ -227,7 +227,7 @@ impl Op {
     pub fn decode_only(self) -> bool {
         matches!(
             self,
-            Op::Decode | Op::HandshakeCheck | Op::Comline2Negotiate | Op::PeerRefusal
+            Op::Decode | Op::HandshakeCheck | Op::Handshake2Negotiate | Op::PeerRefusal
         )
     }
 }
@@ -261,7 +261,7 @@ impl Compare {
     }
 }
 
-/// A response's outcome, as `envelope` and `response` inputs carry it.
+/// A response's outcome, as `outcome` and `response` inputs carry it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Reply {
@@ -281,7 +281,7 @@ pub enum Input {
     Handshake(Option<HandshakeIn>),
     HandshakeCheck(HandshakeIn),
     /// `None` for a rejection, which only decodes.
-    Envelope(Option<Reply>),
+    Outcome(Option<Reply>),
     Request(Framed<RequestIn>),
     Response(Framed<ResponseIn>),
     PeerRefusal(PeerRefusalIn),
@@ -290,8 +290,8 @@ pub enum Input {
     StreamPrefix(StreamPrefixIn),
     StreamSplit(StreamSplit),
     /// `None` for a rejection, which only decodes.
-    Comline2Message(Option<Message>),
-    Comline2Negotiate(NegotiateIn),
+    Handshake2Message(Option<Message>),
+    Handshake2Negotiate(NegotiateIn),
     Size(SizeIn),
 }
 
@@ -301,7 +301,7 @@ impl Input {
             Input::NameHash(_) => Op::NameHash,
             Input::Handshake(_) => Op::Handshake,
             Input::HandshakeCheck(_) => Op::HandshakeCheck,
-            Input::Envelope(_) => Op::Envelope,
+            Input::Outcome(_) => Op::Outcome,
             Input::Request(_) => Op::Request,
             Input::Response(_) => Op::Response,
             Input::PeerRefusal(_) => Op::PeerRefusal,
@@ -309,8 +309,8 @@ impl Input {
             Input::Decode(_) => Op::Decode,
             Input::StreamPrefix(_) => Op::StreamPrefix,
             Input::StreamSplit(_) => Op::StreamSplit,
-            Input::Comline2Message(_) => Op::Comline2Message,
-            Input::Comline2Negotiate(_) => Op::Comline2Negotiate,
+            Input::Handshake2Message(_) => Op::Handshake2Message,
+            Input::Handshake2Negotiate(_) => Op::Handshake2Negotiate,
             Input::Size(_) => Op::Size,
         }
     }
@@ -326,10 +326,10 @@ impl Input {
             Op::NameHash => Input::NameHash(read(input)?),
             Op::Handshake => Input::Handshake(read(input)?),
             Op::HandshakeCheck => Input::HandshakeCheck(read(input)?),
-            Op::Envelope => Input::Envelope(read(input)?),
-            Op::Request if only_key(input, "framing") => Input::Request(read(input)?),
+            Op::Outcome => Input::Outcome(read(input)?),
+            Op::Request if only_key(input, "envelope") => Input::Request(read(input)?),
             Op::Request => Input::Request(Framed::Full(read(input)?)),
-            Op::Response if only_key(input, "framing") => Input::Response(read(input)?),
+            Op::Response if only_key(input, "envelope") => Input::Response(read(input)?),
             Op::Response => Input::Response(Framed::Full(read(input)?)),
             Op::PeerRefusal => Input::PeerRefusal(read(input)?),
             Op::Encode => Input::Encode(read(input)?),
@@ -337,8 +337,8 @@ impl Input {
             Op::StreamPrefix => Input::StreamPrefix(read(input)?),
             Op::StreamSplit if only_key(input, "max") => Input::StreamSplit(read(input)?),
             Op::StreamSplit => Input::StreamSplit(StreamSplit::Frames(read(input)?)),
-            Op::Comline2Message => Input::Comline2Message(read(input)?),
-            Op::Comline2Negotiate => Input::Comline2Negotiate(read(input)?),
+            Op::Handshake2Message => Input::Handshake2Message(read(input)?),
+            Op::Handshake2Negotiate => Input::Handshake2Negotiate(read(input)?),
             Op::Size => Input::Size(read(input)?),
         };
         if same_shape(input, &crate::to_json(&parsed)) {
@@ -383,20 +383,20 @@ fn same_shape(input: &Json, parsed: &Json) -> bool {
     }
 }
 
-/// A `request` or `response` input, or, for a rejection, only the framing
+/// A `request` or `response` input, or, for a rejection, only the envelope
 /// that selects the decoder.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Framed<T> {
     Full(T),
-    Selector { framing: String },
+    Selector { envelope: String },
 }
 
-/// A `peer_refusal` input: the framing that selects the decoder.
+/// A `peer_refusal` input: the envelope that selects the decoder.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PeerRefusalIn {
-    pub framing: String,
+    pub envelope: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -409,13 +409,13 @@ pub struct HandshakeIn {
     #[serde(with = "decimal")]
     pub ir_hash: u64,
     pub wire_format: String,
-    pub framing: String,
+    pub envelope: String,
     pub capabilities: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RequestIn {
-    pub framing: String,
+    pub envelope: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protocol: Option<u16>,
     pub call_id: u16,
@@ -436,7 +436,7 @@ fn is_false(b: &bool) -> bool {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ResponseIn {
-    pub framing: String,
+    pub envelope: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protocol: Option<u16>,
     #[serde(with = "decimal")]
@@ -612,22 +612,22 @@ mod tests {
         assert!(Input::parse(Op::NameHash, &json!({ "name": "x", "more": 1 })).is_err());
         assert!(Input::parse(Op::Decode, &json!({})).is_err());
         // A nested field, on a type with no `deny_unknown_fields`.
-        let reply = json!({ "framing": "f", "request_id": "1", "kind": "fault", "more": 1 });
+        let reply = json!({ "envelope": "f", "request_id": "1", "kind": "fault", "more": 1 });
         assert!(Input::parse(Op::Response, &reply).is_err());
         // A spelling the input wouldn't write back.
-        let reply = json!({ "framing": "f", "protocol": null, "request_id": "1", "kind": "fault" });
+        let reply = json!({ "envelope": "f", "protocol": null, "request_id": "1", "kind": "fault" });
         assert!(Input::parse(Op::Response, &reply).is_err());
-        let id = json!({ "framing": "f", "request_id": "01", "kind": "fault" });
+        let id = json!({ "envelope": "f", "request_id": "01", "kind": "fault" });
         assert!(Input::parse(Op::Response, &id).is_err());
     }
 
     #[test]
     fn a_rejection_input_is_only_what_selects_the_decoder() {
-        let selector = json!({ "framing": "f" });
+        let selector = json!({ "envelope": "f" });
         assert_eq!(
             Input::parse(Op::Request, &selector).unwrap(),
             Input::Request(Framed::Selector {
-                framing: "f".into()
+                envelope: "f".into()
             })
         );
         assert_eq!(
@@ -635,11 +635,11 @@ mod tests {
             Input::StreamSplit(StreamSplit::Limit { max: 2 })
         );
         assert_eq!(
-            Input::parse(Op::Envelope, &Json::Null).unwrap(),
-            Input::Envelope(None)
+            Input::parse(Op::Outcome, &Json::Null).unwrap(),
+            Input::Outcome(None)
         );
         // A malformed full input isn't taken for a selector.
-        assert!(Input::parse(Op::Request, &json!({ "framing": "f", "method": "m" })).is_err());
+        assert!(Input::parse(Op::Request, &json!({ "envelope": "f", "method": "m" })).is_err());
     }
 
     #[test]

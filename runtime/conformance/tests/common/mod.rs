@@ -92,7 +92,7 @@ fn derive_decode<T: DeserializeOwned>(format: &str, bytes: &[u8]) -> Option<T> {
     }
 }
 
-/// Decodes as the derive `T` would, then writes what it read as `packed@1`,
+/// Decodes as the derive `T` would, then writes what it read as `comline.packed@1`,
 /// which is positional and deterministic, so two decodes compare as bytes.
 fn derived<T: Serialize + DeserializeOwned>(format: &str, bytes: &[u8]) -> Option<Vec<u8>> {
     derive_decode::<T>(format, bytes).map(|value| encode(FORMAT_PACKED, &value))

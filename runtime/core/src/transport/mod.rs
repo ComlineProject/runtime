@@ -10,7 +10,7 @@
 //! ([`Transport::max_frame`]): by default
 //! [`DEFAULT_MAX_FRAME`] (16 MiB), the same in every Comline runtime, and
 //! configurable on each transport here (`with_max_frame`) up to what its
-//! framing can express.
+//! envelope can express.
 //! - Sending a frame over it is [`RuntimeError::FrameTooLarge`], with nothing
 //!   written: the transport keeps working.
 //! - Receiving one is [`RuntimeError::FrameTooLarge`] too, refused before

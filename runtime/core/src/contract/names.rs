@@ -1,40 +1,40 @@
-// Encoding names are versioned, `name@major`: a later `msgpack@2` must never
+// Wire names are versioned, `name@major`: a later `msgpack@2` must never
 // be mistaken for today's positional `msgpack@1`. The handshake hashes them,
-// so peers on different versions of an encoding refuse each other.
+// so peers on different versions of a format or envelope refuse each other.
 
-/// Name of the Comline datagram framing (`wire::encode_request` /
+/// Name of the `comline.call` envelope (`wire::encode_request` /
 /// `encode_response`). Pass it to [`HandshakeFrame::new`](crate::contract::HandshakeFrame::new).
-pub const FRAMING_DATAGRAM: &str = "datagram@1";
-/// Name of the Comline datagram framing with a request/reply kind and a
-/// protocol number (`contract::Datagram2Framing`), for a
+pub const ENVELOPE_CALL1: &str = "comline.call@1";
+/// Name of the `comline.call` envelope with a request/reply kind and a
+/// protocol number (`contract::Call2Envelope`), for a
 /// [`Connection`](crate::connection::Connection).
-pub const FRAMING_DATAGRAM2: &str = "datagram@2";
-/// Name of the datagram framing that addresses a call by its protocol's and
-/// function's wire numbers (`contract::Datagram3Framing`, `calls = by_id`).
-pub const FRAMING_DATAGRAM3: &str = "datagram@3";
+pub const ENVELOPE_CALL2: &str = "comline.call@2";
+/// Name of the `comline.call` envelope that addresses a call by its protocol's and
+/// function's wire numbers (`contract::Call3Envelope`, `calls = by_id`).
+pub const ENVELOPE_CALL3: &str = "comline.call@3";
 
-/// Name of the JSON-RPC 2.0 framing (`framing::JsonRpcFraming`).
-pub const FRAMING_JSONRPC: &str = "jsonrpc@1";
+/// Name of the JSON-RPC 2.0 envelope (`envelope::JsonRpcEnvelope`).
+pub const ENVELOPE_JSONRPC: &str = "jsonrpc@1";
 /// Name of the JSON wire format (`format::Json`).
 pub const FORMAT_JSON: &str = "json@1";
 /// Name of the MessagePack wire format (`format::MsgPack`).
 pub const FORMAT_MSGPACK: &str = "msgpack@1";
 /// Name of the packed wire format (`format::Packed`): fixed-width fields back
 /// to back, varint lengths. The default a package gets.
-pub const FORMAT_PACKED: &str = "packed@1";
+pub const FORMAT_PACKED: &str = "comline.packed@1";
 
 /// Name of Comline's own handshake, the fixed [`HandshakeFrame`](crate::contract::HandshakeFrame) each end sends
-/// (`handshake::ComlineHandshake`).
-pub const HANDSHAKE_COMLINE: &str = "comline@1";
-/// Name of the compatibility-checking handshake (`handshake::comline2::Comline2Handshake`,
+/// (`handshake::Handshake1`).
+pub const HANDSHAKE_1: &str = "comline.handshake@1";
+/// Name of the compatibility-checking handshake (`handshake::v2::Handshake2`,
 /// runtime#15): lines, shape hashes and wire numbers instead of an exact IR
 /// match.
-pub const HANDSHAKE_COMLINE2: &str = "comline@2";
+pub const HANDSHAKE_2: &str = "comline.handshake@2";
 /// Name of the official "no handshake" choice (`handshake::NoHandshake`): no
 /// frame, nothing checked. Unversioned, since there is nothing to evolve.
 pub const HANDSHAKE_NONE: &str = "none";
 
-/// 64-bit FNV-1a. Folds a wire-format / framing **name** into the fixed-size
+/// 64-bit FNV-1a. Folds a wire-format / envelope **name** into the fixed-size
 /// handshake without a central id registry — a user's add-on format picks a
 /// namespaced name (`"com.acme.myformat@1"`) and its hash won't collide with a
 /// built-in. Stable across platforms.

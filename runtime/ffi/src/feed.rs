@@ -1,15 +1,15 @@
 use crate::{
-    body_span, comline_connection, comline_event, comline_status, feed_comline2, input, name_span,
-    span_in, status_of, with_conn, COMLINE_ENVELOPE_ERR, COMLINE_ENVELOPE_FAULT,
-    COMLINE_ENVELOPE_OK, COMLINE_ERR_FRAME_TOO_LARGE, COMLINE_ERR_INVALID_ARGUMENT,
-    COMLINE_EVENT_CALL_BY_NAME, COMLINE_EVENT_HANDSHAKE_OK, COMLINE_EVENT_HAS_PROTOCOL,
-    COMLINE_EVENT_ONE_WAY, COMLINE_EVENT_REPLY, COMLINE_EVENT_REQUEST, COMLINE_EVENT_STALE,
-    COMLINE_NEED_MORE, COMLINE_OK,
+    body_span, comline_connection, comline_event, comline_status, feed_handshake2, input,
+    name_span, span_in, status_of, with_conn, COMLINE_ERR_FRAME_TOO_LARGE,
+    COMLINE_ERR_INVALID_ARGUMENT, COMLINE_EVENT_CALL_BY_NAME, COMLINE_EVENT_HANDSHAKE_OK,
+    COMLINE_EVENT_HAS_PROTOCOL, COMLINE_EVENT_ONE_WAY, COMLINE_EVENT_REPLY, COMLINE_EVENT_REQUEST,
+    COMLINE_EVENT_STALE, COMLINE_NEED_MORE, COMLINE_OK, COMLINE_OUTCOME_ERR, COMLINE_OUTCOME_FAULT,
+    COMLINE_OUTCOME_OK,
 };
 use comline_runtime::connection::Event;
 use comline_runtime::contract::stream::{self, Split};
-use comline_runtime::contract::{Datagram2Framing, Datagram3Framing, Envelope, RequestCall};
-use comline_runtime::framing::JsonRpcFraming;
+use comline_runtime::contract::{Call2Envelope, Call3Envelope, Outcome, RequestCall};
+use comline_runtime::envelope::JsonRpcEnvelope;
 
 /// Feed received bytes and get the event for the next frame. One frame per
 /// call.
@@ -23,11 +23,11 @@ use comline_runtime::framing::JsonRpcFraming;
 /// - **Message mode:** `in` is exactly one frame, and `*consumed` is its
 ///   length.
 ///
-/// On a `comline@1` connection the first frame is the peer's handshake:
+/// On a `comline.handshake@1` connection the first frame is the peer's handshake:
 /// `COMLINE_EVENT_HANDSHAKE_OK`, or `COMLINE_ERR_HANDSHAKE` and the
 /// connection closes.
 ///
-/// On a `comline@2` connection the first frames are the handshake's:
+/// On a `comline.handshake@2` connection the first frames are the handshake's:
 /// `COMLINE_EVENT_HANDSHAKE_CONTINUE` while it goes on,
 /// `COMLINE_EVENT_HANDSHAKE_OK` when it's done, or `COMLINE_ERR_REFUSED`
 /// (`comline_connection_refusal`). `COMLINE_EVENT_SEND` on any of them means
@@ -37,14 +37,14 @@ use comline_runtime::framing::JsonRpcFraming;
 ///
 /// After that, a frame is a request, a reply to a waiting call (which then
 /// waits no more), or a stale reply. A malformed frame is
-/// `COMLINE_ERR_FRAMING` with the frame consumed. In stream mode, a prefix
+/// `COMLINE_ERR_ENVELOPE` with the frame consumed. In stream mode, a prefix
 /// over `max_frame` is `COMLINE_ERR_FRAME_TOO_LARGE` and closes the
 /// connection.
 ///
-/// **What each framing reads:**
-/// - `datagram@2`: the protocol number (`COMLINE_EVENT_HAS_PROTOCOL`), the
+/// **What each envelope reads:**
+/// - `comline.call@2`: the protocol number (`COMLINE_EVENT_HAS_PROTOCOL`), the
 ///   `call_id` and the request id. It can't mark a call one-way.
-/// - `datagram@3`: the same, the protocol and `call_id` being wire numbers,
+/// - `comline.call@3`: the same, the protocol and `call_id` being wire numbers,
 ///   each written as a shortest-form varint.
 /// - `jsonrpc@1`: the method (`COMLINE_EVENT_CALL_BY_NAME`; with
 ///   `COMLINE_EVENT_NAME_ESCAPED` when the frame spelled it with escapes) and
@@ -56,7 +56,7 @@ use comline_runtime::framing::JsonRpcFraming;
 /// breaks the rule that nothing allocates after `comline_connection_new`.
 /// The JSON parser allocates for any refused frame, for a member name
 /// written with escapes, and for brackets nested three deep in the frame
-/// (`"params":[[1]]`, counting the frame's own `{`). `datagram@2` never
+/// (`"params":[[1]]`, counting the frame's own `{`). `comline.call@2` never
 /// allocates here.
 ///
 /// # Safety
@@ -120,8 +120,8 @@ pub(crate) fn feed(
     ev.frame = span_in(input, frame).expect("the frame is in the input");
 
     if !conn.received {
-        if conn.comline2.is_some() {
-            return feed_comline2(conn, frame, consumed, ev);
+        if conn.handshake2.is_some() {
+            return feed_handshake2(conn, frame, consumed, ev);
         }
         let ours = conn.ours.expect("only a handshake leaves `received` unset");
         return match ours.check_bytes(frame) {
@@ -138,7 +138,7 @@ pub(crate) fn feed(
         };
     }
 
-    let event = match with_framing!(conn.framing, |f| conn.state.receive(f, frame)) {
+    let event = match with_envelope!(conn.envelope, |f| conn.state.receive(f, frame)) {
         Ok(event) => event,
         Err(error) => return status_of(error),
     };
@@ -171,22 +171,22 @@ pub(crate) fn feed(
         }
         Event::Reply {
             request_id,
-            envelope,
+            outcome,
         } => {
             ev.kind = COMLINE_EVENT_REPLY;
             ev.request_id = request_id;
-            let body = match envelope {
-                Envelope::Ok(payload) => {
-                    ev.envelope = COMLINE_ENVELOPE_OK;
+            let body = match outcome {
+                Outcome::Ok(payload) => {
+                    ev.outcome = COMLINE_OUTCOME_OK;
                     Some(payload)
                 }
-                Envelope::Err { id, body } => {
-                    ev.envelope = COMLINE_ENVELOPE_ERR;
+                Outcome::Err { id, body } => {
+                    ev.outcome = COMLINE_OUTCOME_ERR;
                     ev.error_id = id;
                     Some(body)
                 }
-                Envelope::Fault => {
-                    ev.envelope = COMLINE_ENVELOPE_FAULT;
+                Outcome::Fault => {
+                    ev.outcome = COMLINE_OUTCOME_FAULT;
                     None
                 }
             };

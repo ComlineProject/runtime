@@ -3,14 +3,14 @@ use alloc::vec::Vec;
 use serde::Serialize;
 
 use crate::contract::{
-    BufMut, Call, ConnectionFraming, Envelope, Frame, ProtocolNumber, Request, RuntimeError,
+    BufMut, Call, ConnectionEnvelope, Frame, Outcome, ProtocolNumber, Request, RuntimeError,
     WireFormat,
 };
 
 /// What a received frame means for this side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event<'f> {
-    /// The peer calls `protocol` on this side (or, when the framing names
+    /// The peer calls `protocol` on this side (or, when the envelope names
     /// only the call, whichever protocol has it); answer with
     /// [`State::encode_reply`] unless the call is one-way.
     Request {
@@ -23,7 +23,7 @@ pub enum Event<'f> {
     /// The reply to the innermost call this side is waiting on.
     Reply {
         request_id: u64,
-        envelope: Envelope<'f>,
+        outcome: Outcome<'f>,
     },
     /// A reply to a call nobody waits on any more (it timed out). Drop it.
     Stale,
@@ -101,7 +101,7 @@ impl State {
     #[allow(clippy::too_many_arguments)]
     pub fn encode_request<F, W, P>(
         &mut self,
-        framing: &F,
+        envelope: &F,
         protocol: ProtocolNumber,
         call: Call,
         params: &P,
@@ -110,7 +110,7 @@ impl State {
         out: &mut Vec<u8>,
     ) -> Result<u64, RuntimeError>
     where
-        F: ConnectionFraming,
+        F: ConnectionEnvelope,
         W: WireFormat,
         P: Serialize + ?Sized,
     {
@@ -120,7 +120,7 @@ impl State {
         let request_id = self.next_id;
         self.next_id = self.next_id.wrapping_add(1);
         out.clear();
-        framing.encode_request(
+        envelope.encode_request(
             protocol,
             call,
             request_id,
@@ -136,7 +136,7 @@ impl State {
     }
 
     /// Frame a call around `params` already serialised in the connection's
-    /// wire format ([`ConnectionFraming::encode_request_body`]), appending to
+    /// wire format ([`ConnectionEnvelope::encode_request_body`]), appending to
     /// `out`, and return its request id.
     ///
     /// Nothing is committed unless the whole frame was written: when `out`
@@ -145,9 +145,9 @@ impl State {
     /// the caller can retry with more room. With no room for the call to wait
     /// it's [`RuntimeError::Busy`], before anything is written.
     #[allow(clippy::too_many_arguments)]
-    pub fn encode_request_body<F: ConnectionFraming>(
+    pub fn encode_request_body<F: ConnectionEnvelope>(
         &mut self,
-        framing: &F,
+        envelope: &F,
         protocol: ProtocolNumber,
         call_id: u16,
         name: &str,
@@ -159,7 +159,7 @@ impl State {
             return Err(RuntimeError::Busy);
         }
         let request_id = self.next_id;
-        framing.encode_request_body(
+        envelope.encode_request_body(
             protocol,
             call_id,
             name,
@@ -179,32 +179,32 @@ impl State {
     }
 
     /// Frame the reply to the peer's request `request_id` into `out`.
-    pub fn encode_reply<F: ConnectionFraming>(
+    pub fn encode_reply<F: ConnectionEnvelope>(
         &self,
-        framing: &F,
+        envelope: &F,
         protocol: ProtocolNumber,
         request_id: u64,
-        reply: &Envelope<'_>,
+        reply: &Outcome<'_>,
         out: &mut Vec<u8>,
     ) {
         out.clear();
-        framing.encode_reply(protocol, request_id, reply, out);
+        envelope.encode_reply(protocol, request_id, reply, out);
     }
 
     /// What `frame` means. A malformed frame, or (unless
     /// [`unordered`](Self::unordered)) a reply that skips the innermost
-    /// waiting call, is [`RuntimeError::Framing`]; the peer saying it couldn't
+    /// waiting call, is [`RuntimeError::Envelope`]; the peer saying it couldn't
     /// read a request is [`RuntimeError::PeerRefused`].
-    pub fn receive<'f, F: ConnectionFraming>(
+    pub fn receive<'f, F: ConnectionEnvelope>(
         &mut self,
-        framing: &F,
+        envelope: &F,
         frame: &'f [u8],
     ) -> Result<Event<'f>, RuntimeError> {
-        let decoded = framing.decode(frame).ok_or_else(|| {
-            if framing.is_peer_refusal(frame) {
+        let decoded = envelope.decode(frame).ok_or_else(|| {
+            if envelope.is_peer_refusal(frame) {
                 RuntimeError::PeerRefused
             } else {
-                RuntimeError::Framing
+                RuntimeError::Envelope
             }
         })?;
         match decoded {
@@ -219,7 +219,7 @@ impl State {
             }),
             Frame::Reply {
                 request_id,
-                envelope,
+                outcome,
                 ..
             } => {
                 if self.unordered {
@@ -228,7 +228,7 @@ impl State {
                             self.waiting.swap_remove(at);
                             Event::Reply {
                                 request_id,
-                                envelope,
+                                outcome,
                             }
                         }
                         None => Event::Stale,
@@ -238,10 +238,10 @@ impl State {
                     self.waiting.pop();
                     Ok(Event::Reply {
                         request_id,
-                        envelope,
+                        outcome,
                     })
                 } else if self.waiting.contains(&request_id) {
-                    Err(RuntimeError::Framing)
+                    Err(RuntimeError::Envelope)
                 } else {
                     Ok(Event::Stale)
                 }

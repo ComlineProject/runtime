@@ -1,11 +1,11 @@
 // Generated from the catalog's CUE by `specs/check.sh`: don't edit by hand.
 
 use crate::{
-    Body, Encoding, EnumSize, EnumTag, Fact, Feature, Guarantee, Header, Kind, Origin, OptionSize, Scalars, Scope,
-    SeqSize, Sizes, Status, StringSize, StructSize, Value, Width,
+    Body, EnumSize, EnumTag, Fact, Feature, Guarantee, Header, Kind, Origin, OptionSize, Scalars, Scope,
+    SeqSize, Sizes, Status, StringSize, StructSize, Value, Width, WireEntry,
 };
 
-pub const SPEC_VERSION: &str = r#"0.15"#;
+pub const SPEC_VERSION: &str = r#"0.17"#;
 
 /// Every guarantee, in the catalog's order.
 pub const GUARANTEES: &[Guarantee] = &[
@@ -20,9 +20,9 @@ pub const GUARANTEES: &[Guarantee] = &[
         since: None,
     },
     Guarantee {
-        id: r#"encoding_agreement"#,
-        title: r#"encoding agreement"#,
-        description: r#"Both ends use the same format and framing, which the handshake checks."#,
+        id: r#"wire_agreement"#,
+        title: r#"wire agreement"#,
+        description: r#"Both ends use the same format and envelope, which the handshake checks."#,
         comes_from: Origin::Handshake,
         scopes: &[Scope::Package, Scope::Protocol],
         status: Status::Stable,
@@ -30,10 +30,10 @@ pub const GUARANTEES: &[Guarantee] = &[
         since: None,
     },
     Guarantee {
-        id: r#"encoding_conformance"#,
-        title: r#"encoding conformance"#,
+        id: r#"wire_conformance"#,
+        title: r#"wire conformance"#,
         description: r#"An implementation encodes what its name promises, proven by conformance vectors."#,
-        comes_from: Origin::Encoding,
+        comes_from: Origin::Wire,
         scopes: &[Scope::Package, Scope::Protocol],
         status: Status::Stable,
         replaced_by: None,
@@ -139,8 +139,8 @@ pub const FACTS: &[Fact] = &[
         id: r#"output"#,
         applies_to: Kind::Format,
         title: r#"output"#,
-        description: r#"The grammar a format writes in, which a framing's `payload` must take."#,
-        values: &[Value { id: r#"bytes"#, meaning: r#"bytes in no grammar a framing reads"# }, Value { id: r#"json"#, meaning: r#"JSON text"# }],
+        description: r#"The grammar a format writes in, which an envelope's `payload` must take."#,
+        values: &[Value { id: r#"bytes"#, meaning: r#"bytes in no grammar an envelope reads"# }, Value { id: r#"json"#, meaning: r#"JSON text"# }],
         establishes: None,
         default: None,
         status: Status::Stable,
@@ -149,7 +149,7 @@ pub const FACTS: &[Fact] = &[
     },
     Fact {
         id: r#"calls"#,
-        applies_to: Kind::Framing,
+        applies_to: Kind::Envelope,
         title: r#"calls"#,
         description: r#"How a request names the function it calls."#,
         values: &[Value { id: r#"by_index"#, meaning: r#"by the function's position"# }, Value { id: r#"by_name"#, meaning: r#"by the function's name"# }, Value { id: r#"by_id"#, meaning: r#"by the protocol's and function's wire numbers"# }],
@@ -161,7 +161,7 @@ pub const FACTS: &[Fact] = &[
     },
     Fact {
         id: r#"directions"#,
-        applies_to: Kind::Framing,
+        applies_to: Kind::Envelope,
         title: r#"directions"#,
         description: r#"Whether a frame says if it's a request or a response."#,
         values: &[Value { id: r#"both"#, meaning: r#"it does, so calls can go both ways on one transport"# }, Value { id: r#"one"#, meaning: r#"it doesn't"# }],
@@ -173,7 +173,7 @@ pub const FACTS: &[Fact] = &[
     },
     Fact {
         id: r#"errors"#,
-        applies_to: Kind::Framing,
+        applies_to: Kind::Envelope,
         title: r#"errors"#,
         description: r#"How an error response names its error."#,
         values: &[Value { id: r#"by_ordinal"#, meaning: r#"by its position in the declaration"# }, Value { id: r#"by_name"#, meaning: r#"by its name"# }],
@@ -185,9 +185,9 @@ pub const FACTS: &[Fact] = &[
     },
     Fact {
         id: r#"payload"#,
-        applies_to: Kind::Framing,
+        applies_to: Kind::Envelope,
         title: r#"payload"#,
-        description: r#"What a framing needs of a payload, which a format's `output` must fit."#,
+        description: r#"What an envelope needs of a payload, which a format's `output` must fit."#,
         values: &[Value { id: r#"opaque"#, meaning: r#"any bytes, carried as they are"# }, Value { id: r#"json"#, meaning: r#"JSON text, written into the frame"# }],
         establishes: None,
         default: None,
@@ -197,7 +197,7 @@ pub const FACTS: &[Fact] = &[
     },
     Fact {
         id: r#"protocol"#,
-        applies_to: Kind::Framing,
+        applies_to: Kind::Envelope,
         title: r#"protocol"#,
         description: r#"Whether a request's frame names the protocol it calls into."#,
         values: &[Value { id: r#"named"#, meaning: r#"it does, by number or wire id, so several protocols can share one transport"# }, Value { id: r#"unnamed"#, meaning: r#"it doesn't: a call names only its function"# }],
@@ -220,12 +220,12 @@ pub const FACTS: &[Fact] = &[
         since: Some(r#"0.2"#),
     },
     Fact {
-        id: r#"encoding_agreement"#,
+        id: r#"wire_agreement"#,
         applies_to: Kind::Handshake,
-        title: r#"encoding agreement"#,
-        description: r#"Whether the handshake checks both ends use the same format and framing."#,
+        title: r#"wire agreement"#,
+        description: r#"Whether the handshake checks both ends use the same format and envelope."#,
         values: &[Value { id: r#"true"#, meaning: r#"it does, and refuses a peer that doesn't"# }, Value { id: r#"false"#, meaning: r#"it doesn't"# }],
-        establishes: Some(r#"encoding_agreement"#),
+        establishes: Some(r#"wire_agreement"#),
         default: None,
         status: Status::Stable,
         replaced_by: None,
@@ -245,7 +245,7 @@ pub const FACTS: &[Fact] = &[
     },
 ];
 
-const SIZES_PACKED_1: Sizes = Sizes {
+const SIZES_COMLINE_PACKED_1: Sizes = Sizes {
     feature: r#"sizes-packed"#,
     scalars: Scalars {
         bool: Width { min: 1, max: 1, upper_bound: false, proven_by: &[r#"sizes-packed/bool"#] },
@@ -338,24 +338,24 @@ const SIZES_MSGPACK_1: Sizes = Sizes {
     enum_: EnumSize { tag: EnumTag::Name(Header::MsgpackStr), proven_by: &[r#"sizes-msgpack/enum-color"#, r#"sizes-msgpack/enum-single"#, r#"sizes-msgpack/enum-129-variants"#, r#"sizes-msgpack/enum-long-names"#] },
 };
 
-/// Every official encoding, by its wire name.
-pub const ENCODINGS: &[Encoding] = &[
-    Encoding {
-        id: r#"packed@1"#,
+/// Every official format, envelope and handshake, by its wire name.
+pub const WIRE: &[WireEntry] = &[
+    WireEntry {
+        id: r#"comline.packed@1"#,
         kind: Kind::Format,
         title: r#"packed"#,
         description: r#"Fixed-width fields back to back, varint lengths, no tags."#,
         aliases: &[],
-        frozen_as: None,
+        frozen_as: Some(r#"packed@1"#),
         profile: true,
         feature: Some(r#"format-packed"#),
-        sizes: Some(&SIZES_PACKED_1),
+        sizes: Some(&SIZES_COMLINE_PACKED_1),
         tags: &[r#"official"#],
         status: Status::Stable,
         replaced_by: None,
         since: None,
     },
-    Encoding {
+    WireEntry {
         id: r#"json@1"#,
         kind: Kind::Format,
         title: r#"JSON"#,
@@ -370,7 +370,7 @@ pub const ENCODINGS: &[Encoding] = &[
         replaced_by: None,
         since: None,
     },
-    Encoding {
+    WireEntry {
         id: r#"msgpack@1"#,
         kind: Kind::Format,
         title: r#"MessagePack"#,
@@ -385,97 +385,97 @@ pub const ENCODINGS: &[Encoding] = &[
         replaced_by: None,
         since: None,
     },
-    Encoding {
+    WireEntry {
         id: r#"jsonrpc@1"#,
-        kind: Kind::Framing,
+        kind: Kind::Envelope,
         title: r#"JSON-RPC"#,
         description: r#"JSON-RPC 2.0 requests and responses."#,
         aliases: &[r#"jsonrpc"#, r#"json-rpc"#, r#"jsonrpc-2.0"#],
         frozen_as: Some(r#"jsonrpc"#),
         profile: true,
-        feature: Some(r#"framing-jsonrpc"#),
+        feature: Some(r#"envelope-jsonrpc"#),
         sizes: None,
         tags: &[r#"official"#],
         status: Status::Stable,
         replaced_by: None,
         since: None,
     },
-    Encoding {
-        id: r#"datagram@1"#,
-        kind: Kind::Framing,
-        title: r#"datagram@1"#,
-        description: r#"Comline's own binary framing of requests and responses."#,
-        aliases: &[r#"datagram"#, r#"comline.datagram"#],
+    WireEntry {
+        id: r#"comline.call@1"#,
+        kind: Kind::Envelope,
+        title: r#"comline.call@1"#,
+        description: r#"Comline's own binary envelope of requests and responses."#,
+        aliases: &[],
         frozen_as: Some(r#"datagram"#),
         profile: true,
-        feature: Some(r#"framing-datagram"#),
+        feature: Some(r#"envelope-call1"#),
         sizes: None,
         tags: &[r#"official"#],
         status: Status::Stable,
         replaced_by: None,
         since: None,
     },
-    Encoding {
-        id: r#"datagram@2"#,
-        kind: Kind::Framing,
-        title: r#"datagram@2"#,
-        description: r#"The datagram framing with a request/reply kind and a protocol number, for calls both ways and several protocols on one connection."#,
+    WireEntry {
+        id: r#"comline.call@2"#,
+        kind: Kind::Envelope,
+        title: r#"comline.call@2"#,
+        description: r#"The comline.call envelope with a request/reply kind and a protocol number, for calls both ways and several protocols on one connection."#,
         aliases: &[],
-        frozen_as: None,
+        frozen_as: Some(r#"datagram@2"#),
         profile: true,
-        feature: Some(r#"framing-datagram2"#),
+        feature: Some(r#"envelope-call2"#),
         sizes: None,
         tags: &[r#"official"#],
         status: Status::Stable,
         replaced_by: None,
         since: None,
     },
-    Encoding {
-        id: r#"datagram@3"#,
-        kind: Kind::Framing,
-        title: r#"datagram@3"#,
-        description: r#"The datagram framing that addresses a call by its protocol's and function's wire numbers."#,
+    WireEntry {
+        id: r#"comline.call@3"#,
+        kind: Kind::Envelope,
+        title: r#"comline.call@3"#,
+        description: r#"The comline.call envelope that addresses a call by its protocol's and function's wire numbers."#,
         aliases: &[],
-        frozen_as: None,
+        frozen_as: Some(r#"datagram@3"#),
         profile: true,
-        feature: Some(r#"framing-datagram3"#),
+        feature: Some(r#"envelope-call3"#),
         sizes: None,
         tags: &[r#"official"#],
         status: Status::Stable,
         replaced_by: None,
         since: Some(r#"0.4"#),
     },
-    Encoding {
-        id: r#"comline@1"#,
+    WireEntry {
+        id: r#"comline.handshake@1"#,
         kind: Kind::Handshake,
-        title: r#"comline@1"#,
-        description: r#"The fixed frame each end sends first: magic, version, IR hash, wire format, framing and capabilities."#,
+        title: r#"comline.handshake@1"#,
+        description: r#"The fixed frame each end sends first: magic, version, IR hash, wire format, envelope and capabilities."#,
         aliases: &[],
-        frozen_as: None,
+        frozen_as: Some(r#"comline@1"#),
         profile: true,
-        feature: Some(r#"handshake"#),
+        feature: Some(r#"handshake-1"#),
         sizes: None,
         tags: &[r#"official"#],
         status: Status::Stable,
         replaced_by: None,
         since: None,
     },
-    Encoding {
-        id: r#"comline@2"#,
+    WireEntry {
+        id: r#"comline.handshake@2"#,
         kind: Kind::Handshake,
-        title: r#"comline@2"#,
+        title: r#"comline.handshake@2"#,
         description: r#"The compatibility-checking handshake: lines, shape hashes and wire numbers instead of an exact IR match."#,
         aliases: &[],
-        frozen_as: None,
+        frozen_as: Some(r#"comline@2"#),
         profile: true,
-        feature: Some(r#"handshake-comline2"#),
+        feature: Some(r#"handshake-2"#),
         sizes: None,
         tags: &[r#"official"#],
         status: Status::Stable,
         replaced_by: None,
         since: Some(r#"0.4"#),
     },
-    Encoding {
+    WireEntry {
         id: r#"none"#,
         kind: Kind::Handshake,
         title: r#"no handshake"#,
@@ -497,54 +497,54 @@ pub const FEATURES: &[Feature] = &[
     Feature {
         id: r#"name-hash"#,
         title: r#"name hash"#,
-        description: r#"FNV-1a 64 of a wire format or framing name, as the handshake carries it"#,
+        description: r#"FNV-1a 64 of a wire format or envelope name, as the handshake carries it"#,
         status: Status::Stable,
         replaced_by: None,
         since: None,
     },
     Feature {
-        id: r#"handshake"#,
+        id: r#"handshake-1"#,
         title: r#"handshake"#,
-        description: r#"the fixed 31-byte frame each side sends first: magic, version, IR hash, wire format, framing, capabilities"#,
+        description: r#"the fixed 31-byte frame each side sends first: magic, version, IR hash, wire format, envelope, capabilities"#,
         status: Status::Stable,
         replaced_by: None,
         since: None,
     },
     Feature {
-        id: r#"envelope"#,
-        title: r#"envelope"#,
+        id: r#"outcome"#,
+        title: r#"outcome"#,
         description: r#"a response's outcome: ok with a payload, an error ordinal with its body, or a provider fault"#,
         status: Status::Stable,
         replaced_by: None,
         since: None,
     },
     Feature {
-        id: r#"framing-datagram"#,
-        title: r#"datagram framing"#,
-        description: r#"Comline's own binary framing of requests and responses"#,
+        id: r#"envelope-call1"#,
+        title: r#"comline.call@1 envelope"#,
+        description: r#"Comline's own binary envelope of requests and responses"#,
         status: Status::Stable,
         replaced_by: None,
         since: None,
     },
     Feature {
-        id: r#"framing-datagram2"#,
-        title: r#"datagram@2 framing"#,
-        description: r#"the datagram framing with a request/reply kind and a protocol number, for calls in both directions and several protocols on one connection"#,
+        id: r#"envelope-call2"#,
+        title: r#"comline.call@2 envelope"#,
+        description: r#"the comline.call envelope with a request/reply kind and a protocol number, for calls in both directions and several protocols on one connection"#,
         status: Status::Stable,
         replaced_by: None,
         since: None,
     },
     Feature {
-        id: r#"framing-datagram3"#,
-        title: r#"datagram@3 framing"#,
-        description: r#"the datagram framing that addresses a call by its protocol's and function's wire numbers, both varints (calls = by_id); replies as datagram@2"#,
+        id: r#"envelope-call3"#,
+        title: r#"comline.call@3 envelope"#,
+        description: r#"the comline.call envelope that addresses a call by its protocol's and function's wire numbers, both varints (calls = by_id); replies as comline.call@2"#,
         status: Status::Stable,
         replaced_by: None,
         since: Some(r#"0.4"#),
     },
     Feature {
-        id: r#"handshake-comline2"#,
-        title: r#"comline@2 handshake"#,
+        id: r#"handshake-2"#,
+        title: r#"comline.handshake@2 handshake"#,
         description: r#"the compatibility-checking handshake: its hello, answer and verdict messages, and its negotiation steps under every parameter, with every refusal reason"#,
         status: Status::Stable,
         replaced_by: None,
@@ -559,8 +559,8 @@ pub const FEATURES: &[Feature] = &[
         since: None,
     },
     Feature {
-        id: r#"framing-jsonrpc"#,
-        title: r#"JSON-RPC framing"#,
+        id: r#"envelope-jsonrpc"#,
+        title: r#"JSON-RPC envelope"#,
         description: r#"JSON-RPC 2.0 requests and responses, a fault as -32603"#,
         status: Status::Stable,
         replaced_by: None,
@@ -585,7 +585,7 @@ pub const FEATURES: &[Feature] = &[
     Feature {
         id: r#"format-packed"#,
         title: r#"packed wire format"#,
-        description: r#"values as packed@1: fixed-width fields back to back, varint lengths, no tags"#,
+        description: r#"values as comline.packed@1: fixed-width fields back to back, varint lengths, no tags"#,
         status: Status::Stable,
         replaced_by: None,
         since: None,
@@ -593,7 +593,7 @@ pub const FEATURES: &[Feature] = &[
     Feature {
         id: r#"sizes-packed"#,
         title: r#"packed sizes"#,
-        description: r#"how many bytes each kind of value takes in packed@1, each rule proven by values written to exactly its minimum and maximum"#,
+        description: r#"how many bytes each kind of value takes in comline.packed@1, each rule proven by values written to exactly its minimum and maximum"#,
         status: Status::Stable,
         replaced_by: None,
         since: None,
@@ -619,8 +619,8 @@ pub const FEATURES: &[Feature] = &[
 /// Guarantee ids.
 pub mod guarantee {
     pub const SCHEMA_AGREEMENT: &str = r#"schema_agreement"#;
-    pub const ENCODING_AGREEMENT: &str = r#"encoding_agreement"#;
-    pub const ENCODING_CONFORMANCE: &str = r#"encoding_conformance"#;
+    pub const WIRE_AGREEMENT: &str = r#"wire_agreement"#;
+    pub const WIRE_CONFORMANCE: &str = r#"wire_conformance"#;
     pub const VERSION_HONESTY: &str = r#"version_honesty"#;
     pub const BOUNDED_SIZE: &str = r#"bounded_size"#;
 }
@@ -640,35 +640,35 @@ pub mod fact {
     pub const PAYLOAD: &str = r#"payload"#;
     pub const PROTOCOL: &str = r#"protocol"#;
     pub const SCHEMA_AGREEMENT: &str = r#"schema_agreement"#;
-    pub const ENCODING_AGREEMENT: &str = r#"encoding_agreement"#;
+    pub const WIRE_AGREEMENT: &str = r#"wire_agreement"#;
     pub const SCHEMA_COMPARISON: &str = r#"schema_comparison"#;
 }
 
-/// Encoding wire names.
-pub mod encoding {
-    pub const PACKED_1: &str = r#"packed@1"#;
+/// Wire names: formats, envelopes and handshakes.
+pub mod wire {
+    pub const COMLINE_PACKED_1: &str = r#"comline.packed@1"#;
     pub const JSON_1: &str = r#"json@1"#;
     pub const MSGPACK_1: &str = r#"msgpack@1"#;
     pub const JSONRPC_1: &str = r#"jsonrpc@1"#;
-    pub const DATAGRAM_1: &str = r#"datagram@1"#;
-    pub const DATAGRAM_2: &str = r#"datagram@2"#;
-    pub const DATAGRAM_3: &str = r#"datagram@3"#;
-    pub const COMLINE_1: &str = r#"comline@1"#;
-    pub const COMLINE_2: &str = r#"comline@2"#;
+    pub const COMLINE_CALL_1: &str = r#"comline.call@1"#;
+    pub const COMLINE_CALL_2: &str = r#"comline.call@2"#;
+    pub const COMLINE_CALL_3: &str = r#"comline.call@3"#;
+    pub const COMLINE_HANDSHAKE_1: &str = r#"comline.handshake@1"#;
+    pub const COMLINE_HANDSHAKE_2: &str = r#"comline.handshake@2"#;
     pub const NONE: &str = r#"none"#;
 }
 
 /// Feature ids.
 pub mod feature {
     pub const NAME_HASH: &str = r#"name-hash"#;
-    pub const HANDSHAKE: &str = r#"handshake"#;
-    pub const ENVELOPE: &str = r#"envelope"#;
-    pub const FRAMING_DATAGRAM: &str = r#"framing-datagram"#;
-    pub const FRAMING_DATAGRAM2: &str = r#"framing-datagram2"#;
-    pub const FRAMING_DATAGRAM3: &str = r#"framing-datagram3"#;
-    pub const HANDSHAKE_COMLINE2: &str = r#"handshake-comline2"#;
+    pub const HANDSHAKE_1: &str = r#"handshake-1"#;
+    pub const OUTCOME: &str = r#"outcome"#;
+    pub const ENVELOPE_CALL1: &str = r#"envelope-call1"#;
+    pub const ENVELOPE_CALL2: &str = r#"envelope-call2"#;
+    pub const ENVELOPE_CALL3: &str = r#"envelope-call3"#;
+    pub const HANDSHAKE_2: &str = r#"handshake-2"#;
     pub const STREAM: &str = r#"stream"#;
-    pub const FRAMING_JSONRPC: &str = r#"framing-jsonrpc"#;
+    pub const ENVELOPE_JSONRPC: &str = r#"envelope-jsonrpc"#;
     pub const FORMAT_JSON: &str = r#"format-json"#;
     pub const FORMAT_MSGPACK: &str = r#"format-msgpack"#;
     pub const FORMAT_PACKED: &str = r#"format-packed"#;
@@ -679,18 +679,21 @@ pub mod feature {
 
 /// The catalog's sets.
 pub mod sets {
-    pub const GUARANTEES: &[&str] = &[r#"schema_agreement"#, r#"encoding_agreement"#, r#"encoding_conformance"#, r#"version_honesty"#, r#"bounded_size"#];
+    pub const GUARANTEES: &[&str] = &[r#"schema_agreement"#, r#"wire_agreement"#, r#"wire_conformance"#, r#"version_honesty"#, r#"bounded_size"#];
     pub const SCOPES: &[&str] = &[r#"package"#, r#"protocol"#, r#"function"#, r#"argument"#, r#"field"#, r#"type"#];
-    pub const FORMATS: &[&str] = &[r#"packed@1"#, r#"json@1"#, r#"msgpack@1"#];
-    pub const FRAMINGS: &[&str] = &[r#"jsonrpc@1"#, r#"datagram@1"#, r#"datagram@2"#, r#"datagram@3"#];
-    pub const HANDSHAKES: &[&str] = &[r#"comline@1"#, r#"comline@2"#, r#"none"#];
-    pub const OFFICIAL: &[&str] = &[r#"packed@1"#, r#"json@1"#, r#"msgpack@1"#, r#"jsonrpc@1"#, r#"datagram@1"#, r#"datagram@2"#, r#"datagram@3"#, r#"comline@1"#, r#"comline@2"#, r#"none"#];
-    pub const PROFILED: &[&str] = &[r#"packed@1"#, r#"json@1"#, r#"msgpack@1"#, r#"jsonrpc@1"#, r#"datagram@1"#, r#"datagram@2"#, r#"datagram@3"#, r#"comline@1"#, r#"comline@2"#];
+    pub const FORMATS: &[&str] = &[r#"comline.packed@1"#, r#"json@1"#, r#"msgpack@1"#];
+    pub const ENVELOPES: &[&str] = &[r#"jsonrpc@1"#, r#"comline.call@1"#, r#"comline.call@2"#, r#"comline.call@3"#];
+    pub const HANDSHAKES: &[&str] = &[r#"comline.handshake@1"#, r#"comline.handshake@2"#, r#"none"#];
+    pub const OFFICIAL: &[&str] = &[r#"comline.packed@1"#, r#"json@1"#, r#"msgpack@1"#, r#"jsonrpc@1"#, r#"comline.call@1"#, r#"comline.call@2"#, r#"comline.call@3"#, r#"comline.handshake@1"#, r#"comline.handshake@2"#, r#"none"#];
+    pub const PROFILED: &[&str] = &[r#"comline.packed@1"#, r#"json@1"#, r#"msgpack@1"#, r#"jsonrpc@1"#, r#"comline.call@1"#, r#"comline.call@2"#, r#"comline.call@3"#, r#"comline.handshake@1"#, r#"comline.handshake@2"#];
     pub const FORMAT_FACTS: &[&str] = &[r#"struct_fields"#, r#"unknown_field"#, r#"missing_optional"#, r#"enum_variants"#, r#"unknown_variant"#, r#"integer_width"#, r#"output"#];
-    pub const FRAMING_FACTS: &[&str] = &[r#"calls"#, r#"directions"#, r#"errors"#, r#"payload"#, r#"protocol"#];
-    pub const HANDSHAKE_FACTS: &[&str] = &[r#"schema_agreement"#, r#"encoding_agreement"#, r#"schema_comparison"#];
-    pub const FEATURES: &[&str] = &[r#"name-hash"#, r#"handshake"#, r#"envelope"#, r#"framing-datagram"#, r#"framing-datagram2"#, r#"framing-datagram3"#, r#"handshake-comline2"#, r#"stream"#, r#"framing-jsonrpc"#, r#"format-json"#, r#"format-msgpack"#, r#"format-packed"#, r#"sizes-packed"#, r#"sizes-msgpack"#, r#"sizes-json"#];
+    pub const ENVELOPE_FACTS: &[&str] = &[r#"calls"#, r#"directions"#, r#"errors"#, r#"payload"#, r#"protocol"#];
+    pub const HANDSHAKE_FACTS: &[&str] = &[r#"schema_agreement"#, r#"wire_agreement"#, r#"schema_comparison"#];
+    pub const FEATURES: &[&str] = &[r#"name-hash"#, r#"handshake-1"#, r#"outcome"#, r#"envelope-call1"#, r#"envelope-call2"#, r#"envelope-call3"#, r#"handshake-2"#, r#"stream"#, r#"envelope-jsonrpc"#, r#"format-json"#, r#"format-msgpack"#, r#"format-packed"#, r#"sizes-packed"#, r#"sizes-msgpack"#, r#"sizes-json"#];
     /// Every alias, with the wire name it resolves to.
-    pub const ALIASES: &[(&str, &str)] = &[(r#"jsonrpc"#, r#"jsonrpc@1"#), (r#"json-rpc"#, r#"jsonrpc@1"#), (r#"jsonrpc-2.0"#, r#"jsonrpc@1"#), (r#"datagram"#, r#"datagram@1"#), (r#"comline.datagram"#, r#"datagram@1"#)];
+    pub const ALIASES: &[(&str, &str)] = &[(r#"jsonrpc"#, r#"jsonrpc@1"#), (r#"json-rpc"#, r#"jsonrpc@1"#), (r#"jsonrpc-2.0"#, r#"jsonrpc@1"#)];
+    /// Every frozen spelling, with the wire name it stands for. Not aliases:
+    /// only core's stored IR holds them.
+    pub const FROZEN: &[(&str, &str)] = &[(r#"packed@1"#, r#"comline.packed@1"#), (r#"jsonrpc"#, r#"jsonrpc@1"#), (r#"datagram"#, r#"comline.call@1"#), (r#"datagram@2"#, r#"comline.call@2"#), (r#"datagram@3"#, r#"comline.call@3"#), (r#"comline@1"#, r#"comline.handshake@1"#), (r#"comline@2"#, r#"comline.handshake@2"#)];
 }
 

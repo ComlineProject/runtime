@@ -34,7 +34,7 @@ groups: acceptance: {
 		expect: {
 			builds: false
 			error_contains: [
-				"protocol `Billing` is unverified, giving up schema agreement and encoding agreement",
+				"protocol `Billing` is unverified, giving up schema agreement and wire agreement",
 				"the 2009 gateway",
 			]
 		}
@@ -45,7 +45,7 @@ groups: acceptance: {
 			billing: _billing
 			app: {
 				schemas: api: _consumerSchema
-				dependencies: billing: accept: Billing: ["schema_agreement", "encoding_agreement"]
+				dependencies: billing: accept: Billing: ["schema_agreement", "wire_agreement"]
 			}
 		}
 		build: "app"
@@ -64,7 +64,7 @@ groups: acceptance: {
 		expect: {
 			builds: false
 			error_contains: [
-				"protocol `Billing` now gives up schema agreement and encoding agreement",
+				"protocol `Billing` now gives up schema agreement and wire agreement",
 				"it was accepted for schema agreement",
 			]
 		}
@@ -75,23 +75,23 @@ groups: acceptance: {
 			billing: _billing
 			app: {
 				schemas: api: _consumerSchema
-				dependencies: billing: accept: Billing: ["schema_agreement", "encoding_agreement", "bounded_size"]
+				dependencies: billing: accept: Billing: ["schema_agreement", "wire_agreement", "bounded_size"]
 			}
 		}
 		build: "app"
 		expect: {
 			builds: false
-			error_contains: ["protocol `Billing` now gives up schema agreement and encoding agreement"]
+			error_contains: ["protocol `Billing` now gives up schema agreement and wire agreement"]
 		}
 	}
 	"package-reasons-shown": {
 		about: "what the package said once is what the consumer is shown to accept"
 		packages: {
 			billing: {
-				config: ["handshake = \"none\"", """
+				config: ["wire = { handshake = \"none\" }", """
 					unverified = {
 					    schema_agreement = "the gateway pins schemas by contract"
-					    encoding_agreement = "the gateway only speaks one encoding"
+					    wire_agreement = "the gateway only speaks one encoding"
 					}
 					""", _allow]
 				schemas: api: """
@@ -106,9 +106,9 @@ groups: acceptance: {
 		expect: {
 			builds: false
 			error_contains: [
-				"protocol `Billing` is unverified, giving up schema agreement and encoding agreement",
+				"protocol `Billing` is unverified, giving up schema agreement and wire agreement",
 				"schema agreement \"the gateway pins schemas by contract\"",
-				"encoding agreement \"the gateway only speaks one encoding\"",
+				"wire agreement \"the gateway only speaks one encoding\"",
 			]
 		}
 	}
@@ -116,7 +116,7 @@ groups: acceptance: {
 		about: "a dependency is judged by its own package's settings and default handshake, not the consumer's"
 		packages: {
 			billing: {
-				config: ["handshake = \"none\"", _allow]
+				config: ["wire = { handshake = \"none\" }", _allow]
 				schemas: api: """
 					@unverified = "the 2009 gateway"
 					protocol Billing {
@@ -126,7 +126,7 @@ groups: acceptance: {
 			}
 			app: {
 				schemas: api: _consumerSchema
-				dependencies: billing: accept: Billing: ["schema_agreement", "encoding_agreement"]
+				dependencies: billing: accept: Billing: ["schema_agreement", "wire_agreement"]
 			}
 		}
 		build: "app"

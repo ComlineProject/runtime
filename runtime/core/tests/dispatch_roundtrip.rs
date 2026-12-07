@@ -1,11 +1,11 @@
 //! End to end, no network: a hand-written stand-in for what `comline-rust`
 //! generates — a client stub and a `Dispatch` impl — driven directly with
-//! `MsgPack`, no framing. Proves the `contract` surface (`Kind`, `WireFormat`,
-//! `Dispatch`, `Reply`, `Outcome`, `CallError`) fits together.
+//! `MsgPack`, no envelope. Proves the `contract` surface (`Kind`, `WireFormat`,
+//! `Dispatch`, `Reply`, `OutcomeKind`, `CallError`) fits together.
 #![cfg(feature = "std")]
 
 use comline_runtime::contract::{
-    CallError, Dispatch, Fault, Kind, Outcome, Reply, RuntimeError, WireFormat,
+    CallError, Dispatch, Fault, Kind, OutcomeKind, Reply, RuntimeError, WireFormat,
 };
 use comline_runtime::format::MsgPack;
 use serde::{Deserialize, Serialize};
@@ -107,7 +107,7 @@ impl<T: Echo> Dispatch for EchoDispatcher<T> {
     }
 }
 
-// ── consumer: the generated client stub (no framing — talks to the dispatcher) ─
+// ── consumer: the generated client stub (no envelope — talks to the dispatcher) ─
 
 struct EchoClient<'d, D> {
     dispatcher: &'d D,
@@ -125,14 +125,14 @@ impl<D: Dispatch> EchoClient<'_, D> {
             .dispatch(Kind::Id(0), &params, &self.fmt, &mut reply)?;
 
         match reply.outcome() {
-            Outcome::Ok => self.fmt.decode(&body).map_err(CallError::Runtime),
-            Outcome::Err(ERR_TOO_LONG) => {
+            OutcomeKind::Ok => self.fmt.decode(&body).map_err(CallError::Runtime),
+            OutcomeKind::Err(ERR_TOO_LONG) => {
                 let e: TooLong = self.fmt.decode(&body)?;
                 Err(CallError::App(SayError::TooLong(e)))
             }
-            Outcome::Err(id) => Err(CallError::Runtime(RuntimeError::Remote { id })),
-            Outcome::None => Err(CallError::Runtime(RuntimeError::Framing)),
-            Outcome::Fault => Err(CallError::Runtime(RuntimeError::Provider)),
+            OutcomeKind::Err(id) => Err(CallError::Runtime(RuntimeError::Remote { id })),
+            OutcomeKind::None => Err(CallError::Runtime(RuntimeError::Envelope)),
+            OutcomeKind::Fault => Err(CallError::Runtime(RuntimeError::Provider)),
         }
     }
 
@@ -146,10 +146,10 @@ impl<D: Dispatch> EchoClient<'_, D> {
             .dispatch(Kind::Id(1), &params, &self.fmt, &mut reply)?;
 
         match reply.outcome() {
-            Outcome::Ok => self.fmt.decode(&body).map_err(CallError::Runtime),
-            Outcome::Err(id) => Err(CallError::Runtime(RuntimeError::Remote { id })),
-            Outcome::None => Err(CallError::Runtime(RuntimeError::Framing)),
-            Outcome::Fault => Err(CallError::Runtime(RuntimeError::Provider)),
+            OutcomeKind::Ok => self.fmt.decode(&body).map_err(CallError::Runtime),
+            OutcomeKind::Err(id) => Err(CallError::Runtime(RuntimeError::Remote { id })),
+            OutcomeKind::None => Err(CallError::Runtime(RuntimeError::Envelope)),
+            OutcomeKind::Fault => Err(CallError::Runtime(RuntimeError::Provider)),
         }
     }
 }

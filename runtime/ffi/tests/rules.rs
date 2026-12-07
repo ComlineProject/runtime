@@ -83,7 +83,7 @@ fn request_into(
 fn reply_into(
     conn: &Conn,
     request_id: u64,
-    envelope: u8,
+    outcome: u8,
     body: &[u8],
     out: &mut [u8],
 ) -> (comline_status, usize) {
@@ -93,7 +93,7 @@ fn reply_into(
             conn.0,
             3,
             request_id,
-            envelope,
+            outcome,
             9,
             body.as_ptr(),
             body.len(),
@@ -122,9 +122,9 @@ fn start_into(conn: &Conn, out: &mut [u8]) -> (comline_status, usize) {
 }
 
 /// Two ends of a stream connection with the handshake done.
-fn pair(framing: &'static str) -> (Conn, Conn) {
-    let mut setup = Setup::plain(framing);
-    setup.handshake = COMLINE_HANDSHAKE_COMLINE;
+fn pair(envelope: &'static str) -> (Conn, Conn) {
+    let mut setup = Setup::plain(envelope);
+    setup.handshake = COMLINE_HANDSHAKE_V1;
     setup.stream = true;
     setup.unordered = true;
     let mut a = Conn::new(&setup).unwrap();
@@ -146,27 +146,27 @@ fn abi_version_is_0_2() {
         comline_abi_version(),
         (COMLINE_ABI_MAJOR << 16) | COMLINE_ABI_MINOR
     );
-    assert_eq!((COMLINE_ABI_MAJOR, COMLINE_ABI_MINOR), (0, 2));
+    assert_eq!((COMLINE_ABI_MAJOR, COMLINE_ABI_MINOR), (0, 3));
 }
 
 #[test]
-fn supports_the_connection_framings_and_handshakes() {
+fn supports_the_connection_envelopes_and_handshakes() {
     for name in [
-        "datagram@2",
-        "datagram@3",
+        "comline.call@2",
+        "comline.call@3",
         "jsonrpc@1",
-        "comline@1",
-        "comline@2",
+        "comline.handshake@1",
+        "comline.handshake@2",
         "none",
     ] {
         assert!(supports(name), "{name}");
     }
     for name in [
-        "datagram@1",
-        "packed@1",
+        "comline.call@1",
+        "comline.packed@1",
         "json@1",
         "",
-        "datagram@4",
+        "comline.call@4",
         "comline@3",
     ] {
         assert!(!supports(name), "{name}");
@@ -178,29 +178,29 @@ fn supports_the_connection_framings_and_handshakes() {
 
 #[test]
 fn two_ends_call_each_other_over_a_stream() {
-    for framing in ["datagram@2", "datagram@3", "jsonrpc@1"] {
-        let (mut a, mut b) = pair(framing);
+    for envelope in ["comline.call@2", "comline.call@3", "jsonrpc@1"] {
+        let (mut a, mut b) = pair(envelope);
 
         // a calls b; b calls a back while a waits; both reply.
         let call = a.request(4, 2, b"chat.Chat/send", true, b"[1]", 256);
         assert_eq!((call.status, call.request_id), (COMLINE_OK, 0));
         let at_b = b.feed(&call.bytes);
-        assert_eq!(at_b.ev.kind, COMLINE_EVENT_REQUEST, "{framing}");
+        assert_eq!(at_b.ev.kind, COMLINE_EVENT_REQUEST, "{envelope}");
         assert_eq!(at_b.consumed, call.bytes.len());
         assert_eq!(at(&call.bytes, at_b.ev.body), b"[1]");
 
         let back = b.request(1, 0, b"chat.ChatClient/ping", true, b"[]", 256);
         let at_a = a.feed(&back.bytes);
         assert_eq!(at_a.ev.kind, COMLINE_EVENT_REQUEST);
-        let pong = a.reply(1, at_a.ev.request_id, COMLINE_ENVELOPE_OK, 0, b"true", 256);
+        let pong = a.reply(1, at_a.ev.request_id, COMLINE_OUTCOME_OK, 0, b"true", 256);
         let at_b2 = b.feed(&pong.bytes);
         assert_eq!(at_b2.ev.kind, COMLINE_EVENT_REPLY);
         assert_eq!(at(&pong.bytes, at_b2.ev.body), b"true");
 
-        let answer = b.reply(4, at_b.ev.request_id, COMLINE_ENVELOPE_ERR, 3, b"{}", 256);
+        let answer = b.reply(4, at_b.ev.request_id, COMLINE_OUTCOME_ERR, 3, b"{}", 256);
         let done = a.feed(&answer.bytes);
         assert_eq!(done.ev.kind, COMLINE_EVENT_REPLY);
-        assert_eq!(done.ev.envelope, COMLINE_ENVELOPE_ERR);
+        assert_eq!(done.ev.outcome, COMLINE_OUTCOME_ERR);
         assert_eq!(done.ev.error_id, 3);
         assert_eq!(done.ev.request_id, 0);
         assert_eq!(a.is_waiting(), Ok(false));
@@ -210,14 +210,14 @@ fn two_ends_call_each_other_over_a_stream() {
 
 #[test]
 fn ordered_replies_must_answer_the_innermost_call() {
-    let mut conn = Conn::new(&Setup::plain("datagram@2")).unwrap();
-    let mut peer = Conn::new(&Setup::plain("datagram@2")).unwrap();
+    let mut conn = Conn::new(&Setup::plain("comline.call@2")).unwrap();
+    let mut peer = Conn::new(&Setup::plain("comline.call@2")).unwrap();
     conn.request(0, 0, b"", true, b"", 64); // 0, outer
     conn.request(0, 0, b"", true, b"", 64); // 1, innermost
-    let to_outer = peer.reply(0, 0, COMLINE_ENVELOPE_OK, 0, b"", 64);
-    assert_eq!(conn.feed(&to_outer.bytes).status, COMLINE_ERR_FRAMING);
-    // A framing error leaves the connection usable.
-    let to_inner = peer.reply(0, 1, COMLINE_ENVELOPE_OK, 0, b"", 64);
+    let to_outer = peer.reply(0, 0, COMLINE_OUTCOME_OK, 0, b"", 64);
+    assert_eq!(conn.feed(&to_outer.bytes).status, COMLINE_ERR_ENVELOPE);
+    // An envelope error leaves the connection usable.
+    let to_inner = peer.reply(0, 1, COMLINE_OUTCOME_OK, 0, b"", 64);
     assert_eq!(conn.feed(&to_inner.bytes).ev.kind, COMLINE_EVENT_REPLY);
     assert_eq!(conn.feed(&to_outer.bytes).ev.kind, COMLINE_EVENT_REPLY);
 }
@@ -229,7 +229,7 @@ fn an_abandoned_call_gets_a_stale_reply() {
     let sent = conn.request(0, 0, b"slow", true, b"[]", 128);
     assert_eq!(conn.abandon(sent.request_id), COMLINE_OK);
     assert_eq!(conn.is_waiting(), Ok(false));
-    let late = peer.reply(0, sent.request_id, COMLINE_ENVELOPE_OK, 0, b"", 128);
+    let late = peer.reply(0, sent.request_id, COMLINE_OUTCOME_OK, 0, b"", 128);
     let fed = conn.feed(&late.bytes);
     assert_eq!((fed.status, fed.ev.kind), (COMLINE_OK, COMLINE_EVENT_STALE));
     assert_eq!(at(&late.bytes, fed.ev.frame), late.bytes.as_slice());
@@ -257,7 +257,7 @@ fn absent_jsonrpc_bodies_are_flagged() {
     conn.request(0, 0, b"get", true, b"", 128);
     // But a reply needs its `result` or `error`, so with neither it's no reply.
     let fed = conn.feed(br#"{"jsonrpc":"2.0","id":2}"#);
-    assert_eq!(fed.status, COMLINE_ERR_FRAMING);
+    assert_eq!(fed.status, COMLINE_ERR_ENVELOPE);
 }
 
 /// A peer refusal is its own status, and like a malformed frame it's consumed
@@ -275,15 +275,15 @@ fn a_peer_refusal_is_told_from_a_malformed_frame() {
     assert_eq!(conn.is_waiting(), Ok(true));
 
     let malformed = br#"{"jsonrpc":"2.0","result":1,"id":null}"#;
-    assert_eq!(conn.feed(malformed).status, COMLINE_ERR_FRAMING);
+    assert_eq!(conn.feed(malformed).status, COMLINE_ERR_ENVELOPE);
 
     let fed = conn.feed(br#"{"jsonrpc":"2.0","result":1,"id":0}"#);
     assert_eq!((fed.status, fed.ev.kind), (COMLINE_OK, COMLINE_EVENT_REPLY));
     assert_eq!(conn.is_waiting(), Ok(false));
 
-    // A datagram has no such frame.
-    let mut conn = Conn::new(&Setup::plain("datagram@2")).unwrap();
-    assert_eq!(conn.feed(refusal).status, COMLINE_ERR_FRAMING);
+    // A `comline.call` envelope has no such frame.
+    let mut conn = Conn::new(&Setup::plain("comline.call@2")).unwrap();
+    assert_eq!(conn.feed(refusal).status, COMLINE_ERR_ENVELOPE);
 }
 
 #[test]
@@ -337,7 +337,7 @@ fn unescape_reports_its_exact_size_and_refuses_bad_text() {
 
 #[test]
 fn a_panic_poisons_the_handle() {
-    let mut conn = Conn::new(&Setup::plain("datagram@2")).unwrap();
+    let mut conn = Conn::new(&Setup::plain("comline.call@2")).unwrap();
     assert_eq!(conn.request(0, 0, b"", true, b"", 64).status, COMLINE_OK);
     unsafe { comline_test_panic_next(conn.0) };
     let fed = conn.feed(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
@@ -350,7 +350,7 @@ fn a_panic_poisons_the_handle() {
         conn.request(0, 0, b"", true, b"", 64).status,
         COMLINE_ERR_POISONED
     );
-    let reply = conn.reply(0, 0, COMLINE_ENVELOPE_OK, 0, b"", 64);
+    let reply = conn.reply(0, 0, COMLINE_OUTCOME_OK, 0, b"", 64);
     assert_eq!(reply.status, COMLINE_ERR_POISONED);
     assert_eq!(conn.abandon(0), COMLINE_ERR_POISONED);
     assert_eq!(conn.is_waiting(), Err(COMLINE_ERR_POISONED));
@@ -359,8 +359,8 @@ fn a_panic_poisons_the_handle() {
 
 #[test]
 fn a_panic_poisons_only_its_own_handle() {
-    let mut poisoned = Conn::new(&Setup::plain("datagram@2")).unwrap();
-    let mut fine = Conn::new(&Setup::plain("datagram@2")).unwrap();
+    let mut poisoned = Conn::new(&Setup::plain("comline.call@2")).unwrap();
+    let mut fine = Conn::new(&Setup::plain("comline.call@2")).unwrap();
     unsafe { comline_test_panic_next(poisoned.0) };
     assert_eq!(poisoned.is_waiting(), Err(COMLINE_ERR_POISONED));
     assert_eq!(fine.is_waiting(), Ok(false));
@@ -371,16 +371,16 @@ fn a_panic_poisons_only_its_own_handle() {
 
 #[test]
 fn buffer_too_small_reports_the_exact_size_and_spends_nothing() {
-    for framing in ["datagram@2", "jsonrpc@1"] {
+    for envelope in ["comline.call@2", "jsonrpc@1"] {
         for stream in [false, true] {
-            let mut setup = Setup::plain(framing);
+            let mut setup = Setup::plain(envelope);
             setup.stream = stream;
             let mut conn = Conn::new(&setup).unwrap();
             // Through ids 9 and 10, where a JSON-RPC id gains a digit.
             conn.spend_ids(0, 9);
             for id in 9..=10u64 {
                 let size = conn.request(300, 1, b"m", true, b"[1,2]", 0);
-                assert_eq!(size.status, COMLINE_BUFFER_TOO_SMALL, "{framing} {stream}");
+                assert_eq!(size.status, COMLINE_BUFFER_TOO_SMALL, "{envelope} {stream}");
                 let short = conn.request(300, 1, b"m", true, b"[1,2]", size.written - 1);
                 assert_eq!(short.status, COMLINE_BUFFER_TOO_SMALL);
                 assert_eq!(short.written, size.written);
@@ -391,7 +391,7 @@ fn buffer_too_small_reports_the_exact_size_and_spends_nothing() {
                 );
                 let sent = conn.request(300, 1, b"m", true, b"[1,2]", size.written);
                 assert_eq!(sent.status, COMLINE_OK);
-                assert_eq!(sent.bytes.len(), size.written, "{framing} {stream}");
+                assert_eq!(sent.bytes.len(), size.written, "{envelope} {stream}");
                 assert_eq!(sent.request_id, id, "no id was spent");
                 if stream {
                     let len = u32::from_le_bytes(sent.bytes[..4].try_into().unwrap());
@@ -399,9 +399,9 @@ fn buffer_too_small_reports_the_exact_size_and_spends_nothing() {
                 }
             }
 
-            let size = conn.reply(5, 1234, COMLINE_ENVELOPE_ERR, 2, b"{}", 0);
+            let size = conn.reply(5, 1234, COMLINE_OUTCOME_ERR, 2, b"{}", 0);
             assert_eq!(size.status, COMLINE_BUFFER_TOO_SMALL);
-            let sent = conn.reply(5, 1234, COMLINE_ENVELOPE_ERR, 2, b"{}", size.written);
+            let sent = conn.reply(5, 1234, COMLINE_OUTCOME_ERR, 2, b"{}", size.written);
             assert_eq!((sent.status, sent.bytes.len()), (COMLINE_OK, size.written));
         }
     }
@@ -410,8 +410,8 @@ fn buffer_too_small_reports_the_exact_size_and_spends_nothing() {
 #[test]
 fn start_reports_the_handshake_size() {
     for (stream, size) in [(false, 31), (true, 35)] {
-        let mut setup = Setup::plain("datagram@2");
-        setup.handshake = COMLINE_HANDSHAKE_COMLINE;
+        let mut setup = Setup::plain("comline.call@2");
+        setup.handshake = COMLINE_HANDSHAKE_V1;
         setup.stream = stream;
         let mut conn = Conn::new(&setup).unwrap();
         let short = conn.start(size - 1);
@@ -433,11 +433,11 @@ fn start_reports_the_handshake_size() {
 #[test]
 fn busy_when_max_waiting_calls_wait() {
     for unordered in [false, true] {
-        let mut setup = Setup::plain("datagram@2");
+        let mut setup = Setup::plain("comline.call@2");
         setup.max_waiting = 2;
         setup.unordered = unordered;
         let mut conn = Conn::new(&setup).unwrap();
-        let mut peer = Conn::new(&Setup::plain("datagram@2")).unwrap();
+        let mut peer = Conn::new(&Setup::plain("comline.call@2")).unwrap();
         assert_eq!(conn.request(0, 0, b"", true, b"", 64).request_id, 0);
         assert_eq!(conn.request(0, 0, b"", true, b"", 64).request_id, 1);
         let busy = conn.request(0, 0, b"", true, b"", 64);
@@ -446,7 +446,7 @@ fn busy_when_max_waiting_calls_wait() {
         let one_way = conn.request(0, 0, b"", false, b"", 64);
         assert_eq!((one_way.status, one_way.request_id), (COMLINE_OK, 2));
         // A reply makes room; the busy call spent no id.
-        let reply = peer.reply(0, 1, COMLINE_ENVELOPE_OK, 0, b"", 64);
+        let reply = peer.reply(0, 1, COMLINE_OUTCOME_OK, 0, b"", 64);
         assert_eq!(conn.feed(&reply.bytes).ev.kind, COMLINE_EVENT_REPLY);
         assert_eq!(conn.request(0, 0, b"", true, b"", 64).request_id, 3);
     }
@@ -467,11 +467,11 @@ fn busy_when_max_waiting_calls_wait() {
 #[test]
 fn an_oversized_frame_is_refused_on_send_and_spends_nothing() {
     for stream in [false, true] {
-        let mut setup = Setup::plain("datagram@2");
+        let mut setup = Setup::plain("comline.call@2");
         setup.stream = stream;
         setup.max_frame = 32;
         let mut conn = Conn::new(&setup).unwrap();
-        // A datagram@2 request to protocol 0 is 12 bytes and the params.
+        // A comline.call@2 request to protocol 0 is 12 bytes and the params.
         let over = conn.request(0, 0, b"", true, &[7; 21], 4096);
         assert_eq!(
             (over.status, over.written),
@@ -486,9 +486,9 @@ fn an_oversized_frame_is_refused_on_send_and_spends_nothing() {
         assert_eq!(at_max.bytes.len(), 32 + if stream { 4 } else { 0 });
 
         // A reply is 11 bytes and the payload.
-        let over = conn.reply(0, 0, COMLINE_ENVELOPE_OK, 0, &[1; 22], 4096);
+        let over = conn.reply(0, 0, COMLINE_OUTCOME_OK, 0, &[1; 22], 4096);
         assert_eq!(over.status, COMLINE_ERR_FRAME_TOO_LARGE);
-        let at_max = conn.reply(0, 0, COMLINE_ENVELOPE_OK, 0, &[1; 21], 4096);
+        let at_max = conn.reply(0, 0, COMLINE_OUTCOME_OK, 0, &[1; 21], 4096);
         assert_eq!(at_max.status, COMLINE_OK);
         // The connection keeps working.
         assert_eq!(conn.request(0, 0, b"", true, b"", 4096).request_id, 1);
@@ -497,7 +497,7 @@ fn an_oversized_frame_is_refused_on_send_and_spends_nothing() {
 
 #[test]
 fn an_oversized_prefix_closes_a_stream_connection() {
-    let mut setup = Setup::plain("datagram@2");
+    let mut setup = Setup::plain("comline.call@2");
     setup.stream = true;
     setup.max_frame = 32;
     let mut conn = Conn::new(&setup).unwrap();
@@ -521,7 +521,7 @@ fn an_oversized_prefix_closes_a_stream_connection() {
 
 #[test]
 fn an_oversized_message_is_refused_and_the_connection_stays() {
-    let mut setup = Setup::plain("datagram@2");
+    let mut setup = Setup::plain("comline.call@2");
     setup.max_frame = 32;
     let mut conn = Conn::new(&setup).unwrap();
     assert_eq!(conn.feed(&[0; 33]).status, COMLINE_ERR_FRAME_TOO_LARGE);
@@ -536,7 +536,7 @@ fn an_oversized_message_is_refused_and_the_connection_stays() {
 
 #[test]
 fn max_frame_may_be_raised_up_to_the_ceiling() {
-    let mut setup = Setup::plain("datagram@2");
+    let mut setup = Setup::plain("comline.call@2");
     setup.max_frame = COMLINE_MAX_FRAME_CEILING;
     assert!(Conn::new(&setup).is_ok());
     setup.max_frame = COMLINE_MAX_FRAME_CEILING + 1;
@@ -559,7 +559,7 @@ fn max_frame_may_be_raised_up_to_the_ceiling() {
     );
 
     // And by default, it is refused.
-    let mut default = Conn::new(&Setup::plain("datagram@2")).unwrap();
+    let mut default = Conn::new(&Setup::plain("comline.call@2")).unwrap();
     let over = default.request(0, 0, b"", false, &body, body.len() + 64);
     assert_eq!(over.status, COMLINE_ERR_FRAME_TOO_LARGE);
 }
@@ -609,13 +609,13 @@ fn a_stream_is_fed_a_byte_at_a_time() {
 
 #[test]
 fn a_malformed_frame_is_consumed_and_the_stream_goes_on() {
-    let mut setup = Setup::plain("datagram@2");
+    let mut setup = Setup::plain("comline.call@2");
     setup.stream = true;
     let mut conn = Conn::new(&setup).unwrap();
     let mut input = prefixed(&[9, 9, 9]);
     input.extend_from_slice(&prefixed(&[0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0]));
     let fed = conn.feed(&input);
-    assert_eq!((fed.status, fed.consumed), (COMLINE_ERR_FRAMING, 7));
+    assert_eq!((fed.status, fed.consumed), (COMLINE_ERR_ENVELOPE, 7));
     let fed = conn.feed(&input[7..]);
     assert_eq!(
         (fed.status, fed.ev.kind, fed.ev.request_id),
@@ -627,15 +627,15 @@ fn a_malformed_frame_is_consumed_and_the_stream_goes_on() {
 
 #[test]
 fn calls_wait_for_the_handshake() {
-    let mut setup = Setup::plain("datagram@2");
-    setup.handshake = COMLINE_HANDSHAKE_COMLINE;
+    let mut setup = Setup::plain("comline.call@2");
+    setup.handshake = COMLINE_HANDSHAKE_V1;
     let mut conn = Conn::new(&setup).unwrap();
     assert_eq!(
         conn.request(0, 0, b"", true, b"", 64).status,
         COMLINE_ERR_STATE
     );
     assert_eq!(
-        conn.reply(0, 0, COMLINE_ENVELOPE_OK, 0, b"", 64).status,
+        conn.reply(0, 0, COMLINE_OUTCOME_OK, 0, b"", 64).status,
         COMLINE_ERR_STATE
     );
     let hello = conn.start(64).bytes;
@@ -647,27 +647,27 @@ fn calls_wait_for_the_handshake() {
     assert_eq!(conn.feed(&hello).ev.kind, COMLINE_EVENT_HANDSHAKE_OK);
     assert_eq!(conn.request(0, 0, b"", true, b"", 64).status, COMLINE_OK);
 
-    // A peer that names another framing is refused, and the connection
+    // A peer that names another envelope is refused, and the connection
     // closes.
     let mut other = Conn::new(&setup).unwrap();
     let theirs = handshake_encode(setup.ir_hash, "json@1", "jsonrpc@1", 0, 64).bytes;
     let (status, peer) = handshake_check(&hello, &theirs);
     assert_eq!(status, COMLINE_ERR_HANDSHAKE);
-    assert_eq!(peer.map(|p| p.framing), Some(name_hash("jsonrpc@1")));
+    assert_eq!(peer.map(|p| p.envelope), Some(name_hash("jsonrpc@1")));
     assert_eq!(other.feed(&theirs).status, COMLINE_ERR_HANDSHAKE);
     assert_eq!(other.start(64).status, COMLINE_ERR_STATE);
 }
 
 #[test]
 fn without_a_handshake_start_writes_nothing() {
-    let mut conn = Conn::new(&Setup::plain("datagram@2")).unwrap();
+    let mut conn = Conn::new(&Setup::plain("comline.call@2")).unwrap();
     let started = conn.start(0);
     assert_eq!((started.status, started.written), (COMLINE_OK, 0));
 }
 
 #[test]
 fn bad_arguments_are_refused() {
-    let setup = Setup::plain("datagram@2");
+    let setup = Setup::plain("comline.call@2");
     let mut conn = Conn::new(&setup).unwrap();
     let mut out = [0u8; 64];
     let (mut written, mut id, mut consumed) = (0, 0, 0);
@@ -817,10 +817,10 @@ fn bad_arguments_are_refused() {
     assert_eq!(
         conn.reply(0, 0, 3, 0, b"", 64).status,
         invalid,
-        "an envelope kind"
+        "an outcome kind"
     );
     assert_eq!(
-        conn.reply(0, 0, COMLINE_ENVELOPE_FAULT, 0, b"x", 64).status,
+        conn.reply(0, 0, COMLINE_OUTCOME_FAULT, 0, b"x", 64).status,
         invalid,
         "a fault has no body"
     );
@@ -838,19 +838,19 @@ fn bad_arguments_are_refused() {
     config._reserved = 1;
     assert_eq!(Conn::from_config(&config).err(), Some(invalid));
     let mut config = setup.config();
-    config.framing = ptr::null();
+    config.envelope = ptr::null();
     assert_eq!(Conn::from_config(&config).err(), Some(invalid));
     let bad = [0xffu8];
     let mut config = setup.config();
     config.wire_format = bad.as_ptr();
     config.wire_format_len = 1;
     assert_eq!(Conn::from_config(&config).err(), Some(invalid));
-    for unknown in ["datagram@1", "datagram@4", "jsonrpc", ""] {
+    for unknown in ["comline.call@1", "comline.call@4", "jsonrpc", ""] {
         let mut s = setup;
-        s.framing = unknown;
+        s.envelope = unknown;
         assert_eq!(
             Conn::new(&s).err(),
-            Some(COMLINE_ERR_UNKNOWN_FRAMING),
+            Some(COMLINE_ERR_UNKNOWN_ENVELOPE),
             "{unknown}"
         );
     }
@@ -864,10 +864,10 @@ fn bad_arguments_are_refused() {
 
 #[test]
 fn the_happy_path_allocates_nothing() {
-    for framing in ["datagram@2", "datagram@3", "jsonrpc@1"] {
+    for envelope in ["comline.call@2", "comline.call@3", "jsonrpc@1"] {
         for unordered in [false, true] {
-            let mut setup = Setup::plain(framing);
-            setup.handshake = COMLINE_HANDSHAKE_COMLINE;
+            let mut setup = Setup::plain(envelope);
+            setup.handshake = COMLINE_HANDSHAKE_V1;
             setup.stream = true;
             setup.unordered = unordered;
             setup.max_waiting = 8;
@@ -900,7 +900,7 @@ fn the_happy_path_allocates_nothing() {
                 let (s, n) = reply_into(
                     &b,
                     ev.request_id,
-                    COMLINE_ENVELOPE_OK,
+                    COMLINE_OUTCOME_OK,
                     b"{\"ok\":1}",
                     &mut out_b,
                 );
@@ -913,13 +913,13 @@ fn the_happy_path_allocates_nothing() {
                 assert_eq!(s, COMLINE_OK);
                 let (s, _, ev) = feed_raw(&b, &out_a[..n]);
                 assert_eq!((s, ev.kind), (COMLINE_OK, COMLINE_EVENT_REQUEST));
-                for envelope in [COMLINE_ENVELOPE_ERR, COMLINE_ENVELOPE_FAULT] {
-                    let body: &[u8] = if envelope == COMLINE_ENVELOPE_ERR {
+                for outcome in [COMLINE_OUTCOME_ERR, COMLINE_OUTCOME_FAULT] {
+                    let body: &[u8] = if outcome == COMLINE_OUTCOME_ERR {
                         b"{}"
                     } else {
                         b""
                     };
-                    let (s, _) = reply_into(&b, 99, envelope, body, &mut out_b);
+                    let (s, _) = reply_into(&b, 99, outcome, body, &mut out_b);
                     assert_eq!(s, COMLINE_OK);
                 }
 
@@ -934,13 +934,13 @@ fn the_happy_path_allocates_nothing() {
                     assert_eq!(comline_connection_is_waiting(a.0, &mut waiting), COMLINE_OK);
                     assert_eq!(comline_connection_abandon(a.0, id), COMLINE_OK);
                 }
-                let (s, n) = reply_into(&b, id, COMLINE_ENVELOPE_OK, b"1", &mut out_b);
+                let (s, n) = reply_into(&b, id, COMLINE_OUTCOME_OK, b"1", &mut out_b);
                 assert_eq!(s, COMLINE_OK);
                 let (s, _, ev) = feed_raw(&a, &out_b[..n]);
                 assert_eq!((s, ev.kind), (COMLINE_OK, COMLINE_EVENT_STALE));
             }
 
-            if framing == "jsonrpc@1" {
+            if envelope == "jsonrpc@1" {
                 // An escaped method name is found in the frame and unescaped.
                 let (s, _, ev) = feed_raw(&b, &escaped);
                 assert_eq!(
@@ -963,14 +963,14 @@ fn the_happy_path_allocates_nothing() {
             assert_eq!(
                 allocations() - before,
                 0,
-                "{framing}, unordered {unordered}"
+                "{envelope}, unordered {unordered}"
             );
         }
     }
 }
 
 /// Found by `tests/differential.rs`: feeding `jsonrpc@1` allocates, since
-/// the framing parses with serde_json, which allocates for any error (it
+/// the envelope parses with serde_json, which allocates for any error (it
 /// boxes them, and formats a message into some, such as a string `id`), to
 /// unescape a member name (`"js\u006erpc"`), and to skip or borrow a value
 /// with brackets inside brackets: `params` of `[[1]]`, a `result` of
@@ -985,12 +985,12 @@ fn jsonrpc_decode_allocates_nothing() {
     let conn = Conn::new(&Setup::plain("jsonrpc@1")).unwrap();
     let mut allocating = Vec::new();
     for (frame, status) in [
-        (&b""[..], COMLINE_ERR_FRAMING),
-        (b"!", COMLINE_ERR_FRAMING),
-        (b"{", COMLINE_ERR_FRAMING),
+        (&b""[..], COMLINE_ERR_ENVELOPE),
+        (b"!", COMLINE_ERR_ENVELOPE),
+        (b"{", COMLINE_ERR_ENVELOPE),
         (
             br#"{"jsonrpc":"2.0","result":1,"id":"x"}"#,
-            COMLINE_ERR_FRAMING,
+            COMLINE_ERR_ENVELOPE,
         ),
         (br#"{"js\u006erpc":"2.0","method":"a","id":1}"#, COMLINE_OK),
         (
@@ -1025,7 +1025,7 @@ fn the_counter_counts() {
     assert_eq!(allocations() - before, 1);
     // And making a handle is the one allocation the library makes.
     let before = allocations();
-    let conn = Conn::new(&Setup::plain("datagram@2")).unwrap();
+    let conn = Conn::new(&Setup::plain("comline.call@2")).unwrap();
     assert_eq!(allocations() - before, 2, "the handle and its waiting room");
     drop(conn);
 }
@@ -1118,7 +1118,7 @@ fn overlapping_inputs_and_outputs_are_refused() {
             conn.0,
             0,
             1,
-            COMLINE_ENVELOPE_OK,
+            COMLINE_OUTCOME_OK,
             0,
             p.add(4),
             8,
@@ -1155,8 +1155,8 @@ fn overlapping_inputs_and_outputs_are_refused() {
             0,
             p.add(10),
             6,
-            b"datagram@2".as_ptr(),
-            10,
+            b"comline.call@2".as_ptr(),
+            14,
             0,
             p,
             64,
@@ -1188,7 +1188,7 @@ fn overlapping_inputs_and_outputs_are_refused() {
         assert_eq!(comline_name_hash(p, 8, p.add(4).cast()), invalid);
 
         // `connection_new`'s out-pointer over its config.
-        let mut config = Setup::plain("datagram@2").config();
+        let mut config = Setup::plain("comline.call@2").config();
         let cfg = &mut config as *mut comline_config;
         assert_eq!(comline_connection_new(cfg, cfg.cast()), invalid);
     }
@@ -1217,7 +1217,7 @@ fn overlapping_inputs_and_outputs_are_refused() {
 #[test]
 fn lengths_above_isize_max_are_refused() {
     let huge = isize::MAX as usize + 1;
-    let frame = handshake_encode(1, "json@1", "datagram@2", 0, 64).bytes;
+    let frame = handshake_encode(1, "json@1", "comline.call@2", 0, 64).bytes;
     let byte = [0u8; 1];
     let mut written = 0;
     unsafe {
@@ -1238,7 +1238,7 @@ fn lengths_above_isize_max_are_refused() {
             comline_method_name_unescape(b"a".as_ptr(), 1, ptr::null_mut(), huge, &mut written),
             COMLINE_ERR_INVALID_ARGUMENT
         );
-        let mut conn = Conn::new(&Setup::plain("datagram@2")).unwrap();
+        let mut conn = Conn::new(&Setup::plain("comline.call@2")).unwrap();
         let mut id = 0;
         let status = comline_connection_encode_request(
             conn.0,
@@ -1261,7 +1261,7 @@ fn lengths_above_isize_max_are_refused() {
 
 #[test]
 fn a_poisoned_handle_is_freed() {
-    let conn = Conn::new(&Setup::plain("datagram@2")).unwrap();
+    let conn = Conn::new(&Setup::plain("comline.call@2")).unwrap();
     unsafe { comline_test_panic_next(conn.0) };
     let mut waiting = 0;
     assert_eq!(

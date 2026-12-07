@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 
 mod case;
-mod comline2;
+mod handshake2;
 mod engine;
 mod intern;
 mod json_equal;
@@ -28,12 +28,12 @@ pub use case::{
     PeerRefusalIn, Reply, RequestIn, ResponseIn, SizeIn, StreamPrefixIn, StreamSplit,
     StreamSplitIn, Witness, Witnesses,
 };
-pub use comline2::{NegotiateIn, NegotiateResult, Step};
+pub use handshake2::{NegotiateIn, NegotiateResult, Step};
 pub use engine::{answer, decode_typed, encode_as, encoded_len_as, run, Answer};
 pub(crate) use engine::to_json;
 pub use json_equal::json_equal;
 pub use profile::{
-    case_framing, fact_shown, Calls, EnumVariants, Errors, Fact, Facts, FormatFacts, FramingFacts,
+    case_envelope, fact_shown, Calls, EnumVariants, Errors, Fact, Facts, FormatFacts, EnvelopeFacts,
     HandshakeFacts, IntegerWidth, MissingOptional, Output, Payload, Profile, Protocol, ProfileKind, SchemaComparison, Stated,
     StructFields, UnknownField, UnknownVariant,
 };
@@ -309,7 +309,7 @@ pub enum Outcome {
     Pass,
     Fail(String),
     /// The runtime has no implementation of something the case needs: a
-    /// framing or format it doesn't ship.
+    /// envelope or format it doesn't ship.
     NotImplemented(String),
 }
 

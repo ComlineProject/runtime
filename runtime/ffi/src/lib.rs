@@ -4,9 +4,9 @@
 
 //! `comline-runtime-ffi`: the C ABI over `comline-runtime`.
 //!
-//! It carries what is bytes and integers: the `comline@1` and `comline@2`
-//! handshakes, the envelopes, the connection framings (`datagram@2`,
-//! `datagram@3`, `jsonrpc@1`), the connection state (request ids, waiting calls, stale replies) and the frame
+//! It carries what is bytes and integers: the `comline.handshake@1` and `comline.handshake@2`
+//! handshakes, the outcomes, the connection envelopes (`comline.call@2`,
+//! `comline.call@3`, `jsonrpc@1`), the connection state (request ids, waiting calls, stale replies) and the frame
 //! limits. Codecs, transports, async and dispatch stay in each host. See
 //! `ComlineProject/docs` → Proposals → *Shared runtime core* → *One protocol
 //! core*.
@@ -25,7 +25,7 @@
 //!   thing the library allocates, sized by `max_waiting`, and
 //!   `comline_connection_free` frees it. One known exception, a bug:
 //!   `comline_connection_feed` on a `jsonrpc@1` connection can allocate
-//!   (runtime#58). And one by design: a `comline@2` connection allocates
+//!   (runtime#58). And one by design: a `comline.handshake@2` connection allocates
 //!   during its handshake, which holds lists whose size the peer picks; once
 //!   the handshake is over, it allocates no more than any other connection.
 //! - **Null pointers.** A data pointer (`in`, `body`, `name`, `out`, …) may
@@ -63,6 +63,17 @@
 //! before 1.0, a minor counts as a major. Status codes, event kinds and flag
 //! bits are append-only: a binding maps a number it doesn't know to a
 //! generic error carrying it.
+//!
+//! 0.3 (core#341) renamed, with no aliases: `COMLINE_ERR_FRAMING` and
+//! `COMLINE_ERR_UNKNOWN_FRAMING` are `COMLINE_ERR_ENVELOPE` and
+//! `COMLINE_ERR_UNKNOWN_ENVELOPE`, `COMLINE_ENVELOPE_*` `COMLINE_OUTCOME_*`,
+//! `COMLINE_HANDSHAKE_COMLINE` and `COMLINE_HANDSHAKE_COMLINE2`
+//! `COMLINE_HANDSHAKE_V1` and `COMLINE_HANDSHAKE_V2`, `comline_comline2_*`
+//! and `COMLINE_COMLINE2_*` `comline_handshake2_*` and
+//! `COMLINE_HANDSHAKE2_*`, `comline_connection_new_comline2`
+//! `comline_connection_new_handshake2`, and `COMLINE_REASON_ENCODING_MISMATCH`
+//! `COMLINE_REASON_WIRE_MISMATCH`; the wire names are the `comline.*` ones.
+//! Values and layouts are unchanged.
 
 #![allow(non_camel_case_types)]
 
@@ -89,7 +100,7 @@ mod encode;
 
 mod waiting;
 
-mod comline2;
+mod handshake2;
 
 mod free;
 
@@ -122,13 +133,13 @@ mod test_hooks;
 #[cfg(test)]
 mod tests;
 
-pub use comline2::*;
 pub use connection::*;
 pub use encode::*;
 pub use feed::*;
 pub use free::*;
 use guards::*;
 pub use handshake::*;
+pub use handshake2::*;
 pub use lifecycle::*;
 pub use status::*;
 pub use structs::*;
@@ -143,7 +154,7 @@ pub use waiting::*;
 pub const COMLINE_ABI_MAJOR: u32 = 0;
 /// The ABI's minor version: it changes when functions, codes or flag bits
 /// are added. Before 1.0 a binding accepts only its own minor.
-pub const COMLINE_ABI_MINOR: u32 = 2;
+pub const COMLINE_ABI_MINOR: u32 = 3;
 
 /// The library's ABI version, `(major << 16) | minor`.
 #[no_mangle]

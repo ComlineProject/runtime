@@ -1,22 +1,22 @@
 use crate::contract::{name_hash, BufMut, RuntimeError};
 
-/// Every Comline handshake frame starts with these, `comline@2`'s too.
+/// Every Comline handshake frame starts with these, `comline.handshake@2`'s too.
 pub(crate) const MAGIC: [u8; 2] = *b"CO";
 const VERSION: u8 = 1;
-/// `[MAGIC:2][VERSION:1][ir_hash:u64 LE][wire_format:u64 LE][framing:u64 LE][capabilities:u32 LE]`
+/// `[MAGIC:2][VERSION:1][ir_hash:u64 LE][wire_format:u64 LE][envelope:u64 LE][capabilities:u32 LE]`
 const LEN: usize = 2 + 1 + 8 + 8 + 8 + 4;
 
-/// The frame of the `comline@1` handshake ([`HANDSHAKE_COMLINE`](crate::contract::HANDSHAKE_COMLINE)): what each
+/// The frame of the `comline.handshake@1` handshake ([`HANDSHAKE_1`](crate::contract::HANDSHAKE_1)): what each
 /// end declares when a connection opens — the schema fingerprint the generated
-/// code was built from, the serialization + framing it speaks, and its
+/// code was built from, the serialization + envelope it speaks, and its
 /// transport capability bits.
 ///
-/// `handshake::ComlineHandshake` exchanges these and refuses on a mismatch —
+/// `handshake::Handshake1` exchanges these and refuses on a mismatch —
 /// catching "one end MessagePack, one end JSON" or two ends built from
 /// different schema versions. Other handshakes (`none`, a custom one) send
 /// something else, or nothing.
 ///
-/// Lifetime-free and `Copy`: the format / framing are carried as
+/// Lifetime-free and `Copy`: the format / envelope are carried as
 /// [`name_hash`]es of their names, not the strings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HandshakeFrame {
@@ -25,20 +25,20 @@ pub struct HandshakeFrame {
     pub ir_hash: u64,
     /// [`name_hash`] of the [`WireFormat::name`](crate::contract::WireFormat::name).
     pub wire_format: u64,
-    /// [`name_hash`] of the framing name ([`FRAMING_DATAGRAM`](crate::contract::FRAMING_DATAGRAM), …).
-    pub framing: u64,
+    /// [`name_hash`] of the envelope name ([`ENVELOPE_CALL1`](crate::contract::ENVELOPE_CALL1), …).
+    pub envelope: u64,
     /// Transport capability bits (reliable / ordered / duplex / …). Advisory:
     /// a difference here is not a mismatch.
     pub capabilities: u32,
 }
 
 impl HandshakeFrame {
-    /// Build one from the format / framing **names** (hashed in).
-    pub fn new(ir_hash: u64, wire_format: &str, framing: &str, capabilities: u32) -> Self {
+    /// Build one from the format / envelope **names** (hashed in).
+    pub fn new(ir_hash: u64, wire_format: &str, envelope: &str, capabilities: u32) -> Self {
         Self {
             ir_hash,
             wire_format: name_hash(wire_format),
-            framing: name_hash(framing),
+            envelope: name_hash(envelope),
             capabilities,
         }
     }
@@ -49,7 +49,7 @@ impl HandshakeFrame {
         out.put_u8(VERSION);
         out.put_u64_le(self.ir_hash);
         out.put_u64_le(self.wire_format);
-        out.put_u64_le(self.framing);
+        out.put_u64_le(self.envelope);
         out.put_u32_le(self.capabilities);
     }
 
@@ -63,18 +63,18 @@ impl HandshakeFrame {
         Some(Self {
             ir_hash: u64::from_le_bytes(frame[3..11].try_into().unwrap()),
             wire_format: u64::from_le_bytes(frame[11..19].try_into().unwrap()),
-            framing: u64::from_le_bytes(frame[19..27].try_into().unwrap()),
+            envelope: u64::from_le_bytes(frame[19..27].try_into().unwrap()),
             capabilities: u32::from_le_bytes(frame[27..31].try_into().unwrap()),
         })
     }
 
     /// Check a peer's declaration against ours. `Err(RuntimeError::Handshake)`
-    /// if `ir_hash`, `wire_format`, or `framing` disagree; capability bits are
+    /// if `ir_hash`, `wire_format`, or `envelope` disagree; capability bits are
     /// allowed to differ.
     pub fn check(&self, peer: &HandshakeFrame) -> Result<(), RuntimeError> {
         let agree = self.ir_hash == peer.ir_hash
             && self.wire_format == peer.wire_format
-            && self.framing == peer.framing;
+            && self.envelope == peer.envelope;
         if agree {
             Ok(())
         } else {
@@ -99,16 +99,11 @@ impl HandshakeFrame {
 #[cfg(all(test, feature = "alloc"))]
 mod tests {
     use super::*;
-    use crate::contract::{FORMAT_JSON, FORMAT_MSGPACK, FRAMING_DATAGRAM};
+    use crate::contract::{ENVELOPE_CALL1, FORMAT_JSON, FORMAT_MSGPACK};
     use alloc::vec::Vec;
 
     fn sample() -> HandshakeFrame {
-        HandshakeFrame::new(
-            0xdead_beef_0102_0304,
-            FORMAT_MSGPACK,
-            FRAMING_DATAGRAM,
-            0b101,
-        )
+        HandshakeFrame::new(0xdead_beef_0102_0304, FORMAT_MSGPACK, ENVELOPE_CALL1, 0b101)
     }
 
     #[test]
@@ -141,12 +136,8 @@ mod tests {
             "capability bits may differ"
         );
 
-        let fmt_differ = HandshakeFrame::new(
-            ours.ir_hash,
-            FORMAT_JSON,
-            FRAMING_DATAGRAM,
-            ours.capabilities,
-        );
+        let fmt_differ =
+            HandshakeFrame::new(ours.ir_hash, FORMAT_JSON, ENVELOPE_CALL1, ours.capabilities);
         assert_eq!(ours.check(&fmt_differ), Err(RuntimeError::Handshake));
 
         let mut schema_differ = sample();

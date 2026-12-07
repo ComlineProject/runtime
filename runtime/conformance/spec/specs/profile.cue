@@ -5,7 +5,7 @@ import "github.com/comlineproject/specification/catalog"
 // `profiles/<name>.json`: facts about how an encoding encodes, each naming
 // the vector cases that prove it. Which facts each kind states, and the
 // values each may take, are the catalog's (`catalog/facts.cue`).
-#Profile: #FormatProfile | #FramingProfile | #HandshakeProfile
+#Profile: #FormatProfile | #EnvelopeProfile | #HandshakeProfile
 
 // A format states every fact. It may also state how many bytes each kind of
 // value takes (`sizes`, `catalog/schema.cue`): an official format's are the
@@ -23,13 +23,13 @@ import "github.com/comlineproject/specification/catalog"
 	sizes?: catalog.#Sizes
 })
 
-// A framing states every fact.
-#FramingProfile: close({
+// An envelope states every fact.
+#EnvelopeProfile: close({
 	$schema?: string
 	name!:    #ProfileName
-	kind!:    "framing"
+	kind!:    "envelope"
 	facts!: close({
-		for id, fact in catalog.facts if fact.applies_to == "framing" {
+		for id, fact in catalog.facts if fact.applies_to == "envelope" {
 			(id)!: close({value!: or([for v, _ in fact.values {v}]), proven_by!: #ProvenBy})
 		}
 	})
@@ -38,7 +38,7 @@ import "github.com/comlineproject/specification/catalog"
 // A handshake may leave a fact that establishes a guarantee out, which reads
 // as `false`: not established, and one that has a default (`schema_comparison`:
 // `whole_schema`), which reads as the default. Any other fact it states, as a
-// framing does.
+// envelope does.
 #HandshakeProfile: close({
 	$schema?: string
 	name!:    #ProfileName

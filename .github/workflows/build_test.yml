@@ -53,7 +53,7 @@ jobs:
       - run: runtime/conformance/check.sh
 
   # `comline-runtime` without `std`: the `alloc` tier, and `alloc` plus the
-  # JSON-RPC framing, built for wasm32 (no `std` there to lean on) and tested
+  # JSON-RPC envelope, built for wasm32 (no `std` there to lean on) and tested
   # on the host. In the wasm image, which has the wasm32 target.
   wasm32_core:
     name: wasm32 core

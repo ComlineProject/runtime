@@ -12,15 +12,15 @@
 //! vector's bytes.
 //!
 //! The C ABI's targets (`ffi_feed`, `ffi_vs_core`) read a config and
-//! operations (`src/ffi.rs`). Their seeds are the `framing-datagram2`,
-//! `framing-datagram3` and `framing-jsonrpc` vectors' frames, fed to a connection of that framing
+//! operations (`src/ffi.rs`). Their seeds are the `envelope-call2`,
+//! `envelope-call3` and `envelope-jsonrpc` vectors' frames, fed to a connection of that envelope
 //! (stream and message mode, after a call so a reply can answer it); the
 //! `handshake` vectors' frames, fed to a connection whose own frame they
-//! match; and a whole exchange (`drive::exchange`) under every framing,
+//! match; and a whole exchange (`drive::exchange`) under every envelope,
 //! mode, handshake and ordering, so the fuzzer starts past the handshake.
 //!
-//! `ffi_comline2` reads a byte of options and frames (`fuzz_targets/ffi_comline2.rs`).
-//! Its seeds are the `handshake-comline2` vectors' messages.
+//! `ffi_handshake2` reads a byte of options and frames (`fuzz_targets/ffi_handshake2.rs`).
+//! Its seeds are the `handshake-2` vectors' messages.
 
 #[path = "../../conformance/tests/common/mod.rs"]
 mod common;
@@ -57,50 +57,50 @@ fn main() {
             add(target, name.clone(), input.clone());
         }
     };
-    let plain = |framing: &str, stream: u8| Config {
+    let plain = |envelope: &str, stream: u8| Config {
         handshake: comline_runtime_ffi::COMLINE_HANDSHAKE_NONE,
         unordered: 1,
         max_waiting: 16,
-        ..drive::exchange_config(framing, stream)
+        ..drive::exchange_config(envelope, stream)
     };
-    for framing in ["datagram@2", "datagram@3", "jsonrpc@1"] {
+    for envelope in ["comline.call@2", "comline.call@3", "jsonrpc@1"] {
         for stream in [0, 1] {
             for handshake in [0, 1] {
                 for unordered in [0, 1] {
                     let config = Config {
                         handshake,
                         unordered,
-                        ..drive::exchange_config(framing, stream)
+                        ..drive::exchange_config(envelope, stream)
                     };
                     let name = format!(
                         "exchange_{}_stream{stream}_handshake{handshake}_unordered{unordered}",
-                        framing.replace('@', "-")
+                        envelope.replace('@', "-")
                     );
                     add_ffi(name, &config, &drive::exchange());
                 }
             }
         }
     }
-    let mut comline2 = Vec::new();
+    let mut handshake2 = Vec::new();
     for vectors in reference_cases() {
         for case in &vectors.cases {
             let name = case.id.replace('/', "_");
             let frame = case.bytes.0.clone();
             match vectors.feature.as_str() {
-                "handshake-comline2" => {
+                "handshake-2" => {
                     // Fed first, under every side and exchange.
                     for options in 0..4u8 {
                         let mut input = vec![options];
                         input.extend_from_slice(&(frame.len() as u16).to_le_bytes());
                         input.extend_from_slice(&frame);
-                        comline2.push((format!("{name}_{options}"), input));
+                        handshake2.push((format!("{name}_{options}"), input));
                     }
                 }
-                feature @ ("framing-datagram2" | "framing-datagram3" | "framing-jsonrpc") => {
-                    let framing = match feature {
-                        "framing-jsonrpc" => "jsonrpc@1",
-                        "framing-datagram3" => "datagram@3",
-                        _ => "datagram@2",
+                feature @ ("envelope-call2" | "envelope-call3" | "envelope-jsonrpc") => {
+                    let envelope = match feature {
+                        "envelope-jsonrpc" => "jsonrpc@1",
+                        "envelope-call3" => "comline.call@3",
+                        _ => "comline.call@2",
                     };
                     // A call first, so a reply has something to answer.
                     let ops = [
@@ -122,24 +122,24 @@ fn main() {
                     for stream in [0, 1] {
                         add_ffi(
                             format!("{name}_stream{stream}"),
-                            &plain(framing, stream),
+                            &plain(envelope, stream),
                             &ops,
                         );
                     }
                 }
-                "handshake" => {
+                "handshake-1" => {
                     // A frame names its own config; a refused one has none,
                     // and goes to a connection's first frame as it is.
                     let mut config = Config {
-                        handshake: comline_runtime_ffi::COMLINE_HANDSHAKE_COMLINE,
-                        ..drive::exchange_config("datagram@2", 1)
+                        handshake: comline_runtime_ffi::COMLINE_HANDSHAKE_V1,
+                        ..drive::exchange_config("comline.call@2", 1)
                     };
                     let declared = match &case.input {
                         Input::Handshake(Some(i)) | Input::HandshakeCheck(i) => Some(i),
                         _ => None,
                     };
                     if let Some(i) = declared {
-                        config.framing = i.framing.as_str().into();
+                        config.envelope = i.envelope.as_str().into();
                         config.wire_format = i.wire_format.as_str().into();
                         config.ir_hash = i.ir_hash;
                         config.capabilities = i.capabilities;
@@ -167,8 +167,8 @@ fn main() {
         }
     }
 
-    for (name, input) in comline2 {
-        add("ffi_comline2", name, input);
+    for (name, input) in handshake2 {
+        add("ffi_handshake2", name, input);
     }
 
     for vectors in reference_cases() {
@@ -196,7 +196,7 @@ fn main() {
                 continue;
             }
             let (Some(format), Some(ty)) = (format, ty) else {
-                add("framing_decode", name, bytes);
+                add("envelope_decode", name, bytes);
                 continue;
             };
 

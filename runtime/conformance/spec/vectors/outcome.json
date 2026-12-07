@@ -1,0 +1,70 @@
+{
+  "$schema": "../specs/gen/vectors.schema.json",
+  "feature": "outcome",
+  "cases": [
+    {
+      "id": "outcome/ok",
+      "op": "outcome",
+      "input": {
+        "kind": "ok",
+        "payload": "7061796c6f6164"
+      },
+      "bytes": "007061796c6f6164"
+    },
+    {
+      "id": "outcome/ok-empty",
+      "op": "outcome",
+      "input": {
+        "kind": "ok",
+        "payload": ""
+      },
+      "bytes": "00"
+    },
+    {
+      "id": "outcome/err",
+      "op": "outcome",
+      "input": {
+        "body": "6669656c6473",
+        "id": 258,
+        "kind": "err"
+      },
+      "bytes": "0102016669656c6473"
+    },
+    {
+      "id": "outcome/err-empty-body",
+      "op": "outcome",
+      "input": {
+        "body": "",
+        "id": 0,
+        "kind": "err"
+      },
+      "bytes": "010000"
+    },
+    {
+      "id": "outcome/fault",
+      "op": "outcome",
+      "input": {
+        "kind": "fault"
+      },
+      "bytes": "02"
+    },
+    {
+      "id": "outcome/reject-empty",
+      "op": "outcome",
+      "bytes": "",
+      "expect": "reject"
+    },
+    {
+      "id": "outcome/reject-unknown-tag",
+      "op": "outcome",
+      "bytes": "03",
+      "expect": "reject"
+    },
+    {
+      "id": "outcome/reject-truncated-err",
+      "op": "outcome",
+      "bytes": "0100",
+      "expect": "reject"
+    }
+  ]
+}

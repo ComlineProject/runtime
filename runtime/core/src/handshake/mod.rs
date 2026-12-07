@@ -1,7 +1,7 @@
-//! The connection handshake, a declared axis beside format and framing.
+//! The connection handshake, a declared axis beside format and envelope.
 //!
 //! What runs when a connection opens is a [`Handshake`]: Comline's own
-//! `comline@1` ([`ComlineHandshake`]), `none` ([`NoHandshake`]), or a custom
+//! `comline.handshake@1` ([`Handshake1`]), `none` ([`NoHandshake`]), or a custom
 //! one for a peer that speaks its own hello. A schema picks it per protocol;
 //! generated code hands it to [`Client::connect_with`](crate::client::Client::connect_with)
 //! / [`Server::serve_with`](crate::serve::Server::serve_with).
@@ -11,11 +11,11 @@
 //! [`AsyncTransport`], through
 //! [`AsyncConnection::connect_with`](crate::connection::AsyncConnection::connect_with)
 //! / [`accept_with`](crate::connection::AsyncConnection::accept_with).
-//! [`ComlineHandshake`] and [`NoHandshake`] implement both traits and send
+//! [`Handshake1`] and [`NoHandshake`] implement both traits and send
 //! the same bytes either way. A custom handshake implements whichever its
 //! connections need, or both.
 //!
-//! A handshake that doesn't establish schema and encoding agreement gives those
+//! A handshake that doesn't establish schema and wire agreement gives those
 //! guarantees up, which the schema has to say (`@unverified`).
 
 #[cfg(feature = "async")]
@@ -25,16 +25,16 @@ use crate::transport::Transport;
 #[cfg(feature = "async")]
 use core::future::Future;
 
-mod comline1;
-pub mod comline2;
+mod v1;
+pub mod v2;
 mod none;
 
-pub use comline1::ComlineHandshake;
+pub use v1::Handshake1;
 pub use none::NoHandshake;
 
 /// What one end knows when a connection opens, handed to its [`Handshake`]:
 /// the schema fingerprint the generated code was built from, the names of the
-/// format and framing it speaks, and its transport capability bits.
+/// format and envelope it speaks, and its transport capability bits.
 ///
 /// `#[non_exhaustive]`: more facts follow (the package version, per-protocol
 /// lines) as handshakes that use them do. Build one with [`Facts::new`].
@@ -45,18 +45,18 @@ pub struct Facts<'a> {
     pub ir_hash: u64,
     /// The [`WireFormat::name`](crate::contract::WireFormat::name), e.g. `json@1`.
     pub wire_format: &'a str,
-    /// The [`Framing::name`](crate::contract::Framing::name), e.g. `datagram@1`.
-    pub framing: &'a str,
+    /// The [`Envelope::name`](crate::contract::Envelope::name), e.g. `comline.call@1`.
+    pub envelope: &'a str,
     /// Transport capability bits (reliable / ordered / duplex / …).
     pub capabilities: u32,
 }
 
 impl<'a> Facts<'a> {
-    pub fn new(ir_hash: u64, wire_format: &'a str, framing: &'a str) -> Self {
+    pub fn new(ir_hash: u64, wire_format: &'a str, envelope: &'a str) -> Self {
         Self {
             ir_hash,
             wire_format,
-            framing,
+            envelope,
             capabilities: 0,
         }
     }
@@ -76,7 +76,7 @@ impl<'a> Facts<'a> {
 /// same. Either refuses the connection with `Err` (by convention
 /// [`RuntimeError::Handshake`]).
 pub trait Handshake {
-    /// The handshake's versioned name: [`HANDSHAKE_COMLINE`](crate::contract::HANDSHAKE_COMLINE),
+    /// The handshake's versioned name: [`HANDSHAKE_1`](crate::contract::HANDSHAKE_1),
     /// [`HANDSHAKE_NONE`](crate::contract::HANDSHAKE_NONE), or a namespaced custom one (`com.acme.hello@1`).
     fn name(&self) -> &str;
 
@@ -95,13 +95,13 @@ pub trait Handshake {
     ) -> Result<(), RuntimeError>;
 
     /// What the handshake agreed protocol by protocol, once it has run and
-    /// succeeded: only `comline@2` negotiates that way, so the default is
+    /// succeeded: only `comline.handshake@2` negotiates that way, so the default is
     /// `None`. A connection opened with this handshake
     /// ([`Connection::connect_with`](crate::connection::Connection::connect_with),
     /// `accept_with`) keeps it, and its `provide` refuses a protocol the
     /// handshake didn't accept. With `None` there is nothing to check
     /// against, and `provide` takes any protocol.
-    fn agreed(&self) -> Option<&comline2::Negotiated> {
+    fn agreed(&self) -> Option<&v2::Negotiated> {
         None
     }
 }
@@ -153,13 +153,13 @@ pub trait AsyncHandshake {
     ) -> impl Future<Output = Result<(), RuntimeError>> + Send;
 
     /// What the handshake agreed protocol by protocol, once it has run and
-    /// succeeded: only `comline@2` negotiates that way, so the default is
+    /// succeeded: only `comline.handshake@2` negotiates that way, so the default is
     /// `None`. A connection opened with this handshake
     /// ([`AsyncConnection::connect_with`](crate::connection::AsyncConnection::connect_with),
     /// `accept_with`) keeps it, and its `provide` refuses a protocol the
     /// handshake didn't accept. With `None` there is nothing to check
     /// against, and `provide` takes any protocol.
-    fn agreed(&self) -> Option<&comline2::Negotiated> {
+    fn agreed(&self) -> Option<&v2::Negotiated> {
         None
     }
 }
@@ -167,18 +167,18 @@ pub trait AsyncHandshake {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::contract::{HandshakeFrame, FORMAT_PACKED, FRAMING_DATAGRAM2};
+    use crate::contract::{HandshakeFrame, FORMAT_PACKED, ENVELOPE_CALL2};
 
     #[test]
     fn from_facts_is_new_with_the_facts() {
-        let facts = Facts::new(0x0102_0304_0506_0708, FORMAT_PACKED, FRAMING_DATAGRAM2)
+        let facts = Facts::new(0x0102_0304_0506_0708, FORMAT_PACKED, ENVELOPE_CALL2)
             .with_capabilities(0b101);
         assert_eq!(
             HandshakeFrame::from_facts(&facts),
             HandshakeFrame::new(
                 0x0102_0304_0506_0708,
                 FORMAT_PACKED,
-                FRAMING_DATAGRAM2,
+                ENVELOPE_CALL2,
                 0b101
             )
         );

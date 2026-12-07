@@ -11,7 +11,7 @@ use std::time::Duration;
 use comline_runtime::connection::Connection;
 use comline_runtime::contract::stream::{DEFAULT_MAX_FRAME, PREFIX_CEILING};
 use comline_runtime::contract::{
-    Call, Dispatch, Envelope, Kind, Peer, Reply, RuntimeError, WireFormat,
+    Call, Dispatch, Kind, Outcome, Peer, Reply, RuntimeError, WireFormat,
 };
 use comline_runtime::format::MsgPack;
 use comline_runtime::transport::{duplex, Tcp, Transport};
@@ -54,12 +54,12 @@ impl Dispatch for EchoDispatcher {
 }
 
 fn decode_text<W: WireFormat>(
-    (envelope, format): (Envelope<'_>, &W),
+    (outcome, format): (Outcome<'_>, &W),
 ) -> Result<String, RuntimeError> {
-    match envelope {
-        Envelope::Ok(payload) => format.decode(payload),
-        Envelope::Fault => Err(RuntimeError::Provider),
-        Envelope::Err { id, .. } => Err(RuntimeError::Remote { id }),
+    match outcome {
+        Outcome::Ok(payload) => format.decode(payload),
+        Outcome::Fault => Err(RuntimeError::Provider),
+        Outcome::Err { id, .. } => Err(RuntimeError::Remote { id }),
     }
 }
 
@@ -215,7 +215,7 @@ mod tokio_tcp {
     use super::*;
 
     use comline_runtime::connection::{
-        Answer, AsyncConnection, AsyncDispatch, AsyncPeer, OwnedEnvelope,
+        Answer, AsyncConnection, AsyncDispatch, AsyncPeer, OwnedOutcome,
     };
     use comline_runtime::transport::{async_duplex, tokio as rt_tokio, AsyncTransport};
     use futures_util::{SinkExt, StreamExt};
@@ -240,8 +240,8 @@ mod tokio_tcp {
         }
     }
 
-    fn decode_owned(reply: Result<OwnedEnvelope, RuntimeError>) -> Result<String, RuntimeError> {
-        decode_text((reply?.envelope(), &MsgPack))
+    fn decode_owned(reply: Result<OwnedOutcome, RuntimeError>) -> Result<String, RuntimeError> {
+        decode_text((reply?.outcome(), &MsgPack))
     }
 
     /// Calls over a connection whose ends both hold frames to `limit`: one
@@ -264,7 +264,7 @@ mod tokio_tcp {
                 .call(ECHO, Call::new(1, "big"), &(limit as u64))
                 .await,
         );
-        // MsgPack's str header and `datagram@2`'s head: what fills the
+        // MsgPack's str header and `comline.call@2`'s head: what fills the
         // frame up to the limit exactly.
         let fits = "x".repeat(limit - 12 - if limit > 0xffff { 5 } else { 2 });
         let at_limit = decode_owned(caller.call(ECHO, Call::new(0, "echo"), &fits).await);

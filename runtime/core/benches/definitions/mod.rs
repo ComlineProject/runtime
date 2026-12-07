@@ -8,7 +8,7 @@
 //! `serde` derives, and each function builds the value its shape in
 //! `formats.json` holds: the benches measure what generated code runs, so
 //! they encode and decode these types, not the conformance crate's `Value`.
-//! The constants are the framing, handshake and connection definitions.
+//! The constants are the envelope, handshake and connection definitions.
 //!
 //! `runtime/conformance/tests/bench_definitions.rs` includes this file and
 //! checks it against the JSON: each value must encode to exactly the bytes
@@ -17,20 +17,20 @@
 
 #![allow(dead_code)]
 
-use comline_runtime::handshake::comline2::{
-    Encoding, EncodingKind, Exchange, Hash128, Hello, PackageVersion, Protocol, Release,
+use comline_runtime::handshake::v2::{
+    WireEntry, WireKind, Exchange, Hash128, Hello, PackageVersion, Protocol, Release,
 };
 use serde::{Deserialize, Serialize};
 
-// ── framings.json ───────────────────────────────────────────────────────────
+// ── envelopes.json ───────────────────────────────────────────────────────────
 
-/// The payload sizes each framing is measured at, in bytes.
+/// The payload sizes each envelope is measured at, in bytes.
 pub const PAYLOAD_SIZES: [usize; 4] = [16, 256, 4096, 65536];
 
 /// The request id of the measured `ok` response.
 pub const FRAME_REQUEST_ID: u64 = 42;
 
-/// Its protocol, for a framing that carries one (`datagram@2`, `datagram@3`).
+/// Its protocol, for an envelope that carries one (`comline.call@2`, `comline.call@3`).
 pub const FRAME_PROTOCOL: u16 = 1;
 
 /// The payload of `size` bytes: a JSON string, `"` then `size - 2` copies of
@@ -45,15 +45,15 @@ pub fn payload(size: usize) -> Vec<u8> {
 // ── handshake.json ──────────────────────────────────────────────────────────
 
 pub const HANDSHAKE_IR_HASH: u64 = 12_302_652_060_662_169_617;
-pub const HANDSHAKE_WIRE_FORMAT: &str = "packed@1";
-pub const HANDSHAKE_FRAMING: &str = "datagram@2";
+pub const HANDSHAKE_WIRE_FORMAT: &str = "comline.packed@1";
+pub const HANDSHAKE_ENVELOPE: &str = "comline.call@2";
 pub const HANDSHAKE_CAPABILITIES: u32 = 3;
 
-// ── comline2.json ───────────────────────────────────────────────────────────
+// ── handshake2.json ───────────────────────────────────────────────────────────
 
-/// The hello each end of the measured `comline@2` handshake sends: an `offer`
+/// The hello each end of the measured `comline.handshake@2` handshake sends: an `offer`
 /// with default parameters, each end speaking the same schema.
-pub fn comline2_hello() -> Hello {
+pub fn handshake2_hello() -> Hello {
     let hash = |byte: u8| Hash128([byte; 16]);
     let protocol = |number: u16, line: (u32, u32, u32), shape: u8, functions: &[u16]| Protocol {
         number,
@@ -65,10 +65,10 @@ pub fn comline2_hello() -> Hello {
         exchange: Exchange::Offer,
         package_id: hash(0x01),
         version: PackageVersion::release(0, 3, 0),
-        encodings: vec![
-            Encoding { kind: EncodingKind::Format, param_hash: hash(0x11) },
-            Encoding { kind: EncodingKind::Framing, param_hash: hash(0x22) },
-            Encoding { kind: EncodingKind::Handshake, param_hash: hash(0x33) },
+        wire: vec![
+            WireEntry { kind: WireKind::Format, param_hash: hash(0x11) },
+            WireEntry { kind: WireKind::Envelope, param_hash: hash(0x22) },
+            WireEntry { kind: WireKind::Handshake, param_hash: hash(0x33) },
         ],
         protocols: vec![
             protocol(0, (0, 2, 0), 0xa0, &[0, 1, 2]),
@@ -80,11 +80,11 @@ pub fn comline2_hello() -> Hello {
 // ── connection.json ─────────────────────────────────────────────────────────
 //
 // One step: a fresh connection state frames a call to `CONNECTION_CALL` with
-// `small-scalar` as its params, in `datagram@2` and `packed@1`, waiting on a
+// `small-scalar` as its params, in `comline.call@2` and `comline.packed@1`, waiting on a
 // reply; then it receives the `ok` reply to that call, with an empty payload.
 
-pub const CONNECTION_FRAMING: &str = "datagram@2";
-pub const CONNECTION_FORMAT: &str = "packed@1";
+pub const CONNECTION_ENVELOPE: &str = "comline.call@2";
+pub const CONNECTION_FORMAT: &str = "comline.packed@1";
 pub const CONNECTION_PROTOCOL: u16 = 1;
 pub const CONNECTION_CALL: (u16, &str) = (1, "record");
 pub const CONNECTION_PARAMS: &str = "small-scalar";

@@ -3,7 +3,7 @@ mod handle;
 mod peer;
 
 pub use handle::AsyncHandle;
-pub use peer::{Answer, AsyncDispatch, AsyncPeer, BoxFuture, OwnedEnvelope, Timer};
+pub use peer::{Answer, AsyncDispatch, AsyncPeer, BoxFuture, OwnedOutcome, Timer};
 
 use std::collections::VecDeque;
 use std::future::poll_fn;
@@ -18,10 +18,10 @@ use crate::connection::extensions::next_connection_id;
 use crate::connection::{Extensions, State};
 use crate::contract::stream::DEFAULT_MAX_FRAME;
 use crate::contract::{
-    ConnectionFraming, ConnectionId, Datagram2Framing, ProtocolNumber, RuntimeError, WireFormat,
+    Call2Envelope, ConnectionEnvelope, ConnectionId, ProtocolNumber, RuntimeError, WireFormat,
 };
-use crate::handshake::comline2::Negotiated;
-use crate::handshake::{AsyncHandshake, ComlineHandshake, Facts};
+use crate::handshake::v2::Negotiated;
+use crate::handshake::{AsyncHandshake, Facts, Handshake1};
 use crate::transport::AsyncTransport;
 
 use driver::{Calls, Command, Driver, Providers, Shared};
@@ -37,53 +37,39 @@ use driver::{Calls, Command, Driver, Providers, Shared};
 /// tokio::spawn(conn.run());
 /// EventsAsyncSender::new(&events).message("pushed").await?;
 /// ```
-pub struct AsyncConnection<T, W, F = Datagram2Framing> {
+pub struct AsyncConnection<T, W, F = Call2Envelope> {
     transport: T,
     shared: Arc<Shared<W, F>>,
     commands: mpsc::UnboundedReceiver<Command>,
     providers: Providers<W, F>,
     limit: usize,
     /// What the connection's handshake agreed, when it negotiated protocol by
-    /// protocol (`comline@2`): what [`provide`](Self::provide) checks against.
+    /// protocol (`comline.handshake@2`): what [`provide`](Self::provide) checks against.
     agreed: Option<Negotiated>,
 }
 
-impl<T, W> AsyncConnection<T, W, Datagram2Framing>
+impl<T, W> AsyncConnection<T, W, Call2Envelope>
 where
     T: AsyncTransport,
     W: WireFormat + Send + Sync + 'static,
 {
-    /// Dial: run the `comline@1` handshake's consumer side over
-    /// `transport`, with `datagram@2`. Refuses (`RuntimeError::Handshake`) on
-    /// a schema, format or framing mismatch.
+    /// Dial: run the `comline.handshake@1` handshake's consumer side over
+    /// `transport`, with `comline.call@2`. Refuses (`RuntimeError::Handshake`) on
+    /// a schema, format or envelope mismatch.
     pub async fn connect(transport: T, format: W, ir_hash: u64) -> Result<Self, RuntimeError> {
-        Self::connect_with(
-            transport,
-            format,
-            Datagram2Framing,
-            &mut ComlineHandshake,
-            ir_hash,
-        )
-        .await
+        Self::connect_with(transport, format, Call2Envelope, &mut Handshake1, ir_hash).await
     }
 
-    /// Answer: run the `comline@1` handshake's provider side. It's
+    /// Answer: run the `comline.handshake@1` handshake's provider side. It's
     /// symmetric, so the same exchange as [`connect`](Self::connect).
     pub async fn accept(transport: T, format: W, ir_hash: u64) -> Result<Self, RuntimeError> {
-        Self::accept_with(
-            transport,
-            format,
-            Datagram2Framing,
-            &mut ComlineHandshake,
-            ir_hash,
-        )
-        .await
+        Self::accept_with(transport, format, Call2Envelope, &mut Handshake1, ir_hash).await
     }
 
     /// A connection over `transport` **without a handshake**, with
-    /// `datagram@2`.
+    /// `comline.call@2`.
     pub fn new_unverified(transport: T, format: W) -> Self {
-        Self::with_framing_unverified(transport, format, Datagram2Framing)
+        Self::with_envelope_unverified(transport, format, Call2Envelope)
     }
 }
 
@@ -91,17 +77,17 @@ impl<T, W, F> AsyncConnection<T, W, F>
 where
     T: AsyncTransport,
     W: WireFormat + Send + Sync + 'static,
-    F: ConnectionFraming + Send + Sync + 'static,
+    F: ConnectionEnvelope + Send + Sync + 'static,
 {
     /// [`new_unverified`](AsyncConnection::new_unverified) with another
-    /// framing.
-    pub fn with_framing_unverified(transport: T, format: W, framing: F) -> Self {
+    /// envelope.
+    pub fn with_envelope_unverified(transport: T, format: W, envelope: F) -> Self {
         let (commands_tx, commands) = mpsc::unbounded();
         Self {
             transport,
             shared: Arc::new(Shared {
                 format,
-                framing,
+                envelope,
                 id: next_connection_id(),
                 calls: Mutex::new(Calls {
                     state: State::unordered(),
@@ -121,31 +107,31 @@ where
         }
     }
 
-    /// The `comline@1` exchange over `transport` with another framing:
+    /// The `comline.handshake@1` exchange over `transport` with another envelope:
     /// each end sends its handshake frame and checks the peer's. The
     /// exchange is symmetric, so this is [`connect_with`](Self::connect_with)
-    /// (or [`accept_with`](Self::accept_with)) with [`ComlineHandshake`].
+    /// (or [`accept_with`](Self::accept_with)) with [`Handshake1`].
     pub async fn handshake(
         transport: T,
         format: W,
-        framing: F,
+        envelope: F,
         ir_hash: u64,
     ) -> Result<Self, RuntimeError> {
-        Self::connect_with(transport, format, framing, &mut ComlineHandshake, ir_hash).await
+        Self::connect_with(transport, format, envelope, &mut Handshake1, ir_hash).await
     }
 
     /// Dial with `handshake` ([`AsyncHandshake::initiate`]).
     pub async fn connect_with<H: AsyncHandshake>(
         mut transport: T,
         format: W,
-        framing: F,
+        envelope: F,
         handshake: &mut H,
         ir_hash: u64,
     ) -> Result<Self, RuntimeError> {
-        let local = Facts::new(ir_hash, format.name(), framing.name());
+        let local = Facts::new(ir_hash, format.name(), envelope.name());
         handshake.initiate(&mut transport, &local).await?;
         let agreed = handshake.agreed().cloned();
-        let mut conn = Self::with_framing_unverified(transport, format, framing);
+        let mut conn = Self::with_envelope_unverified(transport, format, envelope);
         conn.agreed = agreed;
         Ok(conn)
     }
@@ -154,14 +140,14 @@ where
     pub async fn accept_with<H: AsyncHandshake>(
         mut transport: T,
         format: W,
-        framing: F,
+        envelope: F,
         handshake: &mut H,
         ir_hash: u64,
     ) -> Result<Self, RuntimeError> {
-        let local = Facts::new(ir_hash, format.name(), framing.name());
+        let local = Facts::new(ir_hash, format.name(), envelope.name());
         handshake.respond(&mut transport, &local).await?;
         let agreed = handshake.agreed().cloned();
-        let mut conn = Self::with_framing_unverified(transport, format, framing);
+        let mut conn = Self::with_envelope_unverified(transport, format, envelope);
         conn.agreed = agreed;
         Ok(conn)
     }
@@ -169,12 +155,12 @@ where
     /// Provide `protocol` on this connection: the peer's requests to it go to
     /// `dispatcher`. Replaces one already registered for it.
     ///
-    /// On a connection whose handshake ran `comline@2`, a protocol the
+    /// On a connection whose handshake ran `comline.handshake@2`, a protocol the
     /// handshake didn't accept is refused with [`RuntimeError::Unavailable`],
     /// and nothing is registered: one this end's Hello didn't list (a Hello
     /// for a subset leaves protocols out), or one the peer refused
     /// ([`Negotiated::check_provide`]). A connection with no such handshake
-    /// (`comline@1`, `none`, or [`new_unverified`](AsyncConnection::new_unverified))
+    /// (`comline.handshake@1`, `none`, or [`new_unverified`](AsyncConnection::new_unverified))
     /// has nothing to check against and takes any protocol.
     ///
     /// Direction isn't checked here: a Hello entry says nothing about who
@@ -247,7 +233,7 @@ where
     ///
     /// It ends with the error instead when the transport fails to receive
     /// (a frame over its limit is [`RuntimeError::FrameTooLarge`]), or a
-    /// received frame is malformed ([`RuntimeError::Framing`]) or the peer
+    /// received frame is malformed ([`RuntimeError::Envelope`]) or the peer
     /// says it couldn't read a request ([`RuntimeError::PeerRefused`]). A failed
     /// send means the peer is gone, as a closed stream does.
     pub async fn run(self) -> Result<(), RuntimeError> {

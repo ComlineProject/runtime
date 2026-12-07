@@ -17,7 +17,7 @@ use comline_runtime_ffi::*;
 /// A connection's setup, in Rust terms.
 #[derive(Debug, Clone, Copy)]
 pub struct Setup {
-    pub framing: &'static str,
+    pub envelope: &'static str,
     pub wire_format: &'static str,
     pub ir_hash: u64,
     pub capabilities: u32,
@@ -30,9 +30,9 @@ pub struct Setup {
 
 impl Setup {
     /// No handshake, message mode, room for 16 waiting calls.
-    pub fn plain(framing: &'static str) -> Self {
+    pub fn plain(envelope: &'static str) -> Self {
         Self {
-            framing,
+            envelope,
             wire_format: "json@1",
             ir_hash: 0x0102_0304_0506_0708,
             capabilities: 0,
@@ -49,8 +49,8 @@ impl Setup {
             ir_hash: self.ir_hash,
             wire_format: self.wire_format.as_ptr(),
             wire_format_len: self.wire_format.len(),
-            framing: self.framing.as_ptr(),
-            framing_len: self.framing.len(),
+            envelope: self.envelope.as_ptr(),
+            envelope_len: self.envelope.len(),
             max_frame: self.max_frame,
             capabilities: self.capabilities,
             max_waiting: self.max_waiting,
@@ -82,9 +82,9 @@ pub struct Fed {
 
 pub struct Conn(pub *mut comline_connection);
 
-/// `comline_comline2_config`, defaults but for what a test sets.
-pub fn comline2_config(hello: &[u8], side: u8, exchange: u8) -> comline_comline2_config {
-    comline_comline2_config {
+/// `comline_handshake2_config`, defaults but for what a test sets.
+pub fn handshake2_config(hello: &[u8], side: u8, exchange: u8) -> comline_handshake2_config {
+    comline_handshake2_config {
         hello: hello.as_ptr(),
         hello_len: hello.len(),
         side,
@@ -97,17 +97,18 @@ pub fn comline2_config(hello: &[u8], side: u8, exchange: u8) -> comline_comline2
 }
 
 impl Conn {
-    /// A `comline@2` connection on `framing`, message mode.
-    pub fn comline2(
-        framing: &'static str,
-        config: &comline_comline2_config,
+    /// A `comline.handshake@2` connection on `envelope`, message mode.
+    pub fn handshake2(
+        envelope: &'static str,
+        config: &comline_handshake2_config,
     ) -> Result<Self, comline_status> {
         let setup = Setup {
-            handshake: COMLINE_HANDSHAKE_COMLINE2,
-            ..Setup::plain(framing)
+            handshake: COMLINE_HANDSHAKE_V2,
+            ..Setup::plain(envelope)
         };
         let mut conn = ptr::null_mut();
-        let status = unsafe { comline_connection_new_comline2(&setup.config(), config, &mut conn) };
+        let status =
+            unsafe { comline_connection_new_handshake2(&setup.config(), config, &mut conn) };
         if status == COMLINE_OK {
             assert!(!conn.is_null());
             Ok(Self(conn))
@@ -290,7 +291,7 @@ impl Conn {
         &mut self,
         protocol: u16,
         request_id: u64,
-        envelope: u8,
+        outcome: u8,
         error_id: u16,
         body: &[u8],
         cap: usize,
@@ -302,7 +303,7 @@ impl Conn {
                 self.0,
                 protocol,
                 request_id,
-                envelope,
+                outcome,
                 error_id,
                 body.as_ptr(),
                 body.len(),
@@ -432,7 +433,7 @@ pub fn supports(name: &str) -> bool {
 pub fn handshake_encode(
     ir_hash: u64,
     wire_format: &str,
-    framing: &str,
+    envelope: &str,
     capabilities: u32,
     cap: usize,
 ) -> Encoded {
@@ -443,8 +444,8 @@ pub fn handshake_encode(
             ir_hash,
             wire_format.as_ptr(),
             wire_format.len(),
-            framing.as_ptr(),
-            framing.len(),
+            envelope.as_ptr(),
+            envelope.len(),
             capabilities,
             out.as_mut_ptr(),
             cap,

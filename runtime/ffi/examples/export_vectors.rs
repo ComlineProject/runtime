@@ -12,9 +12,9 @@
 //! ```
 //!
 //! It writes one file per vector file, `<dir>/<feature>.txt`, for each of
-//! `name-hash`, `handshake`, `handshake-comline2`, `envelope`,
-//! `framing-datagram`, `framing-datagram2`, `framing-datagram3` and
-//! `framing-jsonrpc`.
+//! `name-hash`, `handshake-1`, `handshake-2`, `outcome`,
+//! `envelope-call1`, `envelope-call2`, `envelope-call3` and
+//! `envelope-jsonrpc`.
 //!
 //! # The format
 //!
@@ -31,28 +31,28 @@
 //! order. A harness fails when it replays any other number.
 //!
 //! A case line is `<op> <id> <how>` and the op's fields. A field is a
-//! decimal integer, a name (an encoding name, `[A-Za-z0-9@._-]`, as it is),
+//! decimal integer, a name (a wire name, `[A-Za-z0-9@._-]`, as it is),
 //! or bytes in lowercase hex, `-` when empty. Text that may hold anything
 //! (a name to hash, a method) is UTF-8 in hex.
 //!
 //! | Line | The harness does |
 //! |---|---|
 //! | `name_hash ID exact NAME HASH` | `comline_name_hash(NAME)`, 8 bytes little-endian, is `HASH`. |
-//! | `handshake ID exact IR_HASH WIRE FRAMING CAPS BYTES ENCODED` | `comline_handshake_encode` gives `ENCODED` (and 31 for 30 bytes of room); `comline_handshake_check` of `BYTES` gives the input's hashes and bits. When `comline_supports(FRAMING)`, a `comline@1` connection's `start` writes `ENCODED` and `feed(BYTES)` is `HANDSHAKE_OK` with `CAPS`. |
-//! | `handshake ID reject BYTES` | `check` against a valid frame is `ERR_HANDSHAKE` and leaves `*peer_out` alone; a `comline@1` `datagram@2` connection's `feed` is `ERR_HANDSHAKE`, then `ERR_STATE`. |
+//! | `handshake ID exact IR_HASH WIRE ENVELOPE CAPS BYTES ENCODED` | `comline_handshake_encode` gives `ENCODED` (and 31 for 30 bytes of room); `comline_handshake_check` of `BYTES` gives the input's hashes and bits. When `comline_supports(ENVELOPE)`, a `comline.handshake@1` connection's `start` writes `ENCODED` and `feed(BYTES)` is `HANDSHAKE_OK` with `CAPS`. |
+//! | `handshake ID reject BYTES` | `check` against a valid frame is `ERR_HANDSHAKE` and leaves `*peer_out` alone; a `comline.handshake@1` `comline.call@2` connection's `feed` is `ERR_HANDSHAKE`, then `ERR_STATE`. |
 //! | `handshake_check ID exact\|reject OURS PEER` | `comline_handshake_check(OURS, PEER)` is `OK` (exact) or `ERR_HANDSHAKE` (reject). `OURS` is the input's frame, as `comline_handshake_encode` writes it. |
-//! | `comline2_message ID exact TYPE EXCHANGE BYTES` | `comline_comline2_message_check(BYTES)` is `OK` with `TYPE`. A hello (`TYPE` 1): a `comline@2` initiator under `EXCHANGE`, given `BYTES` as its hello, has `start` write `BYTES`. |
-//! | `comline2_message ID reject BYTES` | `comline_comline2_message_check(BYTES)` is `ERR_HANDSHAKE`, with type 0 and a reason. |
-//! | `comline2_negotiate ID exact SIDE SCOPE NEWER SVD EXCHANGE LOCAL FIRST BYTES REPLY OUTCOME` | A `comline@2` connection with those fields and `LOCAL` as its hello, on `datagram@3`, runs `start`, then, if `FIRST` isn't `-`, `feed(FIRST)` and `start`. `feed(BYTES)` is `OK`, or `ERR_REFUSED` if `OUTCOME` starts `refused`, and sets `COMLINE_EVENT_SEND` unless `REPLY` is `-`; `start` writes `REPLY`; and what the ABI's readers give, written as `tests/common/cases.rs`' `outcome_of` writes it, is `OUTCOME`. |
-//! | `envelope ID exact ENVELOPE ERROR_ID BODY FRAME ENCODED` | On `datagram@2`, `encode_reply(0, 0, …)` gives `ENCODED`; a connection waiting on request 0 is fed `FRAME` and reads that reply. |
-//! | `envelope ID reject FRAME` | Fed `FRAME`, a connection waiting on request 0 gives `ERR_FRAMING`. |
-//! | `request ID exact\|patched FRAMING PROTOCOL CALL_ID METHOD ONE_WAY REQUEST_ID DRIVE PARAMS BYTES ENCODED` | A connection spends one-way ids up to `DRIVE`, then `encode_request` gives `ENCODED` (at id `DRIVE` unless one-way) and waits unless one-way; a fresh one fed `BYTES` reads the request, `REQUEST_ID`, `PARAMS` and the call. |
-//! | `request ID reject FRAMING BYTES` | `feed(BYTES)` is `ERR_FRAMING`, or an event that isn't a request. |
-//! | `response ID exact FRAMING PROTOCOL REQUEST_ID ENVELOPE ERROR_ID BODY BYTES ENCODED` | `encode_reply` gives `ENCODED`; a connection that spent ids up to `REQUEST_ID` and called is fed `BYTES`, reads that reply, and waits no more. |
-//! | `response ID reject FRAMING BYTES` | `feed(BYTES)` is `ERR_FRAMING`, or an event that is neither a reply nor stale. |
-//! | `unmapped ID refused FRAMING` | No ABI operation does it (`datagram@1`): `comline_supports(FRAMING)` is 0 and `comline_connection_new` is `ERR_UNKNOWN_FRAMING`. |
+//! | `handshake2_message ID exact TYPE EXCHANGE BYTES` | `comline_handshake2_message_check(BYTES)` is `OK` with `TYPE`. A hello (`TYPE` 1): a `comline.handshake@2` initiator under `EXCHANGE`, given `BYTES` as its hello, has `start` write `BYTES`. |
+//! | `handshake2_message ID reject BYTES` | `comline_handshake2_message_check(BYTES)` is `ERR_HANDSHAKE`, with type 0 and a reason. |
+//! | `handshake2_negotiate ID exact SIDE SCOPE NEWER SVD EXCHANGE LOCAL FIRST BYTES REPLY OUTCOME` | A `comline.handshake@2` connection with those fields and `LOCAL` as its hello, on `comline.call@3`, runs `start`, then, if `FIRST` isn't `-`, `feed(FIRST)` and `start`. `feed(BYTES)` is `OK`, or `ERR_REFUSED` if `OUTCOME` starts `refused`, and sets `COMLINE_EVENT_SEND` unless `REPLY` is `-`; `start` writes `REPLY`; and what the ABI's readers give, written as `tests/common/cases.rs`' `outcome_of` writes it, is `OUTCOME`. |
+//! | `outcome ID exact OUTCOME ERROR_ID BODY FRAME ENCODED` | On `comline.call@2`, `encode_reply(0, 0, …)` gives `ENCODED`; a connection waiting on request 0 is fed `FRAME` and reads that reply. |
+//! | `outcome ID reject FRAME` | Fed `FRAME`, a connection waiting on request 0 gives `ERR_ENVELOPE`. |
+//! | `request ID exact\|patched ENVELOPE PROTOCOL CALL_ID METHOD ONE_WAY REQUEST_ID DRIVE PARAMS BYTES ENCODED` | A connection spends one-way ids up to `DRIVE`, then `encode_request` gives `ENCODED` (at id `DRIVE` unless one-way) and waits unless one-way; a fresh one fed `BYTES` reads the request, `REQUEST_ID`, `PARAMS` and the call. |
+//! | `request ID reject ENVELOPE BYTES` | `feed(BYTES)` is `ERR_ENVELOPE`, or an event that isn't a request. |
+//! | `response ID exact ENVELOPE PROTOCOL REQUEST_ID OUTCOME ERROR_ID BODY BYTES ENCODED` | `encode_reply` gives `ENCODED`; a connection that spent ids up to `REQUEST_ID` and called is fed `BYTES`, reads that reply, and waits no more. |
+//! | `response ID reject ENVELOPE BYTES` | `feed(BYTES)` is `ERR_ENVELOPE`, or an event that is neither a reply nor stale. |
+//! | `unmapped ID refused ENVELOPE` | No ABI operation does it (`comline.call@1`): `comline_supports(ENVELOPE)` is 0 and `comline_connection_new` is `ERR_UNKNOWN_ENVELOPE`. |
 //!
-//! `ENVELOPE` is a `COMLINE_ENVELOPE_*` value; `ONE_WAY` is 0 or 1;
+//! `OUTCOME` is a `COMLINE_OUTCOME_*` value; `ONE_WAY` is 0 or 1;
 //! `PARAMS` and `BODY` are the host codec's bytes (params are pre-encoded
 //! here with the `json@1` codec, the host's side of the boundary, so neither
 //! harness needs one).
@@ -63,7 +63,7 @@
 //! weaker than `tests/vectors.rs`:
 //!
 //! - A `"compare": "bytes"` case's own bytes, as they are (`BYTES`, or
-//!   `FRAME` for an envelope).
+//!   `FRAME` for an outcome).
 //! - A `"compare": "json"` case's bytes as `comline-runtime`, the reference
 //!   the conformance harness holds to these vectors, writes them; checked
 //!   here to be JSON-equal to the case's. The ABI wraps the same encoder, so
@@ -86,13 +86,13 @@ mod cases;
 use std::fmt::Write as _;
 use std::path::Path;
 
-use comline_runtime::handshake::comline2::Message;
+use comline_runtime::handshake::v2::Message;
 use comline_runtime::contract::{
-    ConnectionFraming, Datagram2Framing, Datagram3Framing, Envelope, HandshakeFrame,
+    ConnectionEnvelope, Call2Envelope, Call3Envelope, Outcome, HandshakeFrame,
 };
-use comline_runtime::framing::JsonRpcFraming;
+use comline_runtime::envelope::JsonRpcEnvelope;
 use comline_runtime_conformance::{json_equal, Case, Compare, Expect, Framed, Input, Op};
-use comline_runtime_ffi::{COMLINE_ENVELOPE_ERR, COMLINE_ENVELOPE_FAULT, COMLINE_ENVELOPE_OK};
+use comline_runtime_ffi::{COMLINE_OUTCOME_ERR, COMLINE_OUTCOME_FAULT, COMLINE_OUTCOME_OK};
 
 use cases::*;
 
@@ -113,7 +113,7 @@ fn main() {
         let vectors = vectors(feature);
         // `"expect": "accept"` and `peer_refusal` have no line: `tests/vectors.rs`
         // feeds the ABI those frames, a harness's lines always encode, and it
-        // has no refusal to tell apart from `ERR_FRAMING` but this status.
+        // has no refusal to tell apart from `ERR_ENVELOPE` but this status.
         let cases: Vec<&Case> = vectors
             .cases
             .iter()
@@ -147,7 +147,7 @@ fn bytes(b: &[u8]) -> String {
     }
 }
 
-/// An encoding name as a field, as it is.
+/// A wire name as a field, as it is.
 fn name(text: &str) -> Result<&str, String> {
     let plain = !text.is_empty()
         && text
@@ -170,11 +170,11 @@ fn line(case: &Case) -> Result<String, String> {
         return Err("an id with a space in it".into());
     }
     let input = &case.input;
-    let framing = framing_of(input);
+    let envelope = envelope_of(input);
     let reject = case.expect == Expect::Reject;
     let mut out = String::new();
     let id = &case.id;
-    match (input, framing) {
+    match (input, envelope) {
         (Input::NameHash(i), _) => {
             exact_only(case)?;
             write!(
@@ -194,7 +194,7 @@ fn line(case: &Case) -> Result<String, String> {
                 "handshake {id} exact {} {} {} {} {} {}",
                 i.ir_hash,
                 name(&i.wire_format)?,
-                name(&i.framing)?,
+                name(&i.envelope)?,
                 i.capabilities,
                 bytes(&case.bytes.0),
                 bytes(&case.bytes.0),
@@ -205,7 +205,7 @@ fn line(case: &Case) -> Result<String, String> {
             HandshakeFrame::new(
                 i.ir_hash,
                 name(&i.wire_format)?,
-                name(&i.framing)?,
+                name(&i.envelope)?,
                 i.capabilities,
             )
             .encode(&mut ours);
@@ -217,31 +217,31 @@ fn line(case: &Case) -> Result<String, String> {
                 bytes(&case.bytes.0)
             )
         }
-        (_, Some("datagram@1")) => write!(out, "unmapped {id} refused datagram@1"),
-        (Input::Envelope(reply), _) => {
+        (_, Some("comline.call@1")) => write!(out, "unmapped {id} refused comline.call@1"),
+        (Input::Outcome(reply), _) => {
             let mut frame = REPLY_HEADER.to_vec();
             frame.extend_from_slice(&case.bytes.0);
             if reject {
-                write!(out, "envelope {id} reject {}", bytes(&frame))
+                write!(out, "outcome {id} reject {}", bytes(&frame))
             } else {
                 exact_only(case)?;
                 let reply = reply
                     .as_ref()
-                    .ok_or("an exact envelope case has no input")?;
-                let (envelope, error_id, body) = reply_of(reply);
+                    .ok_or("an exact outcome case has no input")?;
+                let (outcome, error_id, body) = reply_of(reply);
                 write!(
                     out,
-                    "envelope {id} exact {envelope} {error_id} {} {} {}",
+                    "outcome {id} exact {outcome} {error_id} {} {} {}",
                     bytes(&body),
                     bytes(&frame),
                     bytes(&frame),
                 )
             }
         }
-        (Input::Comline2Message(_), _) if reject => {
-            write!(out, "comline2_message {id} reject {}", bytes(&case.bytes.0))
+        (Input::Handshake2Message(_), _) if reject => {
+            write!(out, "handshake2_message {id} reject {}", bytes(&case.bytes.0))
         }
-        (Input::Comline2Message(Some(message)), _) => {
+        (Input::Handshake2Message(Some(message)), _) => {
             let (kind, exchange) = match message {
                 Message::Hello(hello) => (1, hello.exchange as u8),
                 Message::Answer(_) => (2, 0),
@@ -249,15 +249,15 @@ fn line(case: &Case) -> Result<String, String> {
             };
             write!(
                 out,
-                "comline2_message {id} exact {kind} {exchange} {}",
+                "handshake2_message {id} exact {kind} {exchange} {}",
                 bytes(&case.bytes.0)
             )
         }
-        (Input::Comline2Negotiate(i), _) => {
+        (Input::Handshake2Negotiate(i), _) => {
             let n = negotiation_of(i)?;
             write!(
                 out,
-                "comline2_negotiate {id} exact {} {} {} {} {} {} {} {} {} {}",
+                "handshake2_negotiate {id} exact {} {} {} {} {} {} {} {} {} {}",
                 n.side,
                 n.scope,
                 n.newer_consumer,
@@ -272,7 +272,7 @@ fn line(case: &Case) -> Result<String, String> {
         }
         (
             Input::Request(_) | Input::Response(_),
-            Some(f @ ("datagram@2" | "datagram@3" | "jsonrpc@1")),
+            Some(f @ ("comline.call@2" | "comline.call@3" | "jsonrpc@1")),
         ) if reject => {
             let op = if case.op() == Op::Request {
                 "request"
@@ -283,7 +283,7 @@ fn line(case: &Case) -> Result<String, String> {
         }
         (
             Input::Request(Framed::Full(i)),
-            Some(f @ ("datagram@2" | "datagram@3" | "jsonrpc@1")),
+            Some(f @ ("comline.call@2" | "comline.call@3" | "jsonrpc@1")),
         ) => {
             let request_id = i.request_id;
             let protocol = i.protocol.unwrap_or(0);
@@ -297,8 +297,8 @@ fn line(case: &Case) -> Result<String, String> {
                 case.bytes.0.clone()
             } else {
                 let mut frame = Vec::new();
-                with_framing(f, |framing| {
-                    framing.encode_request_body(
+                with_envelope(f, |envelope| {
+                    envelope.encode_request_body(
                         protocol, call_id, method, drive, one_way, &params, &mut frame,
                     )
                 })?;
@@ -323,42 +323,42 @@ fn line(case: &Case) -> Result<String, String> {
         }
         (
             Input::Response(Framed::Full(i)),
-            Some(f @ ("datagram@2" | "datagram@3" | "jsonrpc@1")),
+            Some(f @ ("comline.call@2" | "comline.call@3" | "jsonrpc@1")),
         ) => {
             let request_id = i.request_id;
             let protocol = i.protocol.unwrap_or(0);
-            let (envelope, error_id, body) = reply_of(&i.reply);
+            let (outcome, error_id, body) = reply_of(&i.reply);
             if request_id > DRIVABLE {
                 return Err("a reply id too large to wait on".into());
             }
             let encoded = if case.compare == Compare::Bytes {
                 case.bytes.0.clone()
             } else {
-                let reply = match envelope {
-                    COMLINE_ENVELOPE_OK => Envelope::Ok(&body),
-                    COMLINE_ENVELOPE_ERR => Envelope::Err {
+                let reply = match outcome {
+                    COMLINE_OUTCOME_OK => Outcome::Ok(&body),
+                    COMLINE_OUTCOME_ERR => Outcome::Err {
                         id: error_id,
                         body: &body,
                     },
-                    COMLINE_ENVELOPE_FAULT => Envelope::Fault,
+                    COMLINE_OUTCOME_FAULT => Outcome::Fault,
                     _ => unreachable!(),
                 };
                 let mut frame = Vec::new();
-                with_framing(f, |framing| {
-                    framing.encode_reply(protocol, request_id, &reply, &mut frame)
+                with_envelope(f, |envelope| {
+                    envelope.encode_reply(protocol, request_id, &reply, &mut frame)
                 })?;
                 frame
             };
             check_same(case, &encoded)?;
             write!(
                 out,
-                "response {id} exact {f} {protocol} {request_id} {envelope} {error_id} {} {} {}",
+                "response {id} exact {f} {protocol} {request_id} {outcome} {error_id} {} {} {}",
                 bytes(&body),
                 bytes(&case.bytes.0),
                 bytes(&encoded),
             )
         }
-        _ => return Err(format!("no mapping for {:?} on {framing:?}", case.op())),
+        _ => return Err(format!("no mapping for {:?} on {envelope:?}", case.op())),
     }
     .map_err(|e| e.to_string())?;
     Ok(out)
@@ -388,18 +388,18 @@ fn check_same(case: &Case, encoded: &[u8]) -> Result<(), String> {
     }
 }
 
-/// Run `f` with the reference's framing by name.
-fn with_framing(name: &str, f: impl FnOnce(&dyn Reference)) -> Result<(), String> {
+/// Run `f` with the reference's envelope by name.
+fn with_envelope(name: &str, f: impl FnOnce(&dyn Reference)) -> Result<(), String> {
     match name {
-        "datagram@2" => f(&Datagram2Framing),
-        "datagram@3" => f(&Datagram3Framing),
-        "jsonrpc@1" => f(&JsonRpcFraming),
+        "comline.call@2" => f(&Call2Envelope),
+        "comline.call@3" => f(&Call3Envelope),
+        "jsonrpc@1" => f(&JsonRpcEnvelope),
         other => return Err(format!("no reference for {other}")),
     }
     Ok(())
 }
 
-/// The two `ConnectionFraming` calls the export needs, object-safe.
+/// The two `ConnectionEnvelope` calls the export needs, object-safe.
 trait Reference {
     #[allow(clippy::too_many_arguments)]
     fn encode_request_body(
@@ -412,10 +412,10 @@ trait Reference {
         params: &[u8],
         out: &mut Vec<u8>,
     );
-    fn encode_reply(&self, protocol: u16, request_id: u64, reply: &Envelope<'_>, out: &mut Vec<u8>);
+    fn encode_reply(&self, protocol: u16, request_id: u64, reply: &Outcome<'_>, out: &mut Vec<u8>);
 }
 
-impl<F: ConnectionFraming> Reference for F {
+impl<F: ConnectionEnvelope> Reference for F {
     fn encode_request_body(
         &self,
         protocol: u16,
@@ -426,7 +426,7 @@ impl<F: ConnectionFraming> Reference for F {
         params: &[u8],
         out: &mut Vec<u8>,
     ) {
-        ConnectionFraming::encode_request_body(
+        ConnectionEnvelope::encode_request_body(
             self, protocol, call_id, name, request_id, one_way, params, out,
         )
     }
@@ -435,9 +435,9 @@ impl<F: ConnectionFraming> Reference for F {
         &self,
         protocol: u16,
         request_id: u64,
-        reply: &Envelope<'_>,
+        reply: &Outcome<'_>,
         out: &mut Vec<u8>,
     ) {
-        ConnectionFraming::encode_reply(self, protocol, request_id, reply, out)
+        ConnectionEnvelope::encode_reply(self, protocol, request_id, reply, out)
     }
 }

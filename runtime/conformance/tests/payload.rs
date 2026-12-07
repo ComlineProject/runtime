@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! What each framing's `payload` fact claims, over bytes no list of cases
+//! What each envelope's `payload` fact claims, over bytes no list of cases
 //! could cover.
 //!
 //! - **`opaque`:** whatever the payload, the frame gives it back exactly.
@@ -21,10 +21,10 @@
 //! (the nightly job sets 100000).
 
 use comline_runtime::contract::{
-    ConnectionFraming, Datagram2Framing, Datagram3Framing, DatagramFraming, Envelope, Frame,
-    Framing, Request, RequestCall,
+    ConnectionEnvelope, Call2Envelope, Call3Envelope, Call1Envelope, Outcome, Frame,
+    Envelope, Request, RequestCall,
 };
-use comline_runtime::framing::JsonRpcFraming;
+use comline_runtime::envelope::JsonRpcEnvelope;
 use proptest::prelude::*;
 use serde_json::Value as Json;
 
@@ -62,7 +62,7 @@ fn spliced() -> impl Strategy<Value = Vec<u8>> {
     })
 }
 
-/// Bytes a framing that embeds JSON has no reason to expect: any bytes, JSON's
+/// Bytes an envelope that embeds JSON has no reason to expect: any bytes, JSON's
 /// own punctuation in any order, and JSON values with members after them.
 fn hostile() -> impl Strategy<Value = Vec<u8>> {
     let punctuation = prop::sample::select(&b"[]{},:\"1 n"[..]);
@@ -79,19 +79,19 @@ fn called(request: &Request<'_>) -> bool {
 
 fn jsonrpc_request(payload: &[u8]) -> Vec<u8> {
     let mut frame = Vec::new();
-    Framing::encode_request_body(&JsonRpcFraming, CALL, METHOD, ID, payload, &mut frame);
+    Envelope::encode_request_body(&JsonRpcEnvelope, CALL, METHOD, ID, payload, &mut frame);
     frame
 }
 
 fn jsonrpc_result(payload: &[u8]) -> Vec<u8> {
     let mut frame = Vec::new();
-    Framing::encode_response_ok(&JsonRpcFraming, ID, payload, &mut frame);
+    Envelope::encode_response_ok(&JsonRpcEnvelope, ID, payload, &mut frame);
     frame
 }
 
 fn jsonrpc_error_data(payload: &[u8]) -> Vec<u8> {
     let mut frame = Vec::new();
-    Framing::encode_response_err(&JsonRpcFraming, ID, 2, payload, &mut frame);
+    Envelope::encode_response_err(&JsonRpcEnvelope, ID, 2, payload, &mut frame);
     frame
 }
 
@@ -115,56 +115,56 @@ proptest! {
     #![proptest_config(config())]
 
     #[test]
-    fn opaque_framings_give_any_payload_back(payload in prop::collection::vec(any::<u8>(), 0..64)) {
+    fn opaque_envelopes_give_any_payload_back(payload in prop::collection::vec(any::<u8>(), 0..64)) {
         let mut frame = Vec::new();
-        DatagramFraming.encode_request_body(CALL, METHOD, ID, &payload, &mut frame);
-        let request = DatagramFraming.decode_request(&frame).expect("a datagram@1 request");
+        Call1Envelope.encode_request_body(CALL, METHOD, ID, &payload, &mut frame);
+        let request = Call1Envelope.decode_request(&frame).expect("a comline.call@1 request");
         prop_assert_eq!(request.params, &payload[..]);
         prop_assert_eq!(request.request_id, ID);
 
         let mut frame = Vec::new();
-        DatagramFraming.encode_response_ok(ID, &payload, &mut frame);
+        Call1Envelope.encode_response_ok(ID, &payload, &mut frame);
         prop_assert_eq!(
-            DatagramFraming.decode_response(&frame),
-            Some((ID, Envelope::Ok(&payload)))
+            Call1Envelope.decode_response(&frame),
+            Some((ID, Outcome::Ok(&payload)))
         );
 
         let mut frame = Vec::new();
-        Datagram2Framing.encode_request_body(1, CALL, METHOD, ID, false, &payload, &mut frame);
-        match Datagram2Framing.decode(&frame) {
+        Call2Envelope.encode_request_body(1, CALL, METHOD, ID, false, &payload, &mut frame);
+        match Call2Envelope.decode(&frame) {
             Some(Frame::Request { request, .. }) => {
                 prop_assert_eq!(request.params, &payload[..]);
                 prop_assert_eq!(request.request_id, ID);
             }
-            other => prop_assert!(false, "datagram@2 read {:?}", other),
+            other => prop_assert!(false, "comline.call@2 read {:?}", other),
         }
 
         let mut frame = Vec::new();
-        Datagram3Framing.encode_request_body(1, CALL, METHOD, ID, false, &payload, &mut frame);
-        match Datagram3Framing.decode(&frame) {
+        Call3Envelope.encode_request_body(1, CALL, METHOD, ID, false, &payload, &mut frame);
+        match Call3Envelope.decode(&frame) {
             Some(Frame::Request { request, .. }) => {
                 prop_assert_eq!(request.params, &payload[..]);
                 prop_assert_eq!(request.request_id, ID);
             }
-            other => prop_assert!(false, "datagram@3 read {:?}", other),
+            other => prop_assert!(false, "comline.call@3 read {:?}", other),
         }
     }
 
     #[test]
-    fn datagrams_on_a_connection_say_which_way_a_frame_goes(payload in prop::collection::vec(any::<u8>(), 0..64)) {
+    fn calls_on_a_connection_say_which_way_a_frame_goes(payload in prop::collection::vec(any::<u8>(), 0..64)) {
         let mut request = Vec::new();
-        Datagram2Framing.encode_request_body(1, CALL, METHOD, ID, false, &payload, &mut request);
-        prop_assert!(is_request(Datagram2Framing.decode(&request)));
+        Call2Envelope.encode_request_body(1, CALL, METHOD, ID, false, &payload, &mut request);
+        prop_assert!(is_request(Call2Envelope.decode(&request)));
         let mut reply = Vec::new();
-        Datagram2Framing.encode_reply(1, ID, &Envelope::Ok(&payload), &mut reply);
-        prop_assert!(is_reply(Datagram2Framing.decode(&reply)));
+        Call2Envelope.encode_reply(1, ID, &Outcome::Ok(&payload), &mut reply);
+        prop_assert!(is_reply(Call2Envelope.decode(&reply)));
 
         let mut request = Vec::new();
-        Datagram3Framing.encode_request_body(1, CALL, METHOD, ID, false, &payload, &mut request);
-        prop_assert!(is_request(Datagram3Framing.decode(&request)));
+        Call3Envelope.encode_request_body(1, CALL, METHOD, ID, false, &payload, &mut request);
+        prop_assert!(is_request(Call3Envelope.decode(&request)));
         let mut reply = Vec::new();
-        Datagram3Framing.encode_reply(1, ID, &Envelope::Ok(&payload), &mut reply);
-        prop_assert!(is_reply(Datagram3Framing.decode(&reply)));
+        Call3Envelope.encode_reply(1, ID, &Outcome::Ok(&payload), &mut reply);
+        prop_assert!(is_reply(Call3Envelope.decode(&reply)));
     }
 
     #[test]
@@ -172,12 +172,12 @@ proptest! {
         let payload = value.to_string();
         if value.is_array() || value.is_object() || value.is_null() {
             let frame = jsonrpc_request(payload.as_bytes());
-            prop_assert_eq!(Framing::decode_response(&JsonRpcFraming, &frame), None);
-            prop_assert!(is_request(ConnectionFraming::decode(&JsonRpcFraming, &frame)));
+            prop_assert_eq!(Envelope::decode_response(&JsonRpcEnvelope, &frame), None);
+            prop_assert!(is_request(ConnectionEnvelope::decode(&JsonRpcEnvelope, &frame)));
         }
         let frame = jsonrpc_result(payload.as_bytes());
-        prop_assert!(Framing::decode_request(&JsonRpcFraming, &frame).is_none());
-        prop_assert!(is_reply(ConnectionFraming::decode(&JsonRpcFraming, &frame)));
+        prop_assert!(Envelope::decode_request(&JsonRpcEnvelope, &frame).is_none());
+        prop_assert!(is_reply(ConnectionEnvelope::decode(&JsonRpcEnvelope, &frame)));
     }
 
     #[test]
@@ -185,7 +185,7 @@ proptest! {
         let params = value.to_string();
         let structured = value.is_array() || value.is_object() || value.is_null();
         let frame = jsonrpc_request(params.as_bytes());
-        match Framing::decode_request(&JsonRpcFraming, &frame) {
+        match Envelope::decode_request(&JsonRpcEnvelope, &frame) {
             Some(request) => {
                 prop_assert!(structured, "read scalar params {}", params);
                 prop_assert!(called(&request));
@@ -200,18 +200,18 @@ proptest! {
         let payload = value.to_string();
         let frame = jsonrpc_result(payload.as_bytes());
         prop_assert_eq!(
-            Framing::decode_response(&JsonRpcFraming, &frame),
-            Some((ID, Envelope::Ok(payload.as_bytes())))
+            Envelope::decode_response(&JsonRpcEnvelope, &frame),
+            Some((ID, Outcome::Ok(payload.as_bytes())))
         );
     }
 
     #[test]
     fn a_payload_cant_change_a_jsonrpc_frame(payload in hostile()) {
         let frame = jsonrpc_request(&payload);
-        if let Some(request) = Framing::decode_request(&JsonRpcFraming, &frame) {
+        if let Some(request) = Envelope::decode_request(&JsonRpcEnvelope, &frame) {
             prop_assert!(called(&request), "{:?} read as {:?}", String::from_utf8_lossy(&frame), request);
         }
-        match ConnectionFraming::decode(&JsonRpcFraming, &frame) {
+        match ConnectionEnvelope::decode(&JsonRpcEnvelope, &frame) {
             Some(Frame::Request { request, one_way, .. }) => {
                 prop_assert!(called(&request) && !one_way, "{:?}", String::from_utf8_lossy(&frame));
             }
@@ -220,7 +220,7 @@ proptest! {
         }
 
         for frame in [jsonrpc_result(&payload), jsonrpc_error_data(&payload)] {
-            if let Some((id, _)) = Framing::decode_response(&JsonRpcFraming, &frame) {
+            if let Some((id, _)) = Envelope::decode_response(&JsonRpcEnvelope, &frame) {
                 prop_assert_eq!(id, ID, "{:?}", String::from_utf8_lossy(&frame));
             }
         }
@@ -230,11 +230,11 @@ proptest! {
     /// error's ordinal into another's.
     #[test]
     fn a_payload_cant_change_a_jsonrpc_outcome(payload in hostile()) {
-        if let Some((_, envelope)) = Framing::decode_response(&JsonRpcFraming, &jsonrpc_result(&payload)) {
-            prop_assert!(matches!(envelope, Envelope::Ok(_)), "{:?}", envelope);
+        if let Some((_, outcome)) = Envelope::decode_response(&JsonRpcEnvelope, &jsonrpc_result(&payload)) {
+            prop_assert!(matches!(outcome, Outcome::Ok(_)), "{:?}", outcome);
         }
-        if let Some((_, envelope)) = Framing::decode_response(&JsonRpcFraming, &jsonrpc_error_data(&payload)) {
-            prop_assert!(matches!(envelope, Envelope::Err { id: 2, .. }), "{:?}", envelope);
+        if let Some((_, outcome)) = Envelope::decode_response(&JsonRpcEnvelope, &jsonrpc_error_data(&payload)) {
+            prop_assert!(matches!(outcome, Outcome::Err { id: 2, .. }), "{:?}", outcome);
         }
     }
 }
