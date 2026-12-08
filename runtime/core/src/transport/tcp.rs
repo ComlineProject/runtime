@@ -4,6 +4,7 @@ use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use super::{Duration, Transport, Vec};
 use crate::contract::stream::{self, DEFAULT_MAX_FRAME, PREFIX_CEILING, PREFIX_LEN};
 use crate::contract::RuntimeError;
+use crate::handshake::DEFAULT_HANDSHAKE_TIMEOUT;
 
 /// A [`Transport`] over a TCP byte stream. Each frame is `[len: u32 LE]
 /// [frame bytes]` ([`contract::stream`](crate::contract::stream)); `recv`
@@ -19,10 +20,17 @@ use crate::contract::RuntimeError;
 ///   body. The stream is out of step past that prefix, so the `Tcp`
 ///   shuts the socket down, and every later call returns
 ///   [`RuntimeError::Transport`].
+///
+/// A handshake over it has [`DEFAULT_HANDSHAKE_TIMEOUT`] in all
+/// ([`with_handshake_timeout`](Self::with_handshake_timeout) sets another,
+/// or none), after which it is [`RuntimeError::Timeout`]: a peer on the
+/// other end that never answers, one running no handshake or not speaking
+/// Comline at all, doesn't hang the connect.
 pub struct Tcp {
     stream: TcpStream,
     len: [u8; PREFIX_LEN],
     max_frame: usize,
+    handshake_timeout: Option<Duration>,
     closed: bool,
 }
 
@@ -33,15 +41,31 @@ impl Tcp {
             stream,
             len: [0; PREFIX_LEN],
             max_frame: DEFAULT_MAX_FRAME,
+            handshake_timeout: Some(DEFAULT_HANDSHAKE_TIMEOUT),
             closed: false,
         }
     }
 
-    /// Connect to `addr`.
+    /// Connect to `addr`. How long an unanswered connect waits is the
+    /// operating system's to say; [`connect_timeout`](Self::connect_timeout)
+    /// says it instead.
     pub fn connect(addr: impl ToSocketAddrs) -> Result<Self, RuntimeError> {
         TcpStream::connect(addr)
             .map(Self::new)
             .map_err(|_| RuntimeError::Transport)
+    }
+
+    /// Connect to `addr`, giving each address it resolves to at most
+    /// `timeout` to answer, and taking the first that does.
+    pub fn connect_timeout(
+        addr: impl ToSocketAddrs,
+        timeout: Duration,
+    ) -> Result<Self, RuntimeError> {
+        addr.to_socket_addrs()
+            .map_err(|_| RuntimeError::Transport)?
+            .find_map(|addr| TcpStream::connect_timeout(&addr, timeout).ok())
+            .map(Self::new)
+            .ok_or(RuntimeError::Transport)
     }
 
     /// Hold frames to `max_frame` bytes instead of
@@ -58,6 +82,13 @@ impl Tcp {
         }
         self.max_frame = max_frame;
         Ok(self)
+    }
+
+    /// Give a handshake over this transport `timeout` in all instead of
+    /// [`DEFAULT_HANDSHAKE_TIMEOUT`], or with `None` as long as it takes.
+    pub fn with_handshake_timeout(mut self, timeout: Option<Duration>) -> Self {
+        self.handshake_timeout = timeout;
+        self
     }
 
     /// The wrapped stream.
@@ -132,6 +163,10 @@ impl Transport for Tcp {
 
     fn max_frame(&self) -> usize {
         self.max_frame
+    }
+
+    fn handshake_timeout(&self) -> Option<Duration> {
+        self.handshake_timeout
     }
 }
 

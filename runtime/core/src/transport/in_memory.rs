@@ -1,6 +1,6 @@
 use std::sync::mpsc::{channel, Receiver, Sender};
 
-use super::{Transport, Vec, DEFAULT_MAX_FRAME};
+use super::{Duration, Transport, Vec, DEFAULT_MAX_FRAME};
 use crate::contract::RuntimeError;
 
 /// An in-process [`Transport`] — for tests, examples, and same-binary
@@ -12,10 +12,16 @@ use crate::contract::RuntimeError;
 /// frame over it (the peer's limit is higher) is refused and closes this
 /// end. A channel has no ceiling of its own:
 /// [`with_max_frame`](Self::with_max_frame) takes any limit.
+///
+/// A handshake over it waits as long as it takes, unlike over a socket: a
+/// peer in the same process doesn't go quiet on the way.
+/// [`with_handshake_timeout`](Self::with_handshake_timeout) gives it a
+/// deadline.
 pub struct InMemory {
     tx: Sender<Vec<u8>>,
     rx: Receiver<Vec<u8>>,
     max_frame: usize,
+    handshake_timeout: Option<Duration>,
     closed: bool,
 }
 
@@ -32,6 +38,7 @@ impl InMemory {
             tx,
             rx,
             max_frame: DEFAULT_MAX_FRAME,
+            handshake_timeout: None,
             closed: false,
         }
     }
@@ -39,6 +46,12 @@ impl InMemory {
     /// The same end, holding frames to `max_frame` bytes instead.
     pub fn with_max_frame(mut self, max_frame: usize) -> Self {
         self.max_frame = max_frame;
+        self
+    }
+
+    /// The same end, giving a handshake over it `timeout` in all.
+    pub fn with_handshake_timeout(mut self, timeout: Option<Duration>) -> Self {
+        self.handshake_timeout = timeout;
         self
     }
 
@@ -90,11 +103,7 @@ impl Transport for InMemory {
         self.take(frame, buf)
     }
 
-    fn recv_timeout(
-        &mut self,
-        buf: &mut Vec<u8>,
-        timeout: super::Duration,
-    ) -> Result<bool, RuntimeError> {
+    fn recv_timeout(&mut self, buf: &mut Vec<u8>, timeout: Duration) -> Result<bool, RuntimeError> {
         use std::sync::mpsc::RecvTimeoutError;
         if self.closed {
             return Err(RuntimeError::Transport);
@@ -108,5 +117,9 @@ impl Transport for InMemory {
 
     fn max_frame(&self) -> usize {
         self.max_frame
+    }
+
+    fn handshake_timeout(&self) -> Option<Duration> {
+        self.handshake_timeout
     }
 }

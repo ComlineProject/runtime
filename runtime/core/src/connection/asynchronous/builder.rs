@@ -1,0 +1,156 @@
+use std::future::Future;
+use std::pin::pin;
+use std::time::Duration;
+
+use futures_util::future::{select, Either};
+
+use crate::contract::stream::DEFAULT_MAX_FRAME;
+use crate::contract::{Call2Envelope, ConnectionEnvelope, RuntimeError, WireFormat};
+use crate::handshake::v2::Negotiated;
+use crate::handshake::{AsyncHandshake, Facts, DEFAULT_HANDSHAKE_TIMEOUT};
+use crate::transport::AsyncTransport;
+
+use super::{AsyncConnection, BoxFuture, Timer};
+
+/// An [`AsyncConnection`] before its handshake: what it's set up with
+/// before a single frame moves, so the handshake can run under it.
+/// [`AsyncConnection::builder`] makes one.
+///
+/// ```ignore
+/// let conn = AsyncConnection::builder(transport, Json, Call2Envelope)
+///     .timer(comline_runtime::transport::tokio::timer())
+///     .connect(&mut Handshake1, CONNECTION_IR_HASH)
+///     .await?; // `Err(Timeout)` if the peer doesn't answer within 10 s
+/// ```
+///
+/// With a [`timer`](Self::timer), the handshake has
+/// [`DEFAULT_HANDSHAKE_TIMEOUT`] in all
+/// ([`handshake_timeout`](Self::handshake_timeout) sets another, or none),
+/// after which it is [`RuntimeError::Timeout`]. Without one it waits as long
+/// as it takes, as a call does: a deadline needs the executor's clock. The
+/// timer and the frame limit carry over to the connection.
+pub struct AsyncConnectionBuilder<T, W, F = Call2Envelope> {
+    transport: T,
+    format: W,
+    envelope: F,
+    timer: Option<Timer>,
+    handshake_timeout: Option<Duration>,
+    max_frame: usize,
+}
+
+impl<T, W, F> AsyncConnection<T, W, F>
+where
+    T: AsyncTransport,
+    W: WireFormat + Send + Sync + 'static,
+    F: ConnectionEnvelope + Send + Sync + 'static,
+{
+    /// Set a connection over `transport` up before its handshake runs: its
+    /// clock, the handshake's deadline, its frame limit.
+    pub fn builder(transport: T, format: W, envelope: F) -> AsyncConnectionBuilder<T, W, F> {
+        AsyncConnectionBuilder {
+            transport,
+            format,
+            envelope,
+            timer: None,
+            handshake_timeout: Some(DEFAULT_HANDSHAKE_TIMEOUT),
+            max_frame: DEFAULT_MAX_FRAME,
+        }
+    }
+}
+
+impl<T, W, F> AsyncConnectionBuilder<T, W, F>
+where
+    T: AsyncTransport,
+    W: WireFormat + Send + Sync + 'static,
+    F: ConnectionEnvelope + Send + Sync + 'static,
+{
+    /// The clock the handshake's deadline counts on, and then the
+    /// connection's ([`AsyncConnection::set_timer`]).
+    pub fn timer(mut self, timer: Timer) -> Self {
+        self.timer = Some(timer);
+        self
+    }
+
+    /// Give the handshake `timeout` in all instead of
+    /// [`DEFAULT_HANDSHAKE_TIMEOUT`], or with `None` as long as it takes.
+    /// Counted on the [`timer`](Self::timer): without one there is no
+    /// deadline.
+    pub fn handshake_timeout(mut self, timeout: Option<Duration>) -> Self {
+        self.handshake_timeout = timeout;
+        self
+    }
+
+    /// The connection's frame limit, as
+    /// [`AsyncConnection::set_max_frame`].
+    pub fn max_frame(mut self, max_frame: usize) -> Self {
+        self.max_frame = max_frame;
+        self
+    }
+
+    /// Dial with `handshake` ([`AsyncHandshake::initiate`]), within the
+    /// deadline.
+    pub async fn connect<H: AsyncHandshake>(
+        mut self,
+        handshake: &mut H,
+        ir_hash: u64,
+    ) -> Result<AsyncConnection<T, W, F>, RuntimeError> {
+        let deadline = self.deadline();
+        let local = Facts::new(ir_hash, self.format.name(), self.envelope.name());
+        within(deadline, handshake.initiate(&mut self.transport, &local)).await?;
+        Ok(self.build(handshake.agreed().cloned()))
+    }
+
+    /// Answer with `handshake` ([`AsyncHandshake::respond`]), within the
+    /// deadline.
+    pub async fn accept<H: AsyncHandshake>(
+        mut self,
+        handshake: &mut H,
+        ir_hash: u64,
+    ) -> Result<AsyncConnection<T, W, F>, RuntimeError> {
+        let deadline = self.deadline();
+        let local = Facts::new(ir_hash, self.format.name(), self.envelope.name());
+        within(deadline, handshake.respond(&mut self.transport, &local)).await?;
+        Ok(self.build(handshake.agreed().cloned()))
+    }
+
+    /// The connection **without a handshake**, as
+    /// [`with_envelope_unverified`](AsyncConnection::with_envelope_unverified).
+    pub fn unverified(self) -> AsyncConnection<T, W, F> {
+        self.build(None)
+    }
+
+    /// The handshake's deadline, when there's a clock to count it on.
+    fn deadline(&self) -> Option<BoxFuture<'static, ()>> {
+        match (&self.timer, self.handshake_timeout) {
+            (Some(timer), Some(timeout)) => Some(timer(timeout)),
+            _ => None,
+        }
+    }
+
+    fn build(self, agreed: Option<Negotiated>) -> AsyncConnection<T, W, F> {
+        let mut conn =
+            AsyncConnection::with_envelope_unverified(self.transport, self.format, self.envelope);
+        conn.agreed = agreed;
+        if let Some(timer) = self.timer {
+            conn.set_timer(timer);
+        }
+        conn.set_max_frame(self.max_frame);
+        conn
+    }
+}
+
+/// Run `handshake` until it ends or `deadline` passes, whichever is first:
+/// the deadline is [`RuntimeError::Timeout`], and drops the handshake where
+/// it stands.
+async fn within(
+    deadline: Option<BoxFuture<'static, ()>>,
+    handshake: impl Future<Output = Result<(), RuntimeError>>,
+) -> Result<(), RuntimeError> {
+    let Some(deadline) = deadline else {
+        return handshake.await;
+    };
+    match select(pin!(handshake), deadline).await {
+        Either::Left((done, _)) => done,
+        Either::Right(_) => Err(RuntimeError::Timeout),
+    }
+}

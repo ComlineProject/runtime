@@ -9,7 +9,7 @@ use crate::contract::{
     OutcomeKind, Peer, ProtocolNumber, Reply, Request, RequestCall, RuntimeError, WireFormat,
 };
 use crate::handshake::v2::Negotiated;
-use crate::handshake::{Facts, Handshake, Handshake1};
+use crate::handshake::{self, Facts, Handshake, Handshake1};
 use crate::transport::Transport;
 
 use crate::connection::extensions::{next_connection_id, Extensions};
@@ -169,7 +169,9 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Connection<T, W, F> {
         }
     }
 
-    /// Dial with `handshake` ([`Handshake::initiate`]).
+    /// Dial with `handshake` ([`Handshake::initiate`]), within the
+    /// transport's [`handshake_timeout`](Transport::handshake_timeout): a
+    /// peer that doesn't answer in time is `Err(RuntimeError::Timeout)`.
     pub fn connect_with<H: Handshake>(
         mut transport: T,
         format: W,
@@ -178,14 +180,16 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Connection<T, W, F> {
         ir_hash: u64,
     ) -> Result<Self, RuntimeError> {
         let local = Facts::new(ir_hash, format.name(), envelope.name());
-        handshake.initiate(&mut transport, &local)?;
+        handshake::initiate(handshake, &mut transport, &local)?;
         let agreed = handshake.agreed().cloned();
         let mut conn = Self::with_envelope_unverified(transport, format, envelope);
         conn.agreed = agreed;
         Ok(conn)
     }
 
-    /// Answer with `handshake` ([`Handshake::respond`]).
+    /// Answer with `handshake` ([`Handshake::respond`]), within the
+    /// transport's [`handshake_timeout`](Transport::handshake_timeout), as
+    /// [`connect_with`](Self::connect_with).
     pub fn accept_with<H: Handshake>(
         mut transport: T,
         format: W,
@@ -194,7 +198,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Connection<T, W, F> {
         ir_hash: u64,
     ) -> Result<Self, RuntimeError> {
         let local = Facts::new(ir_hash, format.name(), envelope.name());
-        handshake.respond(&mut transport, &local)?;
+        handshake::respond(handshake, &mut transport, &local)?;
         let agreed = handshake.agreed().cloned();
         let mut conn = Self::with_envelope_unverified(transport, format, envelope);
         conn.agreed = agreed;
