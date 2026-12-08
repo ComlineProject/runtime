@@ -243,7 +243,9 @@ fn a_handshake_in_time_leaves_the_socket_blocking() {
     let client = Client::connect(Tcp::new(stream), MsgPack, IR_HASH).unwrap();
     assert_eq!(probe.read_timeout().unwrap(), None);
 
-    drop(client);
+    // The probe holds the socket open too: the server sees it close only
+    // once both are gone.
+    drop((client, probe));
     server.join().unwrap().unwrap();
 }
 
