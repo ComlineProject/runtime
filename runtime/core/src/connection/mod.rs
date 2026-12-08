@@ -52,7 +52,9 @@ future, not as spawned tasks.
   [`AsyncHandshake`], a custom one included, as the blocking
   [`Connection`]'s do a [`Handshake`](crate::handshake::Handshake).
   [`builder`](AsyncConnection::builder) sets a connection up before its
-  handshake runs: its clock, the handshake's deadline, its frame limit.
+  handshake runs: its clock, the handshake's deadline, its frame limit,
+  one by one or from a [`ConnectionOptions`], which a package's generated
+  `connect`, `accept` and `serve` take.
 - **Providers** implement [`AsyncDispatch`]; their handlers get an
   [`AsyncPeer`] to call back the peer that called them.
 - **Order:** the peer's requests are handled one at a time, in order,
@@ -102,7 +104,7 @@ mod tests;
 #[cfg(feature = "async")]
 pub use asynchronous::{
     Answer, AsyncConnection, AsyncConnectionBuilder, AsyncDispatch, AsyncHandle, AsyncPeer,
-    BoxFuture, OwnedOutcome, Timer,
+    BoxFuture, ConnectionOptions, OwnedOutcome, Timer,
 };
 pub use blocking::{Connection, Handle};
 pub use extensions::Extensions;

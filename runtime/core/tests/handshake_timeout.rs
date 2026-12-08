@@ -318,7 +318,7 @@ fn connect_timeout_connects() {
 mod asynchronous {
     use super::*;
 
-    use comline_runtime::connection::{AsyncConnection, AsyncPeer};
+    use comline_runtime::connection::{AsyncConnection, AsyncPeer, ConnectionOptions};
     use comline_runtime::contract::Call;
     use comline_runtime::handshake::Handshake1;
     use comline_runtime::transport::async_duplex;
@@ -372,6 +372,28 @@ mod asynchronous {
             .await;
             drop(quiet.await.unwrap());
         }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn options_set_the_deadline_as_the_builder_does() {
+        let options = ConnectionOptions::new()
+            .timer(rt_tokio::timer())
+            .handshake_timeout(Some(SHORT));
+        let (a, _b) = async_duplex();
+        times_out_async(
+            AsyncConnection::builder(a, MsgPack, Call2Envelope)
+                .options(options.clone())
+                .connect(&mut Handshake1, IR_HASH),
+        )
+        .await;
+
+        let (a, _b) = async_duplex();
+        times_out_async(
+            AsyncConnection::builder(a, MsgPack, Call2Envelope)
+                .options(options)
+                .accept(&mut Handshake1, IR_HASH),
+        )
+        .await;
     }
 
     #[tokio::test(flavor = "multi_thread")]
