@@ -16,6 +16,15 @@
 //! - Receiving one is [`RuntimeError::FrameTooLarge`] too, refused before
 //!   anything is allocated for it. A byte stream is out of step past it, so
 //!   the transport closes, and later calls return [`RuntimeError::Transport`].
+//!
+//! **Handshake deadline.** A transport also says how long a connection's
+//! handshake may take on it ([`Transport::handshake_timeout`]): by default
+//! no limit, and on [`Tcp`]
+//! [`DEFAULT_HANDSHAKE_TIMEOUT`](crate::handshake::DEFAULT_HANDSHAKE_TIMEOUT)
+//! (`with_handshake_timeout` sets another, or none). The whole handshake
+//! shares it, however many frames it waits for; a peer that answers too
+//! late, or never (one running no handshake, or no Comline at all), is
+//! [`RuntimeError::Timeout`].
 
 use core::time::Duration;
 
@@ -55,6 +64,17 @@ pub trait Transport {
     /// another limit returns it.
     fn max_frame(&self) -> usize {
         DEFAULT_MAX_FRAME
+    }
+
+    /// How long a connection's handshake over this transport may take in
+    /// all, or `None` to wait as long as it takes. Past it the handshake
+    /// is [`RuntimeError::Timeout`].
+    ///
+    /// The default is `None`: a transport needs a clock to honour one
+    /// (its [`recv_timeout`](Self::recv_timeout)), and the deadline needs
+    /// `std`'s to count down.
+    fn handshake_timeout(&self) -> Option<Duration> {
+        None
     }
 }
 

@@ -17,6 +17,14 @@
 //!
 //! A handshake that doesn't establish schema and wire agreement gives those
 //! guarantees up, which the schema has to say (`@unverified`).
+//!
+//! **Deadline.** A blocking handshake runs within its transport's
+//! [`handshake_timeout`](crate::transport::Transport::handshake_timeout)
+//! ([`DEFAULT_HANDSHAKE_TIMEOUT`] on a [`Tcp`](crate::transport::Tcp)), one
+//! budget for every frame it waits on; an async one within the
+//! [`AsyncConnectionBuilder`](crate::connection::AsyncConnectionBuilder)'s.
+//! A peer that doesn't answer in time is [`RuntimeError::Timeout`]. The
+//! handshake itself doesn't see the deadline: its reads simply end.
 
 #[cfg(feature = "async")]
 use crate::transport::AsyncTransport;
@@ -24,13 +32,26 @@ use crate::contract::RuntimeError;
 use crate::transport::Transport;
 #[cfg(feature = "async")]
 use core::future::Future;
+use core::time::Duration;
 
+#[cfg(feature = "std")]
+mod deadline;
 mod v1;
 pub mod v2;
 mod none;
 
+#[cfg(feature = "std")]
+use deadline::Deadline;
+
 pub use v1::Handshake1;
 pub use none::NoHandshake;
+
+/// How long a handshake may take where a deadline is on by default: on a
+/// [`Tcp`](crate::transport::Tcp), and on an
+/// [`AsyncConnectionBuilder`](crate::connection::AsyncConnectionBuilder)
+/// with a timer. Long enough for a slow link, short enough that a peer
+/// that will never answer is noticed.
+pub const DEFAULT_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// What one end knows when a connection opens, handed to its [`Handshake`]:
 /// the schema fingerprint the generated code was built from, the names of the
@@ -104,6 +125,34 @@ pub trait Handshake {
     fn agreed(&self) -> Option<&v2::Negotiated> {
         None
     }
+}
+
+/// Run `handshake`'s consumer side over `transport`, within the transport's
+/// [`handshake_timeout`](Transport::handshake_timeout). What every blocking
+/// dial does.
+pub(crate) fn initiate<H: Handshake, T: Transport>(
+    handshake: &mut H,
+    transport: &mut T,
+    local: &Facts<'_>,
+) -> Result<(), RuntimeError> {
+    #[cfg(feature = "std")]
+    if let Some(mut timed) = Deadline::start(transport) {
+        return handshake.initiate(&mut timed, local);
+    }
+    handshake.initiate(transport, local)
+}
+
+/// Run `handshake`'s provider side over `transport`, as [`initiate`].
+pub(crate) fn respond<H: Handshake, T: Transport>(
+    handshake: &mut H,
+    transport: &mut T,
+    local: &Facts<'_>,
+) -> Result<(), RuntimeError> {
+    #[cfg(feature = "std")]
+    if let Some(mut timed) = Deadline::start(transport) {
+        return handshake.respond(&mut timed, local);
+    }
+    handshake.respond(transport, local)
 }
 
 // ── async ──────────────────────────────────────────────────────────────────

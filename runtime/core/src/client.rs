@@ -18,7 +18,7 @@ use core::time::Duration;
 use serde::Serialize;
 
 use crate::contract::{Call, Call1Envelope, Envelope, Outcome, RuntimeError, WireFormat};
-use crate::handshake::{Facts, Handshake, Handshake1};
+use crate::handshake::{self, Facts, Handshake, Handshake1};
 use crate::transport::Transport;
 
 /// A calling endpoint bound to one transport. Generic over the [`Envelope`];
@@ -76,6 +76,10 @@ impl<T: Transport, W: WireFormat, F: Envelope> Client<T, W, F> {
     /// Bind + run `handshake`'s consumer side
     /// ([`Handshake::initiate`]) before the first call. What generated code
     /// emits for a protocol that declares its handshake.
+    ///
+    /// The handshake runs within the transport's
+    /// [`handshake_timeout`](Transport::handshake_timeout): a peer that
+    /// doesn't answer in time is `Err(RuntimeError::Timeout)`.
     pub fn connect_with<H: Handshake>(
         mut transport: T,
         format: W,
@@ -84,7 +88,7 @@ impl<T: Transport, W: WireFormat, F: Envelope> Client<T, W, F> {
         ir_hash: u64,
     ) -> Result<Self, RuntimeError> {
         let local = Facts::new(ir_hash, format.name(), envelope.name());
-        handshake.initiate(&mut transport, &local)?;
+        handshake::initiate(handshake, &mut transport, &local)?;
         Ok(Self::with_envelope_unverified(transport, format, envelope))
     }
 

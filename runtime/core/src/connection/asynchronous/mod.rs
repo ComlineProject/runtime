@@ -1,7 +1,9 @@
+mod builder;
 mod driver;
 mod handle;
 mod peer;
 
+pub use builder::AsyncConnectionBuilder;
 pub use handle::AsyncHandle;
 pub use peer::{Answer, AsyncDispatch, AsyncPeer, BoxFuture, OwnedOutcome, Timer};
 
@@ -21,7 +23,7 @@ use crate::contract::{
     Call2Envelope, ConnectionEnvelope, ConnectionId, ProtocolNumber, RuntimeError, WireFormat,
 };
 use crate::handshake::v2::Negotiated;
-use crate::handshake::{AsyncHandshake, Facts, Handshake1};
+use crate::handshake::{AsyncHandshake, Handshake1};
 use crate::transport::AsyncTransport;
 
 use driver::{Calls, Command, Driver, Providers, Shared};
@@ -120,36 +122,34 @@ where
         Self::connect_with(transport, format, envelope, &mut Handshake1, ir_hash).await
     }
 
-    /// Dial with `handshake` ([`AsyncHandshake::initiate`]).
+    /// Dial with `handshake` ([`AsyncHandshake::initiate`]). It waits as
+    /// long as the peer takes: [`builder`](Self::builder) with a
+    /// [`timer`](AsyncConnectionBuilder::timer) gives it a deadline.
     pub async fn connect_with<H: AsyncHandshake>(
-        mut transport: T,
+        transport: T,
         format: W,
         envelope: F,
         handshake: &mut H,
         ir_hash: u64,
     ) -> Result<Self, RuntimeError> {
-        let local = Facts::new(ir_hash, format.name(), envelope.name());
-        handshake.initiate(&mut transport, &local).await?;
-        let agreed = handshake.agreed().cloned();
-        let mut conn = Self::with_envelope_unverified(transport, format, envelope);
-        conn.agreed = agreed;
-        Ok(conn)
+        Self::builder(transport, format, envelope)
+            .connect(handshake, ir_hash)
+            .await
     }
 
-    /// Answer with `handshake` ([`AsyncHandshake::respond`]).
+    /// Answer with `handshake` ([`AsyncHandshake::respond`]), as
+    /// [`connect_with`](Self::connect_with): no deadline without the
+    /// [`builder`](Self::builder)'s timer.
     pub async fn accept_with<H: AsyncHandshake>(
-        mut transport: T,
+        transport: T,
         format: W,
         envelope: F,
         handshake: &mut H,
         ir_hash: u64,
     ) -> Result<Self, RuntimeError> {
-        let local = Facts::new(ir_hash, format.name(), envelope.name());
-        handshake.respond(&mut transport, &local).await?;
-        let agreed = handshake.agreed().cloned();
-        let mut conn = Self::with_envelope_unverified(transport, format, envelope);
-        conn.agreed = agreed;
-        Ok(conn)
+        Self::builder(transport, format, envelope)
+            .accept(handshake, ir_hash)
+            .await
     }
 
     /// Provide `protocol` on this connection: the peer's requests to it go to
@@ -189,7 +189,8 @@ where
     }
 
     /// The clock [`AsyncPeer::call_with_timeout`] uses. Set once; later calls
-    /// are ignored.
+    /// are ignored. [`AsyncConnectionBuilder::timer`] sets it before the
+    /// handshake, which then has a deadline too.
     pub fn set_timer(&mut self, timer: Timer) {
         let _ = self.shared.timer.set(timer);
     }

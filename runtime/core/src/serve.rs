@@ -7,7 +7,7 @@ use crate::contract::{
     Call1Envelope, Dispatch, Envelope, Kind, OutcomeKind, Reply, RequestCall, RuntimeError,
     WireFormat,
 };
-use crate::handshake::{Facts, Handshake, Handshake1};
+use crate::handshake::{self, Facts, Handshake, Handshake1};
 use crate::transport::Transport;
 
 /// Serves one protocol implementation over a [`Transport`], reusing its buffers
@@ -157,6 +157,12 @@ impl<D: Dispatch, W: WireFormat, F: Envelope> Server<D, W, F> {
     /// Run `handshake`'s provider side ([`Handshake::respond`]), then serve
     /// calls until the transport closes. What generated code emits for a
     /// protocol that declares its handshake.
+    ///
+    /// The handshake runs within the transport's
+    /// [`handshake_timeout`](Transport::handshake_timeout): a peer that
+    /// doesn't answer in time is `Err(RuntimeError::Timeout)`. Drop the
+    /// transport then: a deadline that ran out part-way through a frame
+    /// leaves a byte stream out of step.
     pub fn serve_with<T: Transport, H: Handshake>(
         &mut self,
         transport: &mut T,
@@ -164,7 +170,7 @@ impl<D: Dispatch, W: WireFormat, F: Envelope> Server<D, W, F> {
         ir_hash: u64,
     ) -> Result<(), RuntimeError> {
         let local = Facts::new(ir_hash, self.format.name(), self.envelope.name());
-        handshake.respond(transport, &local)?;
+        handshake::respond(handshake, transport, &local)?;
         self.serve_unverified(transport)
     }
 }

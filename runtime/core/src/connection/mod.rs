@@ -51,6 +51,8 @@ future, not as spawned tasks.
   [`accept_with`](AsyncConnection::accept_with) run any
   [`AsyncHandshake`], a custom one included, as the blocking
   [`Connection`]'s do a [`Handshake`](crate::handshake::Handshake).
+  [`builder`](AsyncConnection::builder) sets a connection up before its
+  handshake runs: its clock, the handshake's deadline, its frame limit.
 - **Providers** implement [`AsyncDispatch`]; their handlers get an
   [`AsyncPeer`] to call back the peer that called them.
 - **Order:** the peer's requests are handled one at a time, in order,
@@ -58,9 +60,17 @@ future, not as spawned tasks.
   the next starts, since it may be that call's nested request.
   [`concurrent`](AsyncConnection::concurrent) lets several run at once.
 - **Timeouts** need a clock, which the executor has:
-  [`set_timer`](AsyncConnection::set_timer). Without one,
+  [`set_timer`](AsyncConnection::set_timer), or the builder's
+  [`timer`](AsyncConnectionBuilder::timer). Without one,
   [`AsyncPeer::call_with_timeout`] waits. Dropping a call's future gives up
   on it too, so the executor's own timeout works as well.
+- **Handshake deadline:** with the builder's timer, the handshake has
+  [`DEFAULT_HANDSHAKE_TIMEOUT`] in all
+  ([`handshake_timeout`](AsyncConnectionBuilder::handshake_timeout) sets
+  another, or none), after which it is [`RuntimeError::Timeout`]; a peer
+  that never answers doesn't hang the connect. Without a timer the
+  handshake waits as long as it takes, unless the executor's own timeout
+  drops it.
 - **Frame limits:** a call over the connection's limit
   ([`set_max_frame`](AsyncConnection::set_max_frame), by default
   [`DEFAULT_MAX_FRAME`]) fails alone with
@@ -75,7 +85,9 @@ future, not as spawned tasks.
 [`async_duplex`]: crate::transport::async_duplex
 [`AsyncHandshake`]: crate::handshake::AsyncHandshake
 [`DEFAULT_MAX_FRAME`]: crate::contract::stream::DEFAULT_MAX_FRAME
+[`DEFAULT_HANDSHAKE_TIMEOUT`]: crate::handshake::DEFAULT_HANDSHAKE_TIMEOUT
 [`RuntimeError::FrameTooLarge`]: crate::contract::RuntimeError::FrameTooLarge
+[`RuntimeError::Timeout`]: crate::contract::RuntimeError::Timeout
 "#
 )]
 
@@ -89,7 +101,8 @@ mod tests;
 
 #[cfg(feature = "async")]
 pub use asynchronous::{
-    Answer, AsyncConnection, AsyncDispatch, AsyncHandle, AsyncPeer, BoxFuture, OwnedOutcome, Timer,
+    Answer, AsyncConnection, AsyncConnectionBuilder, AsyncDispatch, AsyncHandle, AsyncPeer,
+    BoxFuture, OwnedOutcome, Timer,
 };
 pub use blocking::{Connection, Handle};
 pub use extensions::Extensions;

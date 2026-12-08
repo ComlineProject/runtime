@@ -18,7 +18,8 @@ pub enum RuntimeError {
     Serialization,
     /// The call frame was malformed.
     Envelope,
-    /// No response arrived within the call's window.
+    /// No response arrived within the call's window, or the peer didn't
+    /// answer the handshake within its deadline.
     Timeout,
     /// The peer addressed a call this side does not have (`Kind` out of range).
     UnknownCall,
@@ -105,7 +106,7 @@ impl fmt::Display for RuntimeError {
             RuntimeError::Transport => f.write_str("transport failure"),
             RuntimeError::Serialization => f.write_str("serialization failure"),
             RuntimeError::Envelope => f.write_str("malformed call frame"),
-            RuntimeError::Timeout => f.write_str("call timed out"),
+            RuntimeError::Timeout => f.write_str("timed out"),
             RuntimeError::UnknownCall => f.write_str("unknown call"),
             RuntimeError::Remote { id } => write!(f, "unrecognised remote error (ordinal {id})"),
             RuntimeError::Provider => f.write_str("provider failure"),

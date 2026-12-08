@@ -158,7 +158,9 @@ impl Sink<Vec<u8>> for Tcp {
     }
 }
 
-/// Tokio's clock, for [`AsyncConnection::set_timer`](crate::connection::AsyncConnection::set_timer).
+/// Tokio's clock, for [`AsyncConnection::set_timer`](crate::connection::AsyncConnection::set_timer),
+/// or before the handshake, which then has a deadline too, for
+/// [`AsyncConnectionBuilder::timer`](crate::connection::AsyncConnectionBuilder::timer).
 pub fn timer() -> Timer {
     Arc::new(|duration| Box::pin(::tokio::time::sleep(duration)))
 }
