@@ -6,7 +6,7 @@ use crate::contract::{
     put_varint, take_varint, BufMut, Reason, RuntimeError, Side, HANDSHAKE_MAGIC,
 };
 
-use super::facts::{Hash128, Hello, PackageVersion, Protocol, Release, WireEntry, WireKind};
+use super::{WireEntry, WireKind, Hash128, Hello, PackageVersion, Protocol, Release};
 use super::Exchange;
 
 /// The handshake version byte. `comline.handshake@1`'s frames carry 1.
