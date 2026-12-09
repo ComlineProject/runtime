@@ -1,10 +1,12 @@
 mod builder;
 mod driver;
 mod handle;
+mod options;
 mod peer;
 
 pub use builder::AsyncConnectionBuilder;
 pub use handle::AsyncHandle;
+pub use options::ConnectionOptions;
 pub use peer::{Answer, AsyncDispatch, AsyncPeer, BoxFuture, OwnedOutcome, Timer};
 
 use std::collections::VecDeque;

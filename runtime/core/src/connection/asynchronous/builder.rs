@@ -4,13 +4,12 @@ use std::time::Duration;
 
 use futures_util::future::{select, Either};
 
-use crate::contract::stream::DEFAULT_MAX_FRAME;
 use crate::contract::{Call2Envelope, ConnectionEnvelope, RuntimeError, WireFormat};
 use crate::handshake::v2::Negotiated;
-use crate::handshake::{AsyncHandshake, Facts, DEFAULT_HANDSHAKE_TIMEOUT};
+use crate::handshake::{AsyncHandshake, Facts};
 use crate::transport::AsyncTransport;
 
-use super::{AsyncConnection, BoxFuture, Timer};
+use super::{AsyncConnection, BoxFuture, ConnectionOptions, Timer};
 
 /// An [`AsyncConnection`] before its handshake: what it's set up with
 /// before a single frame moves, so the handshake can run under it.
@@ -24,18 +23,18 @@ use super::{AsyncConnection, BoxFuture, Timer};
 /// ```
 ///
 /// With a [`timer`](Self::timer), the handshake has
-/// [`DEFAULT_HANDSHAKE_TIMEOUT`] in all
+/// [`DEFAULT_HANDSHAKE_TIMEOUT`](crate::handshake::DEFAULT_HANDSHAKE_TIMEOUT) in all
 /// ([`handshake_timeout`](Self::handshake_timeout) sets another, or none),
 /// after which it is [`RuntimeError::Timeout`]. Without one it waits as long
 /// as it takes, as a call does: a deadline needs the executor's clock. The
 /// timer and the frame limit carry over to the connection.
+/// [`options`](Self::options) sets all three at once, from a
+/// [`ConnectionOptions`].
 pub struct AsyncConnectionBuilder<T, W, F = Call2Envelope> {
     transport: T,
     format: W,
     envelope: F,
-    timer: Option<Timer>,
-    handshake_timeout: Option<Duration>,
-    max_frame: usize,
+    options: ConnectionOptions,
 }
 
 impl<T, W, F> AsyncConnection<T, W, F>
@@ -51,9 +50,7 @@ where
             transport,
             format,
             envelope,
-            timer: None,
-            handshake_timeout: Some(DEFAULT_HANDSHAKE_TIMEOUT),
-            max_frame: DEFAULT_MAX_FRAME,
+            options: ConnectionOptions::new(),
         }
     }
 }
@@ -64,26 +61,33 @@ where
     W: WireFormat + Send + Sync + 'static,
     F: ConnectionEnvelope + Send + Sync + 'static,
 {
+    /// Everything [`options`](ConnectionOptions) sets, in place of what
+    /// was set before.
+    pub fn options(mut self, options: ConnectionOptions) -> Self {
+        self.options = options;
+        self
+    }
+
     /// The clock the handshake's deadline counts on, and then the
     /// connection's ([`AsyncConnection::set_timer`]).
     pub fn timer(mut self, timer: Timer) -> Self {
-        self.timer = Some(timer);
+        self.options = self.options.timer(timer);
         self
     }
 
     /// Give the handshake `timeout` in all instead of
-    /// [`DEFAULT_HANDSHAKE_TIMEOUT`], or with `None` as long as it takes.
+    /// [`DEFAULT_HANDSHAKE_TIMEOUT`](crate::handshake::DEFAULT_HANDSHAKE_TIMEOUT), or with `None` as long as it takes.
     /// Counted on the [`timer`](Self::timer): without one there is no
     /// deadline.
     pub fn handshake_timeout(mut self, timeout: Option<Duration>) -> Self {
-        self.handshake_timeout = timeout;
+        self.options = self.options.handshake_timeout(timeout);
         self
     }
 
     /// The connection's frame limit, as
     /// [`AsyncConnection::set_max_frame`].
     pub fn max_frame(mut self, max_frame: usize) -> Self {
-        self.max_frame = max_frame;
+        self.options = self.options.max_frame(max_frame);
         self
     }
 
@@ -121,7 +125,7 @@ where
 
     /// The handshake's deadline, when there's a clock to count it on.
     fn deadline(&self) -> Option<BoxFuture<'static, ()>> {
-        match (&self.timer, self.handshake_timeout) {
+        match (&self.options.timer, self.options.handshake_timeout) {
             (Some(timer), Some(timeout)) => Some(timer(timeout)),
             _ => None,
         }
@@ -131,10 +135,10 @@ where
         let mut conn =
             AsyncConnection::with_envelope_unverified(self.transport, self.format, self.envelope);
         conn.agreed = agreed;
-        if let Some(timer) = self.timer {
+        if let Some(timer) = self.options.timer {
             conn.set_timer(timer);
         }
-        conn.set_max_frame(self.max_frame);
+        conn.set_max_frame(self.options.max_frame);
         conn
     }
 }
