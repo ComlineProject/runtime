@@ -122,7 +122,7 @@ jobs:
           exit $status
       - name: Record the run
         if: always()
-        uses: ComlineProject/observatory/.github/actions/report-fuzz@6544a11bdfb9e4def0a64d6cff1cf8c3df464951 # v1
+        uses: Kinflou/langsframew/.github/actions/report-fuzz@c0e224284c3aea8d18e05d2cc19ab9aacd58c6bc # v0.1.0
         with:
           mode: proptest
           log: fuzz-out/proptest.log
