@@ -400,25 +400,29 @@ mod asynchronous {
     async fn the_default_deadline_needs_a_timer() {
         // Without a timer there's no deadline: a peer in time still connects.
         let (a, b) = async_duplex();
-        let server = tokio::spawn(AsyncConnection::accept(b, MsgPack, IR_HASH));
-        AsyncConnection::builder(a, MsgPack, Call2Envelope)
-            .connect(&mut Handshake1, IR_HASH)
-            .await
-            .unwrap();
-        server.await.unwrap().unwrap();
+        // Joined, not spawned: the accept future isn't provably `Send` to
+        // newer compilers (rust-lang/rust#100013).
+        let (server, client) = tokio::join!(
+            AsyncConnection::accept(b, MsgPack, IR_HASH),
+            AsyncConnection::builder(a, MsgPack, Call2Envelope).connect(&mut Handshake1, IR_HASH),
+        );
+        server.unwrap();
+        client.unwrap();
     }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn the_timer_carries_over_to_calls() {
         let (a, b) = async_duplex();
-        let server = tokio::spawn(AsyncConnection::accept(b, MsgPack, IR_HASH));
-        let client = AsyncConnection::builder(a, MsgPack, Call2Envelope)
-            .timer(rt_tokio::timer())
-            .connect(&mut Handshake1, IR_HASH)
-            .await
-            .unwrap();
+        // Joined, not spawned, as above.
+        let (server, client) = tokio::join!(
+            AsyncConnection::accept(b, MsgPack, IR_HASH),
+            AsyncConnection::builder(a, MsgPack, Call2Envelope)
+                .timer(rt_tokio::timer())
+                .connect(&mut Handshake1, IR_HASH),
+        );
         // The peer handshakes and then never runs: nothing answers the call.
-        let _server = server.await.unwrap().unwrap();
+        let _server = server.unwrap();
+        let client = client.unwrap();
         let handle = client.handle();
         tokio::spawn(client.run());
         let result = tokio::time::timeout(
