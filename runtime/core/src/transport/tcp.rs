@@ -1,4 +1,4 @@
-use std::io::{self, ErrorKind, Read, Write};
+use std::io::{self, ErrorKind, IoSlice, Read, Write};
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 
 use super::{Duration, Transport, Vec};
@@ -30,6 +30,11 @@ use crate::handshake::DEFAULT_HANDSHAKE_TIMEOUT;
 /// or none), after which it is [`RuntimeError::Timeout`]: a peer on the
 /// other end that never answers, one running no handshake or not speaking
 /// Comline at all, doesn't hang the connect.
+///
+/// It sets `TCP_NODELAY` on the stream, so a small frame goes out at once
+/// instead of waiting on the peer's acknowledgement of the last one;
+/// `stream().set_nodelay(false)` turns it back off. Each frame, prefix
+/// and all, is one write either way.
 pub struct Tcp {
     stream: TcpStream,
     len: [u8; PREFIX_LEN],
@@ -45,8 +50,11 @@ pub struct Tcp {
 }
 
 impl Tcp {
-    /// Wrap an established stream (e.g. from `TcpListener::accept`).
+    /// Wrap an established stream (e.g. from `TcpListener::accept`), and
+    /// set `TCP_NODELAY` on it.
     pub fn new(stream: TcpStream) -> Self {
+        // Best-effort: a socket refusing it still works, only slower.
+        let _ = stream.set_nodelay(true);
         Self {
             stream,
             len: [0; PREFIX_LEN],
@@ -148,11 +156,14 @@ impl Transport for Tcp {
             self.max_frame,
             &mut crate::contract::SliceBuf::new(&mut prefix),
         )?;
-        self.stream
-            .write_all(&prefix)
-            .and_then(|()| self.stream.write_all(frame))
-            .and_then(|()| self.stream.flush())
-            .map_err(|e| RuntimeError::io(TransportOp::Send, &e))
+        // One write, not two: a second small write waits on the first's
+        // acknowledgement under Nagle, which the peer delays.
+        write_all_vectored(
+            &mut self.stream,
+            &mut [IoSlice::new(&prefix), IoSlice::new(frame)],
+        )
+        .and_then(|()| self.stream.flush())
+        .map_err(|e| RuntimeError::io(TransportOp::Send, &e))
     }
 
     fn recv(&mut self, buf: &mut Vec<u8>) -> Result<(), RuntimeError> {
@@ -237,4 +248,18 @@ fn read(stream: &mut TcpStream, into: &mut [u8]) -> Result<Option<usize>, Runtim
             Err(e) => return Err(RuntimeError::io(TransportOp::Recv, &e)),
         }
     }
+}
+
+/// `Write::write_all_vectored`, which isn't stable yet.
+fn write_all_vectored(stream: &mut TcpStream, mut bufs: &mut [IoSlice<'_>]) -> io::Result<()> {
+    IoSlice::advance_slices(&mut bufs, 0);
+    while !bufs.is_empty() {
+        match stream.write_vectored(bufs) {
+            Ok(0) => return Err(ErrorKind::WriteZero.into()),
+            Ok(n) => IoSlice::advance_slices(&mut bufs, n),
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
 }
