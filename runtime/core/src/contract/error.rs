@@ -1,5 +1,6 @@
 use core::fmt;
 
+
 /// Infrastructure failure on a call — everything that is *not* a
 /// schema-declared error. Schema errors travel in the [`Outcome`] and are
 /// reconstructed by generated code; a mismatch, a dead transport, or an
@@ -14,29 +15,37 @@ use core::fmt;
 pub enum RuntimeError {
     /// The transport failed to send or receive.
     Transport,
+
     /// A payload could not be encoded or decoded against its type.
     Serialization,
+    
     /// The call frame was malformed.
     Envelope,
+    
     /// No response arrived within the call's window, or the peer didn't
     /// answer the handshake within its deadline.
     Timeout,
+    
     /// The peer addressed a call this side does not have (`Kind` out of range).
     UnknownCall,
+    
     /// The peer raised a schema error beyond what this side's generated code
     /// knows — a newer schema. `id` is the schema-global error ordinal; the
     /// still-encoded body is not retained.
     Remote { id: u16 },
+    
     /// The peer's provider failed in a way its schema does not describe — it
     /// returned [`Fault::Internal`](crate::contract::Fault::Internal), or its
     /// dispatcher could not complete the call. No detail crosses the wire; it
     /// stays on the provider's side to be logged.
     Provider,
+    
     /// The connection handshake refused the peer: under `comline.handshake@1`, the two
     /// disagreed on schema hash, wire format or envelope, or no frame arrived.
     /// Never raised when there is none (`none`, `Client::new_unverified` /
     /// `Server::serve_unverified`).
     Handshake,
+    
     /// A frame larger than the limit: the transport's, by default
     /// [`DEFAULT_MAX_FRAME`](crate::contract::stream::DEFAULT_MAX_FRAME).
     ///
@@ -51,14 +60,17 @@ pub enum RuntimeError {
     /// [`Transport`](Self::Transport) is how a caller knows the connection
     /// closed.
     FrameTooLarge,
+    
     /// The call wasn't made: this side already waits on as many calls as its
     /// [`State`](crate::connection::State) has room for. Nothing was written
     /// and no request id was spent.
     Busy,
+    
     /// The frame didn't fit the fixed buffer it was written into
     /// ([`BufMut::overflowed`](crate::contract::BufMut::overflowed)). Nothing
     /// was committed; the caller can retry with more room.
     BufferTooSmall,
+    
     /// A value over its type's bound (core#98): a string of more
     /// characters, an array of more items, or a type that contains itself
     /// nested deeper than its type allows. `measure` says which.
@@ -74,12 +86,14 @@ pub enum RuntimeError {
     /// - **On encode** nothing was written: the value isn't one its type
     ///   allows, and a conforming peer would refuse it.
     BoundExceeded { measure: crate::bounds::Measure },
+    
     /// The `comline.handshake@2` handshake refused the connection: `side` refused it,
     /// for `reason`. Raised on both ends, the refusing side's own included.
     Refused {
         reason: crate::contract::Reason,
         side: crate::contract::Side,
     },
+    
     /// The call wasn't made: the `comline.handshake@2` handshake found that the peer
     /// can't take it. Either the peer lacks the function (it's older, and
     /// `newer_consumer = degrade` let the connection through) or the
@@ -92,6 +106,7 @@ pub enum RuntimeError {
     /// handshake didn't accept: one this end's Hello didn't list, or one the
     /// peer refused. The same protocols whose calls fail locally.
     Unavailable,
+    
     /// The peer says it couldn't read a request of this side's, and not which:
     /// a JSON-RPC error with a `null` id, as the specification has for a
     /// request it can't parse. Nothing can say which call that fails, and a
