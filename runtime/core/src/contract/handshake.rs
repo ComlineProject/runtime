@@ -1,10 +1,13 @@
 use crate::contract::{name_hash, BufMut, RuntimeError};
 
-/// Every Comline handshake frame starts with these, `comline.handshake@2`'s too.
+
+/// Every Comline handshake frame starts with these
 pub(crate) const MAGIC: [u8; 2] = *b"CO";
+
 const VERSION: u8 = 1;
+
 /// `[MAGIC:2][VERSION:1][ir_hash:u64 LE][wire_format:u64 LE][envelope:u64 LE][capabilities:u32 LE]`
-const LEN: usize = 2 + 1 + 8 + 8 + 8 + 4;
+const LEN: usize = size_of_val(&MAGIC) + size_of_val(&VERSION) + 8 + 8 + 8 + 4;
 
 /// The frame of the `comline.handshake@1` handshake ([`HANDSHAKE_1`](crate::contract::HANDSHAKE_1)): what each
 /// end declares when a connection opens — the schema fingerprint the generated
@@ -23,10 +26,13 @@ pub struct HandshakeFrame {
     /// Fingerprint of the frozen IR the two ends generated from. A generator
     /// emits this as a constant.
     pub ir_hash: u64,
+
     /// [`name_hash`] of the [`WireFormat::name`](crate::contract::WireFormat::name).
     pub wire_format: u64,
+    
     /// [`name_hash`] of the envelope name ([`ENVELOPE_CALL1`](crate::contract::ENVELOPE_CALL1), …).
     pub envelope: u64,
+    
     /// Transport capability bits (reliable / ordered / duplex / …). Advisory:
     /// a difference here is not a mismatch.
     pub capabilities: u32,
@@ -57,9 +63,11 @@ impl HandshakeFrame {
     /// (a peer that never sent a handshake, or a different protocol).
     pub fn decode(frame: &[u8]) -> Option<Self> {
         let frame: [u8; LEN] = frame.get(..LEN)?.try_into().ok()?;
+        
         if frame[0] != MAGIC[0] || frame[1] != MAGIC[1] || frame[2] != VERSION {
             return None;
         }
+
         Some(Self {
             ir_hash: u64::from_le_bytes(frame[3..11].try_into().unwrap()),
             wire_format: u64::from_le_bytes(frame[11..19].try_into().unwrap()),
@@ -75,9 +83,8 @@ impl HandshakeFrame {
         let agree = self.ir_hash == peer.ir_hash
             && self.wire_format == peer.wire_format
             && self.envelope == peer.envelope;
-        if agree {
-            Ok(())
-        } else {
+        
+        if agree { Ok(()) } else {
             Err(RuntimeError::Handshake)
         }
     }
@@ -96,6 +103,7 @@ impl HandshakeFrame {
     }
 }
 
+
 #[cfg(all(test, feature = "alloc"))]
 mod tests {
     use super::*;
@@ -103,7 +111,10 @@ mod tests {
     use alloc::vec::Vec;
 
     fn sample() -> HandshakeFrame {
-        HandshakeFrame::new(0xdead_beef_0102_0304, FORMAT_MSGPACK, ENVELOPE_CALL1, 0b101)
+        HandshakeFrame::new(
+            0xdead_beef_0102_0304, FORMAT_MSGPACK,
+            ENVELOPE_CALL1, 0b101
+        )
     }
 
     #[test]
