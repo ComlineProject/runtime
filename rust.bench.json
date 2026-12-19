@@ -1,11 +1,11 @@
 {
   "runtime": "rust",
-  "commit": "3dee6467f5ddaeb0eb41dc8f26f1b8c2a5726c65",
+  "commit": "db5491283b9967b29f523996b9c94b8f6ed553a7",
   "toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
   "metric": "instructions",
   "benches": {
     "connection/step": {
-      "ir": 982
+      "ir": 981
     },
     "envelope/decode/comline.call@1/16": {
       "ir": 54
@@ -416,16 +416,16 @@
       "ir": 76
     },
     "format/decode/enum-heavy/comline.packed@1": {
-      "ir": 1449
+      "ir": 1451
     },
     "format/decode/enum-heavy/json@1": {
-      "ir": 12989
+      "ir": 12992
     },
     "format/decode/enum-heavy/msgpack@1": {
-      "ir": 7266
+      "ir": 7271
     },
     "format/decode/large-array/comline.packed@1": {
-      "ir": 37289
+      "ir": 37285
     },
     "format/decode/large-array/json@1": {
       "ir": 1882309
@@ -434,40 +434,40 @@
       "ir": 318243
     },
     "format/decode/nested/comline.packed@1": {
-      "ir": 2329
+      "ir": 2296
     },
     "format/decode/nested/json@1": {
-      "ir": 12821
+      "ir": 12816
     },
     "format/decode/nested/msgpack@1": {
-      "ir": 3457
+      "ir": 3451
     },
     "format/decode/small-scalar/comline.packed@1": {
-      "ir": 95
+      "ir": 89
     },
     "format/decode/small-scalar/json@1": {
-      "ir": 2432
+      "ir": 2423
     },
     "format/decode/small-scalar/msgpack@1": {
-      "ir": 439
+      "ir": 436
     },
     "format/decode/string-heavy/comline.packed@1": {
-      "ir": 3546
+      "ir": 3475
     },
     "format/decode/string-heavy/json@1": {
-      "ir": 10267
+      "ir": 10263
     },
     "format/decode/string-heavy/msgpack@1": {
-      "ir": 3973
+      "ir": 3967
     },
     "format/encode/enum-heavy/comline.packed@1": {
-      "ir": 3044
+      "ir": 3043
     },
     "format/encode/enum-heavy/json@1": {
       "ir": 18350
     },
     "format/encode/enum-heavy/msgpack@1": {
-      "ir": 8920
+      "ir": 8924
     },
     "format/encode/large-array/comline.packed@1": {
       "ir": 234208
@@ -479,31 +479,31 @@
       "ir": 1200868
     },
     "format/encode/nested/comline.packed@1": {
-      "ir": 2046
+      "ir": 2045
     },
     "format/encode/nested/json@1": {
       "ir": 19991
     },
     "format/encode/nested/msgpack@1": {
-      "ir": 5095
+      "ir": 5098
     },
     "format/encode/small-scalar/comline.packed@1": {
-      "ir": 335
+      "ir": 334
     },
     "format/encode/small-scalar/json@1": {
       "ir": 3944
     },
     "format/encode/small-scalar/msgpack@1": {
-      "ir": 1188
+      "ir": 1192
     },
     "format/encode/string-heavy/comline.packed@1": {
-      "ir": 1635
+      "ir": 1634
     },
     "format/encode/string-heavy/json@1": {
       "ir": 12124
     },
     "format/encode/string-heavy/msgpack@1": {
-      "ir": 3785
+      "ir": 3786
     },
     "handshake/check": {
       "ir": 15
