@@ -5,13 +5,13 @@ mod options;
 mod peer;
 
 pub use builder::AsyncConnectionBuilder;
-pub use handle::AsyncHandle;
+pub use handle::{AsyncHandle, WeakHandle};
 pub use options::ConnectionOptions;
 pub use peer::{Answer, AsyncDispatch, AsyncPeer, BoxFuture, OwnedOutcome, Timer};
 
 use std::collections::VecDeque;
 use std::future::poll_fn;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use alloc::collections::BTreeMap;
@@ -29,7 +29,7 @@ use crate::handshake::v2::Negotiated;
 use crate::handshake::{AsyncHandshake, Handshake1};
 use crate::transport::AsyncTransport;
 
-use driver::{Calls, Command, Driver, Providers, Shared};
+use driver::{Calls, Command, Driver, End, Providers, Shared};
 
 /// One end of a connection, driven by a future: register what this side
 /// provides with [`provide`](Self::provide), take [`handle`](Self::handle)s
@@ -42,10 +42,19 @@ use driver::{Calls, Command, Driver, Providers, Shared};
 /// tokio::spawn(conn.run());
 /// EventsAsyncSender::new(&events).message("pushed").await?;
 /// ```
+///
+/// Once a handle has been taken, the connection ends when the last one is
+/// dropped: nothing on this side can call through it any more. A
+/// [`weak_handle`](Self::weak_handle) calls the peer without keeping it
+/// alive, for a side that serves until the peer leaves; one that never
+/// takes a handle does that too.
 pub struct AsyncConnection<T, W, F = Call2Envelope> {
     transport: T,
     shared: Arc<Shared<W, F>>,
+    end: End<W, F>,
     commands: mpsc::UnboundedReceiver<Command>,
+    /// A [`handle`](Self::handle) was taken, so the last one ends it.
+    handed_out: AtomicBool,
     providers: Providers<W, F>,
     limit: usize,
     /// What the connection's handshake agreed, when it negotiated protocol by
@@ -88,24 +97,31 @@ where
     /// envelope.
     pub fn with_envelope_unverified(transport: T, format: W, envelope: F) -> Self {
         let (commands_tx, commands) = mpsc::unbounded();
+        let shared = Arc::new(Shared {
+            format,
+            envelope,
+            id: next_connection_id(),
+            calls: Mutex::new(Calls {
+                state: State::unordered(),
+                waiting: BTreeMap::new(),
+                ended_by: None,
+                outcome: None,
+                closers: Vec::new(),
+            }),
+            commands: commands_tx,
+            // The connection's own, until it runs.
+            handles: AtomicUsize::new(1),
+            extensions: Mutex::new(Extensions::default()),
+            handlers_waiting: AtomicUsize::new(0),
+            timer: OnceLock::new(),
+            max_frame: AtomicUsize::new(DEFAULT_MAX_FRAME),
+        });
         Self {
             transport,
-            shared: Arc::new(Shared {
-                format,
-                envelope,
-                id: next_connection_id(),
-                calls: Mutex::new(Calls {
-                    state: State::unordered(),
-                    waiting: BTreeMap::new(),
-                    ended_by: None,
-                }),
-                commands: commands_tx,
-                extensions: Mutex::new(Extensions::default()),
-                handlers_waiting: AtomicUsize::new(0),
-                timer: OnceLock::new(),
-                max_frame: AtomicUsize::new(DEFAULT_MAX_FRAME),
-            }),
+            end: End(Arc::clone(&shared)),
+            shared,
             commands,
+            handed_out: AtomicBool::new(false),
             providers: Vec::new(),
             limit: 1,
             agreed: None,
@@ -218,12 +234,28 @@ where
     }
 
     /// A handle to call the peer with, from any task. Calls made before
-    /// [`run`](Self::run) starts are sent once it does.
+    /// [`run`](Self::run) starts are sent once it does. It keeps the
+    /// connection alive: once every handle taken is gone, `run` sends
+    /// what's queued and ends.
     pub fn handle(&self) -> AsyncHandle<W, F> {
+        self.handed_out.store(true, Ordering::SeqCst);
+        self.shared.handles.fetch_add(1, Ordering::SeqCst);
         AsyncHandle {
             shared: Arc::clone(&self.shared),
             from_handler: false,
+            owns: true,
         }
+    }
+
+    /// A handle that calls the peer without keeping the connection alive,
+    /// as [`AsyncHandle::downgrade`]. `handle().downgrade()` before `run`
+    /// would take, then drop, a handle that does, ending it.
+    pub fn weak_handle(&self) -> WeakHandle<W, F> {
+        WeakHandle(AsyncHandle {
+            shared: Arc::clone(&self.shared),
+            from_handler: false,
+            owns: false,
+        })
     }
 
     /// This connection's id.
@@ -231,8 +263,10 @@ where
         self.shared.id
     }
 
-    /// Drive the connection until the transport closes or a handle
-    /// [`close`](AsyncHandle::close)s it, then `Ok(())`.
+    /// Drive the connection until the transport closes, a handle
+    /// [`close`](AsyncHandle::close)s it, or the last handle taken is
+    /// dropped, then `Ok(())`. Every handle's
+    /// [`closed`](AsyncHandle::closed) resolves with what it returns.
     ///
     /// It ends with the error instead when the transport fails to send or
     /// receive (a frame over its limit is [`RuntimeError::FrameTooLarge`]),
@@ -247,6 +281,11 @@ where
     /// transport's own cause when it failed, and
     /// [`Shut`](TransportCause::Shut) otherwise.
     pub async fn run(self) -> Result<(), RuntimeError> {
+        // The connection's own hold on itself goes: if every handle taken
+        // is already gone, it ends once what they queued is sent.
+        let unheld = self.shared.handles.fetch_sub(1, Ordering::SeqCst) == 1
+            && self.handed_out.load(Ordering::SeqCst);
+        let end = self.end;
         let mut driver = Driver {
             transport: self.transport,
             shared: self.shared,
@@ -257,18 +296,16 @@ where
             running: FuturesUnordered::new(),
             outbox: VecDeque::new(),
             unflushed: false,
-            closing: false,
+            closing: unheld,
         };
         let ended = poll_fn(|cx| driver.poll(cx)).await;
-        let mut calls = driver.shared.calls.lock().unwrap();
-        calls.ended_by = Some(match ended {
+        let cause = match ended {
             Ok(()) if driver.closing => TransportCause::Shut,
             Ok(()) => TransportCause::Closed,
             Err(RuntimeError::Transport { cause, .. }) => cause,
             Err(_) => TransportCause::Shut,
-        });
-        // Dropping the senders fails the calls still waiting.
-        calls.waiting.clear();
+        };
+        end.finish(cause, ended);
         ended
     }
 }
