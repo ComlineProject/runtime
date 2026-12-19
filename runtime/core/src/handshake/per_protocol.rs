@@ -258,7 +258,8 @@ pub trait PerProtocolHandshake: Sized {
     /// package writes them, `(name, value)`, those left out at their
     /// defaults; `package` is what this end says about its package; and
     /// `provided` and `called` are the protocols this end lists. An unknown
-    /// parameter or value is [`RuntimeError::Handshake`].
+    /// parameter or value is [`RuntimeError::Handshake`], for
+    /// [`HandshakeCause::Parameters`](crate::contract::HandshakeCause::Parameters).
     fn for_protocols(
         params: &[(&str, &str)],
         package: &PackageFacts<'_>,
@@ -327,7 +328,9 @@ mod tests {
         for written in [[("scope", "everything")], [("colour", "blue")]] {
             assert_eq!(
                 Handshake2::for_protocols(&written, &PACKAGE, &[CHAT], &[]),
-                Err(RuntimeError::Handshake)
+                Err(RuntimeError::Handshake {
+                    cause: crate::contract::HandshakeCause::Parameters,
+                })
             );
         }
     }

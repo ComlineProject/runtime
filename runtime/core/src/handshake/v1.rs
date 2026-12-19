@@ -45,7 +45,17 @@ impl Handshake1 {
 
         buf.clear();
         transport.recv(&mut buf)?;
-        ours.check_bytes(&buf).map(|_peer| ())
+        Self::verdict(&ours, &buf)
+    }
+
+    /// [`check_bytes`](HandshakeFrame::check_bytes), naming the field that
+    /// disagrees: worked out only once it has refused, off its path.
+    fn verdict(ours: &HandshakeFrame, theirs: &[u8]) -> Result<(), RuntimeError> {
+        ours.check_bytes(theirs).map(|_peer| ()).map_err(|error| {
+            HandshakeFrame::decode(theirs)
+                .and_then(|peer| ours.mismatch(&peer))
+                .map_or(error, |cause| RuntimeError::Handshake { cause })
+        })
     }
 
     #[cfg(feature = "async")]
@@ -60,7 +70,7 @@ impl Handshake1 {
             .next()
             .await
             .ok_or(RuntimeError::closed(crate::contract::TransportOp::Recv))??;
-        ours.check_bytes(&theirs).map(|_peer| ())
+        Self::verdict(&ours, &theirs)
     }
 }
 

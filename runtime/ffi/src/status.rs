@@ -70,7 +70,7 @@ pub const COMLINE_ERR_UNAVAILABLE: comline_status = 26;
 pub(crate) fn status_of(error: RuntimeError) -> comline_status {
     match error {
         RuntimeError::Envelope => COMLINE_ERR_ENVELOPE,
-        RuntimeError::Handshake => COMLINE_ERR_HANDSHAKE,
+        RuntimeError::Handshake { .. } => COMLINE_ERR_HANDSHAKE,
         RuntimeError::FrameTooLarge => COMLINE_ERR_FRAME_TOO_LARGE,
         RuntimeError::Busy => COMLINE_ERR_BUSY,
         RuntimeError::BufferTooSmall => COMLINE_BUFFER_TOO_SMALL,

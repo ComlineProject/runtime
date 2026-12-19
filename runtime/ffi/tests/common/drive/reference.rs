@@ -355,7 +355,7 @@ impl Reference {
                     fed.ev.kind = COMLINE_EVENT_HANDSHAKE_OK;
                     fed.ev.capabilities = peer.capabilities;
                 }
-                Err(RuntimeError::Handshake) => {
+                Err(RuntimeError::Handshake { .. }) => {
                     self.closed = true;
                     fed.status = COMLINE_ERR_HANDSHAKE;
                 }
