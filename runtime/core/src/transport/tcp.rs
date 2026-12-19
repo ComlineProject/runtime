@@ -3,7 +3,7 @@ use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 
 use super::{Duration, Transport, Vec};
 use crate::contract::stream::{self, DEFAULT_MAX_FRAME, PREFIX_CEILING, PREFIX_LEN};
-use crate::contract::RuntimeError;
+use crate::contract::{RuntimeError, TransportCause, TransportOp};
 use crate::handshake::DEFAULT_HANDSHAKE_TIMEOUT;
 
 /// A [`Transport`] over a TCP byte stream. Each frame is `[len: u32 LE]
@@ -19,7 +19,7 @@ use crate::handshake::DEFAULT_HANDSHAKE_TIMEOUT;
 ///   [`RuntimeError::FrameTooLarge`] before allocating or reading the
 ///   body. The stream is out of step past that prefix, so the `Tcp`
 ///   shuts the socket down, and every later call returns
-///   [`RuntimeError::Transport`].
+///   [`RuntimeError::Transport`] with [`TransportCause::Shut`].
 ///
 /// A handshake over it has [`DEFAULT_HANDSHAKE_TIMEOUT`] in all
 /// ([`with_handshake_timeout`](Self::with_handshake_timeout) sets another,
@@ -52,20 +52,29 @@ impl Tcp {
     pub fn connect(addr: impl ToSocketAddrs) -> Result<Self, RuntimeError> {
         TcpStream::connect(addr)
             .map(Self::new)
-            .map_err(|_| RuntimeError::Transport)
+            .map_err(|e| RuntimeError::io(TransportOp::Connect, &e))
     }
 
     /// Connect to `addr`, giving each address it resolves to at most
-    /// `timeout` to answer, and taking the first that does.
+    /// `timeout` to answer, and taking the first that does. When none
+    /// does, the error is the last address's.
     pub fn connect_timeout(
         addr: impl ToSocketAddrs,
         timeout: Duration,
     ) -> Result<Self, RuntimeError> {
-        addr.to_socket_addrs()
-            .map_err(|_| RuntimeError::Transport)?
-            .find_map(|addr| TcpStream::connect_timeout(&addr, timeout).ok())
-            .map(Self::new)
-            .ok_or(RuntimeError::Transport)
+        // An address that doesn't resolve, or resolves to nothing.
+        let mut error = RuntimeError::Transport {
+            cause: TransportCause::Refused,
+            op: TransportOp::Connect,
+        };
+        let addrs = addr.to_socket_addrs().map_err(|_| error)?;
+        for addr in addrs {
+            match TcpStream::connect_timeout(&addr, timeout) {
+                Ok(stream) => return Ok(Self::new(stream)),
+                Err(e) => error = RuntimeError::io(TransportOp::Connect, &e),
+            }
+        }
+        Err(error)
     }
 
     /// Hold frames to `max_frame` bytes instead of
@@ -109,9 +118,9 @@ impl Tcp {
         }
     }
 
-    fn open(&self) -> Result<(), RuntimeError> {
+    fn open(&self, op: TransportOp) -> Result<(), RuntimeError> {
         if self.closed {
-            Err(RuntimeError::Transport)
+            Err(RuntimeError::shut(op))
         } else {
             Ok(())
         }
@@ -120,7 +129,7 @@ impl Tcp {
 
 impl Transport for Tcp {
     fn send(&mut self, frame: &[u8]) -> Result<(), RuntimeError> {
-        self.open()?;
+        self.open(TransportOp::Send)?;
         let mut prefix = [0u8; PREFIX_LEN];
         stream::put_prefix(
             frame.len(),
@@ -131,20 +140,20 @@ impl Transport for Tcp {
             .write_all(&prefix)
             .and_then(|()| self.stream.write_all(frame))
             .and_then(|()| self.stream.flush())
-            .map_err(|_| RuntimeError::Transport)
+            .map_err(|e| RuntimeError::io(TransportOp::Send, &e))
     }
 
     fn recv(&mut self, buf: &mut Vec<u8>) -> Result<(), RuntimeError> {
-        self.open()?;
+        self.open(TransportOp::Recv)?;
         self.stream
             .read_exact(&mut self.len)
-            .map_err(|_| RuntimeError::Transport)?;
+            .map_err(|e| RuntimeError::io(TransportOp::Recv, &e))?;
         let len = self.frame_len()?;
         buf.clear();
         buf.resize(len, 0);
         self.stream
             .read_exact(buf)
-            .map_err(|_| RuntimeError::Transport)
+            .map_err(|e| RuntimeError::io(TransportOp::Recv, &e))
     }
 
     /// Best-effort: sets a read timeout for the length-prefix and body
@@ -152,10 +161,10 @@ impl Transport for Tcp {
     /// stream desynced — treat a timed-out call as fatal to the connection
     /// and drop the [`Tcp`].
     fn recv_timeout(&mut self, buf: &mut Vec<u8>, timeout: Duration) -> Result<bool, RuntimeError> {
-        self.open()?;
+        self.open(TransportOp::Recv)?;
         self.stream
             .set_read_timeout(Some(timeout))
-            .map_err(|_| RuntimeError::Transport)?;
+            .map_err(|e| RuntimeError::io(TransportOp::Recv, &e))?;
         let outcome = self.recv_within(buf);
         let _ = self.stream.set_read_timeout(None);
         outcome
@@ -178,7 +187,7 @@ impl Tcp {
             return if timed_out(&e) {
                 Ok(false)
             } else {
-                Err(RuntimeError::Transport)
+                Err(RuntimeError::io(TransportOp::Recv, &e))
             };
         }
         let len = self.frame_len()?;
@@ -187,7 +196,7 @@ impl Tcp {
         match self.stream.read_exact(buf) {
             Ok(()) => Ok(true),
             Err(e) if timed_out(&e) => Ok(false),
-            Err(_) => Err(RuntimeError::Transport),
+            Err(e) => Err(RuntimeError::io(TransportOp::Recv, &e)),
         }
     }
 }

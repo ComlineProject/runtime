@@ -10,7 +10,7 @@ use std::thread;
 use comline_runtime::connection::{Answer, AsyncConnection, AsyncDispatch, AsyncPeer};
 use comline_runtime::transport::{async_duplex, AsyncTransport};
 use comline_runtime::contract::{
-    Call, ConnectionEnvelope, Call2Envelope, Outcome, Kind, RuntimeError, WireFormat, HANDSHAKE_1,
+    Call, ConnectionEnvelope, Call2Envelope, Outcome, Kind, RuntimeError, TransportOp, WireFormat, HANDSHAKE_1,
     HANDSHAKE_NONE,
 };
 use comline_runtime::format::MsgPack;
@@ -65,7 +65,7 @@ impl AsyncHandshake for Hello {
     async fn initiate<T: AsyncTransport>(&mut self, transport: &mut T, local: &Facts<'_>) -> Result<(), RuntimeError> {
         self.ran = true;
         transport.send(format!("HELLO {}", local.ir_hash).into_bytes()).await?;
-        match transport.next().await.ok_or(RuntimeError::Transport)??.as_slice() {
+        match transport.next().await.ok_or(RuntimeError::closed(TransportOp::Recv))??.as_slice() {
             b"WELCOME" => Ok(()),
             _ => Err(RuntimeError::Handshake),
         }
@@ -73,7 +73,7 @@ impl AsyncHandshake for Hello {
 
     async fn respond<T: AsyncTransport>(&mut self, transport: &mut T, local: &Facts<'_>) -> Result<(), RuntimeError> {
         self.ran = true;
-        let hello = transport.next().await.ok_or(RuntimeError::Transport)??;
+        let hello = transport.next().await.ok_or(RuntimeError::closed(TransportOp::Recv))??;
         let ok = hello == format!("HELLO {}", local.ir_hash).into_bytes();
         let answer: &[u8] = if ok { b"WELCOME" } else { b"GO AWAY" };
         transport.send(answer.to_vec()).await?;

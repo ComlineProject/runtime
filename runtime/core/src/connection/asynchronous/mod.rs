@@ -22,7 +22,8 @@ use crate::connection::extensions::next_connection_id;
 use crate::connection::{Extensions, State};
 use crate::contract::stream::DEFAULT_MAX_FRAME;
 use crate::contract::{
-    Call2Envelope, ConnectionEnvelope, ConnectionId, ProtocolNumber, RuntimeError, WireFormat,
+    Call2Envelope, ConnectionEnvelope, ConnectionId, ProtocolNumber, RuntimeError, TransportCause,
+    WireFormat,
 };
 use crate::handshake::v2::Negotiated;
 use crate::handshake::{AsyncHandshake, Handshake1};
@@ -96,7 +97,7 @@ where
                 calls: Mutex::new(Calls {
                     state: State::unordered(),
                     waiting: BTreeMap::new(),
-                    open: true,
+                    ended_by: None,
                 }),
                 commands: commands_tx,
                 extensions: Mutex::new(Extensions::default()),
@@ -231,14 +232,20 @@ where
     }
 
     /// Drive the connection until the transport closes or a handle
-    /// [`close`](AsyncHandle::close)s it, then `Ok(())`. Calls still waiting
-    /// then fail with [`RuntimeError::Transport`].
+    /// [`close`](AsyncHandle::close)s it, then `Ok(())`.
     ///
-    /// It ends with the error instead when the transport fails to receive
-    /// (a frame over its limit is [`RuntimeError::FrameTooLarge`]), or a
-    /// received frame is malformed ([`RuntimeError::Envelope`]) or the peer
-    /// says it couldn't read a request ([`RuntimeError::PeerRefused`]). A failed
-    /// send means the peer is gone, as a closed stream does.
+    /// It ends with the error instead when the transport fails to send or
+    /// receive (a frame over its limit is [`RuntimeError::FrameTooLarge`]),
+    /// a received frame is malformed ([`RuntimeError::Envelope`]), or the
+    /// peer says it couldn't read a request ([`RuntimeError::PeerRefused`]).
+    /// A send that finds the peer gone ([`RuntimeError::is_closed`]) ends it
+    /// as a closed stream does.
+    ///
+    /// Calls still waiting, and any made after, then fail with
+    /// [`RuntimeError::Transport`], whose cause says why it ended:
+    /// [`Closed`](TransportCause::Closed) when the peer closed it, the
+    /// transport's own cause when it failed, and
+    /// [`Shut`](TransportCause::Shut) otherwise.
     pub async fn run(self) -> Result<(), RuntimeError> {
         let mut driver = Driver {
             transport: self.transport,
@@ -254,7 +261,12 @@ where
         };
         let ended = poll_fn(|cx| driver.poll(cx)).await;
         let mut calls = driver.shared.calls.lock().unwrap();
-        calls.open = false;
+        calls.ended_by = Some(match ended {
+            Ok(()) if driver.closing => TransportCause::Shut,
+            Ok(()) => TransportCause::Closed,
+            Err(RuntimeError::Transport { cause, .. }) => cause,
+            Err(_) => TransportCause::Shut,
+        });
         // Dropping the senders fails the calls still waiting.
         calls.waiting.clear();
         ended

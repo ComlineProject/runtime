@@ -15,7 +15,8 @@
 //!   written: the transport keeps working.
 //! - Receiving one is [`RuntimeError::FrameTooLarge`] too, refused before
 //!   anything is allocated for it. A byte stream is out of step past it, so
-//!   the transport closes, and later calls return [`RuntimeError::Transport`].
+//!   the transport closes, and later calls return [`RuntimeError::Transport`]
+//!   with [`TransportCause::Shut`](crate::contract::TransportCause::Shut).
 //!
 //! **Handshake deadline.** A transport also says how long a connection's
 //! handshake may take on it ([`Transport::handshake_timeout`]): by default
@@ -39,7 +40,9 @@ pub trait Transport {
     fn send(&mut self, frame: &[u8]) -> Result<(), RuntimeError>;
 
     /// Receive the next frame into `buf` (the caller clears and reuses it).
-    /// `Err(RuntimeError::Transport)` once the peer is gone.
+    /// [`RuntimeError::closed`] once the peer is gone: what a serve loop
+    /// stops on ([`RuntimeError::is_closed`]). Another
+    /// [`Transport`](RuntimeError::Transport) cause is a failure.
     fn recv(&mut self, buf: &mut Vec<u8>) -> Result<(), RuntimeError>;
 
     /// Receive the next frame, waiting at most `timeout`. `Ok(true)` — a

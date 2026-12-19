@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use comline_runtime::connection::{Answer, AsyncConnection, AsyncDispatch, AsyncPeer, OwnedOutcome};
 use comline_runtime::transport::{async_duplex, tokio as rt_tokio, AsyncInMemory};
-use comline_runtime::contract::{Call, Outcome, Kind, RuntimeError, WireFormat};
+use comline_runtime::contract::{Call, Outcome, Kind, RuntimeError, TransportOp, WireFormat};
 use comline_runtime::format::MsgPack;
 use serde::{Deserialize, Serialize};
 
@@ -298,9 +298,13 @@ async fn calls_waiting_when_the_transport_closes_fail() {
     let run = tokio::spawn(client.run());
     let waiting = caller.call(CHAT, Call::new(1, "count"), &());
     drop(acceptor);
-    assert_eq!(waiting.await, Err(RuntimeError::Transport));
+    assert_eq!(waiting.await, Err(RuntimeError::closed(TransportOp::Recv)));
     run.await.unwrap().unwrap();
-    assert_eq!(caller.notify(CHAT, Call::new(1, "count"), &()), Err(RuntimeError::Transport));
+    assert_eq!(
+        caller.notify(CHAT, Call::new(1, "count"), &()),
+        Err(RuntimeError::closed(TransportOp::Send)),
+        "a call after it ends says why it ended",
+    );
 }
 
 #[tokio::test]

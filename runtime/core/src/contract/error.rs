@@ -1,5 +1,6 @@
 use core::fmt;
 
+
 /// Infrastructure failure on a call — everything that is *not* a
 /// schema-declared error. Schema errors travel in the [`Outcome`] and are
 /// reconstructed by generated code; a mismatch, a dead transport, or an
@@ -12,31 +13,47 @@ use core::fmt;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum RuntimeError {
-    /// The transport failed to send or receive.
-    Transport,
+    /// The transport failed: `cause` says how, `op` what it was doing.
+    /// [`is_closed`](Self::is_closed) tells an ended connection from a
+    /// failed one.
+    ///
+    /// The cause is a code, not the I/O error: an errno and its message
+    /// don't fit the 4 bytes this type keeps to (runtime#168).
+    Transport {
+        cause: TransportCause,
+        op: TransportOp,
+    },
+
     /// A payload could not be encoded or decoded against its type.
     Serialization,
+    
     /// The call frame was malformed.
     Envelope,
+    
     /// No response arrived within the call's window, or the peer didn't
     /// answer the handshake within its deadline.
     Timeout,
+    
     /// The peer addressed a call this side does not have (`Kind` out of range).
     UnknownCall,
+    
     /// The peer raised a schema error beyond what this side's generated code
     /// knows — a newer schema. `id` is the schema-global error ordinal; the
     /// still-encoded body is not retained.
     Remote { id: u16 },
+    
     /// The peer's provider failed in a way its schema does not describe — it
     /// returned [`Fault::Internal`](crate::contract::Fault::Internal), or its
     /// dispatcher could not complete the call. No detail crosses the wire; it
     /// stays on the provider's side to be logged.
     Provider,
+    
     /// The connection handshake refused the peer: under `comline.handshake@1`, the two
     /// disagreed on schema hash, wire format or envelope, or no frame arrived.
     /// Never raised when there is none (`none`, `Client::new_unverified` /
     /// `Server::serve_unverified`).
     Handshake,
+    
     /// A frame larger than the limit: the transport's, by default
     /// [`DEFAULT_MAX_FRAME`](crate::contract::stream::DEFAULT_MAX_FRAME).
     ///
@@ -51,14 +68,17 @@ pub enum RuntimeError {
     /// [`Transport`](Self::Transport) is how a caller knows the connection
     /// closed.
     FrameTooLarge,
+    
     /// The call wasn't made: this side already waits on as many calls as its
     /// [`State`](crate::connection::State) has room for. Nothing was written
     /// and no request id was spent.
     Busy,
+    
     /// The frame didn't fit the fixed buffer it was written into
     /// ([`BufMut::overflowed`](crate::contract::BufMut::overflowed)). Nothing
     /// was committed; the caller can retry with more room.
     BufferTooSmall,
+    
     /// A value over its type's bound (core#98): a string of more
     /// characters, an array of more items, or a type that contains itself
     /// nested deeper than its type allows. `measure` says which.
@@ -74,12 +94,14 @@ pub enum RuntimeError {
     /// - **On encode** nothing was written: the value isn't one its type
     ///   allows, and a conforming peer would refuse it.
     BoundExceeded { measure: crate::bounds::Measure },
+    
     /// The `comline.handshake@2` handshake refused the connection: `side` refused it,
     /// for `reason`. Raised on both ends, the refusing side's own included.
     Refused {
         reason: crate::contract::Reason,
         side: crate::contract::Side,
     },
+    
     /// The call wasn't made: the `comline.handshake@2` handshake found that the peer
     /// can't take it. Either the peer lacks the function (it's older, and
     /// `newer_consumer = degrade` let the connection through) or the
@@ -92,6 +114,7 @@ pub enum RuntimeError {
     /// handshake didn't accept: one this end's Hello didn't list, or one the
     /// peer refused. The same protocols whose calls fail locally.
     Unavailable,
+    
     /// The peer says it couldn't read a request of this side's, and not which:
     /// a JSON-RPC error with a `null` id, as the specification has for a
     /// request it can't parse. Nothing can say which call that fails, and a
@@ -103,7 +126,9 @@ pub enum RuntimeError {
 impl fmt::Display for RuntimeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            RuntimeError::Transport => f.write_str("transport failure"),
+            RuntimeError::Transport { cause, op } => {
+                write!(f, "transport failure on {}: {}", op.name(), cause.describe())
+            }
             RuntimeError::Serialization => f.write_str("serialization failure"),
             RuntimeError::Envelope => f.write_str("malformed call frame"),
             RuntimeError::Timeout => f.write_str("timed out"),
@@ -129,3 +154,152 @@ impl fmt::Display for RuntimeError {
 }
 
 impl core::error::Error for RuntimeError {}
+
+impl RuntimeError {
+    /// The peer closed the connection ([`TransportCause::Closed`]).
+    pub const fn closed(op: TransportOp) -> Self {
+        RuntimeError::Transport {
+            cause: TransportCause::Closed,
+            op,
+        }
+    }
+
+    /// This side had closed the connection ([`TransportCause::Shut`]).
+    pub const fn shut(op: TransportOp) -> Self {
+        RuntimeError::Transport {
+            cause: TransportCause::Shut,
+            op,
+        }
+    }
+
+    /// A [`Transport`](Self::Transport) error from a failed `std::io` call,
+    /// for a transport built on one.
+    #[cfg(feature = "std")]
+    pub fn io(op: TransportOp, error: &std::io::Error) -> Self {
+        RuntimeError::Transport {
+            cause: TransportCause::of(error),
+            op,
+        }
+    }
+
+    /// Whether the connection ended rather than failed: the peer closed it
+    /// ([`TransportCause::Closed`]), or this side had already
+    /// ([`TransportCause::Shut`]). A serve loop stops on it without an
+    /// error; any other cause is one.
+    pub fn is_closed(&self) -> bool {
+        matches!(
+            self,
+            RuntimeError::Transport {
+                cause: TransportCause::Closed | TransportCause::Shut,
+                ..
+            }
+        )
+    }
+}
+
+/// How a transport failed, in [`RuntimeError::Transport`]. The runtime's
+/// own vocabulary rather than `std::io::ErrorKind`, so a `no_std`
+/// transport can say it too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
+#[non_exhaustive]
+pub enum TransportCause {
+    /// The peer closed the connection: end of stream, or its end of the
+    /// channel dropped.
+    Closed,
+    /// This side closed the connection earlier, after a frame over the
+    /// limit or a desync, or by closing it on purpose. The failure, if
+    /// there was one, was reported then.
+    Shut,
+    /// The connection couldn't be made: refused, unreachable, or the
+    /// address didn't resolve.
+    Refused,
+    /// The connection broke: reset, aborted, or a broken pipe.
+    Reset,
+    /// Any other I/O failure.
+    Io,
+}
+
+impl TransportCause {
+    /// The cause of a failed `std::io` call.
+    #[cfg(feature = "std")]
+    pub fn of(error: &std::io::Error) -> Self {
+        use std::io::ErrorKind;
+        match error.kind() {
+            ErrorKind::UnexpectedEof => TransportCause::Closed,
+            ErrorKind::ConnectionRefused
+            | ErrorKind::AddrNotAvailable
+            | ErrorKind::HostUnreachable
+            | ErrorKind::NetworkUnreachable
+            | ErrorKind::NetworkDown => TransportCause::Refused,
+            ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted | ErrorKind::BrokenPipe => {
+                TransportCause::Reset
+            }
+            _ => TransportCause::Io,
+        }
+    }
+
+    fn describe(self) -> &'static str {
+        match self {
+            TransportCause::Closed => "the peer closed the connection",
+            TransportCause::Shut => "this side had closed the connection",
+            TransportCause::Refused => "the connection couldn't be made",
+            TransportCause::Reset => "the connection was reset",
+            TransportCause::Io => "I/O error",
+        }
+    }
+}
+
+/// What a transport was doing when it failed, in
+/// [`RuntimeError::Transport`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum TransportOp {
+    Connect,
+    Send,
+    Recv,
+}
+
+impl TransportOp {
+    pub fn name(self) -> &'static str {
+        match self {
+            TransportOp::Connect => "connect",
+            TransportOp::Send => "send",
+            TransportOp::Recv => "receive",
+        }
+    }
+}
+
+#[cfg(all(test, feature = "std"))]
+mod tests {
+    use super::*;
+    use std::io::{Error, ErrorKind};
+    use std::string::ToString;
+
+    #[test]
+    fn io_errors_map_to_causes() {
+        let cause = |kind| TransportCause::of(&Error::from(kind));
+        assert_eq!(cause(ErrorKind::UnexpectedEof), TransportCause::Closed);
+        assert_eq!(cause(ErrorKind::ConnectionRefused), TransportCause::Refused);
+        assert_eq!(cause(ErrorKind::ConnectionReset), TransportCause::Reset);
+        assert_eq!(cause(ErrorKind::BrokenPipe), TransportCause::Reset);
+        assert_eq!(cause(ErrorKind::PermissionDenied), TransportCause::Io);
+    }
+
+    #[test]
+    fn only_an_ended_connection_is_closed() {
+        assert!(RuntimeError::closed(TransportOp::Recv).is_closed());
+        assert!(RuntimeError::shut(TransportOp::Send).is_closed());
+        let reset = RuntimeError::io(TransportOp::Recv, &Error::from(ErrorKind::ConnectionReset));
+        assert!(!reset.is_closed());
+        assert!(!RuntimeError::Timeout.is_closed());
+    }
+
+    #[test]
+    fn displays_the_op_and_the_cause() {
+        assert_eq!(
+            RuntimeError::closed(TransportOp::Recv).to_string(),
+            "transport failure on receive: the peer closed the connection",
+        );
+    }
+}

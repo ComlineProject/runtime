@@ -56,7 +56,10 @@ impl Handshake1 {
         let (ours, buf) = Self::ours(local);
         transport.send(buf).await?;
 
-        let theirs = transport.next().await.ok_or(RuntimeError::Transport)??;
+        let theirs = transport
+            .next()
+            .await
+            .ok_or(RuntimeError::closed(crate::contract::TransportOp::Recv))??;
         ours.check_bytes(&theirs).map(|_peer| ())
     }
 }

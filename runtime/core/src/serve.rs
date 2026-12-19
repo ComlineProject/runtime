@@ -51,7 +51,7 @@ impl<D: Dispatch, W: WireFormat, F: Envelope> Server<D, W, F> {
     pub fn serve_one<T: Transport>(&mut self, transport: &mut T) -> Result<bool, RuntimeError> {
         match transport.recv(&mut self.recv) {
             Ok(()) => {}
-            Err(RuntimeError::Transport) => return Ok(false),
+            Err(error) if error.is_closed() => return Ok(false),
             Err(error) => return Err(error),
         }
 

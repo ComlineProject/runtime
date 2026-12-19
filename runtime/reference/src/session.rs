@@ -183,7 +183,7 @@ fn event_json(event: Event<'_>) -> Json {
 /// A [`RuntimeError`]'s name in a step's `error`.
 fn error_name(error: RuntimeError) -> &'static str {
     match error {
-        RuntimeError::Transport => "transport",
+        RuntimeError::Transport { .. } => "transport",
         RuntimeError::Serialization => "serialization",
         RuntimeError::Envelope => "envelope",
         RuntimeError::Timeout => "timeout",

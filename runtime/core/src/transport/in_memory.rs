@@ -1,7 +1,7 @@
 use std::sync::mpsc::{channel, Receiver, Sender};
 
 use super::{Duration, Transport, Vec, DEFAULT_MAX_FRAME};
-use crate::contract::RuntimeError;
+use crate::contract::{RuntimeError, TransportOp};
 
 /// An in-process [`Transport`] — for tests, examples, and same-binary
 /// consumer/provider setups.
@@ -72,12 +72,12 @@ impl InMemory {
     pub fn try_recv(&mut self, buf: &mut Vec<u8>) -> Result<bool, RuntimeError> {
         use std::sync::mpsc::TryRecvError;
         if self.closed {
-            return Err(RuntimeError::Transport);
+            return Err(RuntimeError::shut(TransportOp::Recv));
         }
         match self.rx.try_recv() {
             Ok(frame) => self.take(frame, buf).map(|()| true),
             Err(TryRecvError::Empty) => Ok(false),
-            Err(TryRecvError::Disconnected) => Err(RuntimeError::Transport),
+            Err(TryRecvError::Disconnected) => Err(RuntimeError::closed(TransportOp::Recv)),
         }
     }
 }
@@ -85,33 +85,36 @@ impl InMemory {
 impl Transport for InMemory {
     fn send(&mut self, frame: &[u8]) -> Result<(), RuntimeError> {
         if self.closed {
-            return Err(RuntimeError::Transport);
+            return Err(RuntimeError::shut(TransportOp::Send));
         }
         if frame.len() > self.max_frame {
             return Err(RuntimeError::FrameTooLarge);
         }
         self.tx
             .send(frame.to_vec())
-            .map_err(|_| RuntimeError::Transport)
+            .map_err(|_| RuntimeError::closed(TransportOp::Send))
     }
 
     fn recv(&mut self, buf: &mut Vec<u8>) -> Result<(), RuntimeError> {
         if self.closed {
-            return Err(RuntimeError::Transport);
+            return Err(RuntimeError::shut(TransportOp::Recv));
         }
-        let frame = self.rx.recv().map_err(|_| RuntimeError::Transport)?;
+        let frame = self
+            .rx
+            .recv()
+            .map_err(|_| RuntimeError::closed(TransportOp::Recv))?;
         self.take(frame, buf)
     }
 
     fn recv_timeout(&mut self, buf: &mut Vec<u8>, timeout: Duration) -> Result<bool, RuntimeError> {
         use std::sync::mpsc::RecvTimeoutError;
         if self.closed {
-            return Err(RuntimeError::Transport);
+            return Err(RuntimeError::shut(TransportOp::Recv));
         }
         match self.rx.recv_timeout(timeout) {
             Ok(frame) => self.take(frame, buf).map(|()| true),
             Err(RecvTimeoutError::Timeout) => Ok(false),
-            Err(RecvTimeoutError::Disconnected) => Err(RuntimeError::Transport),
+            Err(RecvTimeoutError::Disconnected) => Err(RuntimeError::closed(TransportOp::Recv)),
         }
     }
 
