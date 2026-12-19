@@ -69,9 +69,7 @@ impl Packed {
             .deserialize(&mut de)
             .map_err(|e| e.into_runtime(|cause| RuntimeError::Decode { cause }))?;
         if !de.input.is_empty() {
-            return Err(RuntimeError::Decode {
-                cause: SerializationCause::TrailingBytes,
-            });
+            return Err(Error::TrailingBytes.into_runtime(|cause| RuntimeError::Decode { cause }));
         }
         Ok(value)
     }
@@ -81,33 +79,41 @@ impl Packed {
 /// [`RuntimeError::BoundExceeded`] for a bound, and
 /// [`RuntimeError::Encode`] or [`RuntimeError::Decode`] with its
 /// [`SerializationCause`] for everything else.
+///
+/// The first nine are [`SerializationCause`]'s, in its order, so a cause is
+/// this error's byte as it is: mapping one onto the other on the hot path
+/// costs nothing, where a lookup measurably slowed decoding (runtime#178).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
 enum Error {
-    /// The input ended inside a value.
+    /// The input ended inside a value, or a length or count is larger than
+    /// the bytes left.
     Truncated,
-    /// A `bool` byte other than `00`/`01`, or an option tag other than those.
-    BadTag,
-    /// A varint longer than its value needs, or past 64 bits.
-    BadVarint,
-    /// A length or count larger than the bytes left.
-    TooLong,
-    /// A string that isn't UTF-8.
-    BadUtf8,
-    /// Something `comline.packed@1` can't say: a sequence of unknown length, a
-    /// skipped field, a self-describing read.
-    Unsupported,
+    /// A `bool` byte other than `00`/`01`, an option tag other than those,
+    /// or a varint longer than its value needs, or past 64 bits.
+    Malformed,
+    /// Not the type expected, from `serde`'s words.
+    Type,
     /// A struct without one of its fields, from `serde`'s words.
     Missing,
     /// A variant or field the type doesn't have, from `serde`'s words.
     Unknown,
-    /// Not the type expected, from `serde`'s words.
-    Type,
+    /// A string that isn't UTF-8.
+    Utf8,
+    /// Bytes left after the value.
+    TrailingBytes,
+    /// Something `comline.packed@1` can't say: a sequence of unknown length, a
+    /// skipped field, a self-describing read.
+    Unsupported,
     /// Any other message from the value's own `Serialize` or `Deserialize`.
-    Custom,
-    /// A value over its type's bound, from [`crate::bounds`]. Only the
-    /// measure: with the maximum too, this error would take 8 bytes instead
-    /// of 1, and every `Result` on the decode path would grow with it.
-    Bound(Measure),
+    Other,
+    /// A value over its type's bound, from [`crate::bounds`], by measure.
+    /// Only the measure: with the maximum too, this error would take 8
+    /// bytes instead of 1, and every `Result` on the decode path would grow
+    /// with it.
+    Chars,
+    Items,
+    Depth,
 }
 
 impl Error {
@@ -115,29 +121,52 @@ impl Error {
     #[inline(always)]
     fn into_runtime(self, way: fn(SerializationCause) -> RuntimeError) -> RuntimeError {
         let cause = match self {
-            Error::Bound(measure) => return RuntimeError::BoundExceeded { measure },
-            Error::Truncated | Error::TooLong => SerializationCause::Truncated,
-            Error::BadTag | Error::BadVarint => SerializationCause::Malformed,
-            Error::BadUtf8 => SerializationCause::Utf8,
-            Error::Unsupported => SerializationCause::Unsupported,
+            Error::Chars => {
+                return RuntimeError::BoundExceeded {
+                    measure: Measure::Chars,
+                }
+            }
+            Error::Items => {
+                return RuntimeError::BoundExceeded {
+                    measure: Measure::Items,
+                }
+            }
+            Error::Depth => {
+                return RuntimeError::BoundExceeded {
+                    measure: Measure::Depth,
+                }
+            }
+            Error::Truncated => SerializationCause::Truncated,
+            Error::Malformed => SerializationCause::Malformed,
+            Error::Type => SerializationCause::Type,
             Error::Missing => SerializationCause::Missing,
             Error::Unknown => SerializationCause::Unknown,
-            Error::Type => SerializationCause::Type,
-            Error::Custom => SerializationCause::Other,
+            Error::Utf8 => SerializationCause::Utf8,
+            Error::TrailingBytes => SerializationCause::TrailingBytes,
+            Error::Unsupported => SerializationCause::Unsupported,
+            Error::Other => SerializationCause::Other,
         };
         way(cause)
+    }
+
+    fn bound(measure: Measure) -> Self {
+        match measure {
+            Measure::Chars => Error::Chars,
+            Measure::Items => Error::Items,
+            Measure::Depth => Error::Depth,
+        }
     }
 
     fn custom_of(message: &dyn fmt::Display) -> Self {
         let head = MessageHead::read(message);
         if let Some(bound) = head.bound() {
-            return Error::Bound(bound.measure);
+            return Error::bound(bound.measure);
         }
         match head.cause() {
             Some(SerializationCause::Missing) => Error::Missing,
             Some(SerializationCause::Unknown) => Error::Unknown,
             Some(SerializationCause::Type) => Error::Type,
-            _ => Error::Custom,
+            _ => Error::Other,
         }
     }
 }
@@ -146,18 +175,17 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Error::Truncated => "input ended inside a value",
-            Error::BadTag => "a bool or option tag other than 00 or 01",
-            Error::BadVarint => "a varint not in its shortest form",
-            Error::TooLong => "a length larger than the bytes left",
-            Error::BadUtf8 => "a string that isn't UTF-8",
-            Error::Unsupported => "a shape comline.packed@1 can't encode",
+            Error::Malformed => "a tag or varint not in its form",
+            Error::Type => "not the type expected",
             Error::Missing => "a struct without one of its fields",
             Error::Unknown => "a variant or field the type doesn't have",
-            Error::Type => "not the type expected",
-            Error::Custom => "the value refused itself",
-            Error::Bound(Measure::Chars) => "more characters than the type allows",
-            Error::Bound(Measure::Items) => "more items than the type allows",
-            Error::Bound(Measure::Depth) => "nested deeper than the type allows",
+            Error::Utf8 => "a string that isn't UTF-8",
+            Error::TrailingBytes => "bytes left after the value",
+            Error::Unsupported => "a shape comline.packed@1 can't encode",
+            Error::Other => "the value refused itself",
+            Error::Chars => "more characters than the type allows",
+            Error::Items => "more items than the type allows",
+            Error::Depth => "nested deeper than the type allows",
         })
     }
 }
@@ -309,9 +337,9 @@ impl ser::Serializer for &mut Serializer<'_> {
             }
         }
         let mut count = Count(0);
-        fmt::write(&mut count, format_args!("{value}")).map_err(|_| Error::Custom)?;
+        fmt::write(&mut count, format_args!("{value}")).map_err(|_| Error::Other)?;
         put_len(count.0, self.out);
-        fmt::write(&mut Put(self.out), format_args!("{value}")).map_err(|_| Error::Custom)
+        fmt::write(&mut Put(self.out), format_args!("{value}")).map_err(|_| Error::Other)
     }
 
     fn serialize_none(self) -> Result<(), Error> {
@@ -514,19 +542,19 @@ impl<'de> Deserializer<'de> {
             let [byte] = self.array()?;
             // The tenth byte holds bit 63 alone.
             if i == 9 && byte > 1 {
-                return Err(Error::BadVarint);
+                return Err(Error::Malformed);
             }
             value |= u64::from(byte & 0x7f) << (7 * i);
             if byte & 0x80 == 0 {
                 // A trailing zero byte would be a second spelling of a
                 // shorter number.
                 if i > 0 && byte == 0 {
-                    return Err(Error::BadVarint);
+                    return Err(Error::Malformed);
                 }
                 return Ok(value);
             }
         }
-        Err(Error::BadVarint)
+        Err(Error::Malformed)
     }
 
     /// A length or count: never more than the bytes left, so a hostile one
@@ -534,7 +562,7 @@ impl<'de> Deserializer<'de> {
     fn len(&mut self) -> Result<usize, Error> {
         let len = self.varint()?;
         if len > self.input.len() as u64 {
-            return Err(Error::TooLong);
+            return Err(Error::Truncated);
         }
         Ok(len as usize)
     }
@@ -545,14 +573,14 @@ impl<'de> Deserializer<'de> {
     }
 
     fn str(&mut self) -> Result<&'de str, Error> {
-        core::str::from_utf8(self.bytes()?).map_err(|_| Error::BadUtf8)
+        core::str::from_utf8(self.bytes()?).map_err(|_| Error::Utf8)
     }
 
     fn tag(&mut self) -> Result<bool, Error> {
         match self.array()? {
             [0] => Ok(false),
             [1] => Ok(true),
-            _ => Err(Error::BadTag),
+            _ => Err(Error::Malformed),
         }
     }
 }
@@ -602,7 +630,7 @@ impl<'de> de::Deserializer<'de> for &mut Deserializer<'de> {
         let (c, width) = match crate::bounds::char_from_utf8(self.input) {
             Ok(read) => read,
             Err(_) if self.input.is_empty() => return Err(Error::Truncated),
-            Err(_) => return Err(Error::BadUtf8),
+            Err(_) => return Err(Error::Utf8),
         };
         self.take(width)?;
         visitor.visit_char(c)
@@ -766,7 +794,7 @@ impl<'de> de::EnumAccess<'de> for &mut Deserializer<'de> {
     type Variant = Self;
 
     fn variant_seed<V: DeserializeSeed<'de>>(self, seed: V) -> Result<(V::Value, Self), Error> {
-        let index = u32::try_from(self.varint()?).map_err(|_| Error::BadVarint)?;
+        let index = u32::try_from(self.varint()?).map_err(|_| Error::Malformed)?;
         let value = seed.deserialize(index.into_deserializer())?;
         Ok((value, self))
     }

@@ -164,27 +164,27 @@ fn encode_writes_into_a_fixed_buffer() {
 
 #[test]
 fn refuses_what_isnt_a_value() {
-    assert_eq!(reason::<bool>(&[2]), Error::BadTag);
-    assert_eq!(reason::<Option<u8>>(&[2, 0]), Error::BadTag);
+    assert_eq!(reason::<bool>(&[2]), Error::Malformed);
+    assert_eq!(reason::<Option<u8>>(&[2, 0]), Error::Malformed);
     assert_eq!(reason::<u32>(&[1, 2, 3]), Error::Truncated);
     assert_eq!(
         reason::<String>(&[0x80, 0x00]),
-        Error::BadVarint,
+        Error::Malformed,
         "overlong"
     );
     assert_eq!(reason::<String>(&[0x80]), Error::Truncated);
     assert_eq!(
         reason::<String>(&[0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x02]),
-        Error::BadVarint,
+        Error::Malformed,
         "past 64 bits"
     );
-    assert_eq!(reason::<String>(&[5, b'a', b'b']), Error::TooLong);
+    assert_eq!(reason::<String>(&[5, b'a', b'b']), Error::Truncated);
     assert_eq!(
         reason::<Vec<()>>(&[0xff, 0x01]),
-        Error::TooLong,
+        Error::Truncated,
         "a count, too"
     );
-    assert_eq!(reason::<String>(&[2, 0xc3, 0x28]), Error::BadUtf8);
+    assert_eq!(reason::<String>(&[2, 0xc3, 0x28]), Error::Utf8);
     assert_eq!(reason::<Class>(&[2]), Error::Unknown, "no such variant");
 }
 
