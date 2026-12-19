@@ -1,5 +1,7 @@
 use core::fmt;
 
+use crate::contract::Reason;
+
 
 /// Infrastructure failure on a call — everything that is *not* a
 /// schema-declared error. Schema errors travel in the [`Outcome`] and are
@@ -124,14 +126,16 @@ pub enum RuntimeError {
     /// can't take it. Either the peer lacks the function (it's older, and
     /// `newer_consumer = degrade` let the connection through) or the
     /// protocol was refused on its own (`scope = protocol`). Nothing was
-    /// written. The caller knows which call it made, so the error doesn't
-    /// repeat it: that keeps this type 4 bytes, which the decode paths
-    /// need.
+    /// written. `cause` says which of these it was.
+    ///
+    /// The caller knows which call it made, so the error doesn't repeat it:
+    /// the protocol and function numbers would make this type 8 bytes, and
+    /// the decode paths need it at 4.
     ///
     /// It is also what a connection's `provide` returns for a protocol the
-    /// handshake didn't accept: one this end's Hello didn't list, or one the
-    /// peer refused. The same protocols whose calls fail locally.
-    Unavailable,
+    /// handshake didn't accept: one this end's Hello didn't list, or one
+    /// that was refused. The same protocols whose calls fail locally.
+    Unavailable { cause: UnavailableCause },
     
     /// The peer says it couldn't read a request of this side's, and not which:
     /// a JSON-RPC error with a `null` id, as the specification has for a
@@ -163,9 +167,7 @@ impl fmt::Display for RuntimeError {
             RuntimeError::Refused { reason, side } => {
                 write!(f, "the {} refused the connection: {reason}", side.name())
             }
-            RuntimeError::Unavailable => f.write_str(
-                "the peer can't take this call: it lacks the function, or refused its protocol",
-            ),
+            RuntimeError::Unavailable { cause } => write!(f, "unavailable on this connection: {cause}"),
             RuntimeError::BoundExceeded { measure } => {
                 write!(f, "more {} than its type allows", measure.noun())
             }
@@ -388,6 +390,33 @@ impl SerializationCause {
     }
 }
 
+/// Why a call or a protocol is unavailable, in
+/// [`RuntimeError::Unavailable`]: what the handshake agreed about it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum UnavailableCause {
+    /// The peer lacks the function: it's older, and
+    /// `newer_consumer = degrade` let the connection through.
+    PeerLacks,
+    /// This end's Hello didn't list the protocol, as an end listing a
+    /// subset of its protocols leaves the others out.
+    NotListed,
+    /// The protocol was refused on its own (`scope = protocol`), for
+    /// `reason`: by either end, or as one only this end has
+    /// ([`Reason::UnknownProtocol`]).
+    Refused(Reason),
+}
+
+impl fmt::Display for UnavailableCause {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            UnavailableCause::PeerLacks => f.write_str("the peer lacks the function"),
+            UnavailableCause::NotListed => f.write_str("this end's Hello didn't list the protocol"),
+            UnavailableCause::Refused(reason) => write!(f, "the protocol was refused ({reason})"),
+        }
+    }
+}
+
 /// What a transport was doing when it failed, in
 /// [`RuntimeError::Transport`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -457,6 +486,21 @@ mod tests {
             Some(SerializationCause::TrailingBytes)
         );
         assert_eq!(cause("the type's own words"), None);
+    }
+
+    /// `Refused`'s reason leaves room for the other causes, so this stays
+    /// one byte and `RuntimeError` four.
+    #[test]
+    fn an_unavailable_cause_is_one_byte() {
+        assert_eq!(core::mem::size_of::<UnavailableCause>(), 1);
+        assert_eq!(core::mem::size_of::<RuntimeError>(), 4);
+        assert_eq!(
+            RuntimeError::Unavailable {
+                cause: UnavailableCause::Refused(Reason::LineMismatch)
+            }
+            .to_string(),
+            "unavailable on this connection: the protocol was refused (line_mismatch)",
+        );
     }
 
     #[test]

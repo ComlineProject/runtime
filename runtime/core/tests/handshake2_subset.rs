@@ -9,7 +9,8 @@ use std::thread;
 
 use comline_runtime::connection::Connection;
 use comline_runtime::contract::{
-    Call, Call2Envelope, Dispatch, Kind, Peer, Reason, Reply, RuntimeError, WireFormat,
+    Call, Call2Envelope, Dispatch, Kind, Peer, Reason, Reply, RuntimeError, UnavailableCause,
+    WireFormat,
 };
 use comline_runtime::format::MsgPack;
 use comline_runtime::handshake::v2::*;
@@ -196,7 +197,12 @@ fn provided_after(params: Params, client: Hello, server: Hello) -> (Provided, Pr
 }
 
 const OK: Result<(), RuntimeError> = Ok(());
-const NO: Result<(), RuntimeError> = Err(RuntimeError::Unavailable);
+/// Not listed in this end's Hello.
+const UNLISTED: Result<(), RuntimeError> = Err(RuntimeError::Unavailable { cause: UnavailableCause::NotListed });
+
+const fn refused(reason: Reason) -> Result<(), RuntimeError> {
+    Err(RuntimeError::Unavailable { cause: UnavailableCause::Refused(reason) })
+}
 
 #[test]
 fn providing_a_protocol_the_hello_didnt_list_or_the_peer_refused_is_refused() {
@@ -213,8 +219,9 @@ fn providing_a_protocol_the_hello_didnt_list_or_the_peer_refused_is_refused() {
             Hello::build(&header, &[zero()], &[one()]),
             Hello::build(&header, &[zero(), one(), two()], &[]),
         );
-        assert_eq!(dialling, [OK, OK, NO, NO], "dialling, {exchange:?}");
-        assert_eq!(accepting, [OK, OK, NO, NO], "accepting, {exchange:?}");
+        let unknown = refused(Reason::UnknownProtocol);
+        assert_eq!(dialling, [OK, OK, UNLISTED, UNLISTED], "dialling, {exchange:?}");
+        assert_eq!(accepting, [OK, OK, unknown, UNLISTED], "accepting, {exchange:?}");
 
         // Both ends list protocol 1, but the lines differ: each refuses it
         // on its own, and the others go through.
@@ -224,14 +231,15 @@ fn providing_a_protocol_the_hello_didnt_list_or_the_peer_refused_is_refused() {
             Hello::build(&header, &[zero(), two()], &[moved]),
             Hello::build(&header, &[zero(), one(), two()], &[]),
         );
-        assert_eq!(dialling, [OK, NO, OK, NO], "dialling, line mismatch, {exchange:?}");
-        assert_eq!(accepting, [OK, NO, OK, NO], "accepting, line mismatch, {exchange:?}");
+        let line = refused(Reason::LineMismatch);
+        assert_eq!(dialling, [OK, line, OK, UNLISTED], "dialling, line mismatch, {exchange:?}");
+        assert_eq!(accepting, [OK, line, OK, UNLISTED], "accepting, line mismatch, {exchange:?}");
 
         // Every protocol on both ends: everything the Hello lists.
         let all = |header: &HelloHeader<'_>| Hello::build(header, &[zero(), one(), two()], &[]);
         let (dialling, accepting) = provided_after(params, all(&header), all(&header));
-        assert_eq!(dialling, [OK, OK, OK, NO], "dialling, whole, {exchange:?}");
-        assert_eq!(accepting, [OK, OK, OK, NO], "accepting, whole, {exchange:?}");
+        assert_eq!(dialling, [OK, OK, OK, UNLISTED], "dialling, whole, {exchange:?}");
+        assert_eq!(accepting, [OK, OK, OK, UNLISTED], "accepting, whole, {exchange:?}");
     }
 }
 
@@ -306,13 +314,13 @@ fn a_call_outside_the_negotiated_result_fails_locally_and_sends_nothing() {
         // Protocols the dialling end's Hello didn't list, and one in no
         // Hello: local, and nothing reached the transport.
         for protocol in [1, 2, 7] {
-            assert_eq!(call(protocol, 0), Err(RuntimeError::Unavailable), "{protocol}, {exchange:?}");
+            assert_eq!(call(protocol, 0), UNLISTED, "{protocol}, {exchange:?}");
         }
         assert_eq!(sent.load(Ordering::SeqCst), before, "{exchange:?}");
-        // The accepting end holds them as refused (`unknown_protocol`): the
-        // same error for it, for the same reason.
+        // The accepting end holds them as refused (`unknown_protocol`), and
+        // its error says so.
         for protocol in [1, 2] {
-            assert_eq!(accepted.check_call(protocol, 0), Err(RuntimeError::Unavailable));
+            assert_eq!(accepted.check_call(protocol, 0), refused(Reason::UnknownProtocol));
             assert_eq!(
                 accepted.protocols.iter().find(|p| p.number == protocol).map(|p| &p.state),
                 Some(&ProtocolState::Refused { reason: Reason::UnknownProtocol })
@@ -374,8 +382,9 @@ mod asynchronous {
                 AsyncConnection::accept_with(acceptor, MsgPack, Call2Envelope, &mut theirs, IR_HASH),
             );
             let (mut client, mut server) = (client.unwrap(), server.unwrap());
-            assert_eq!(provide_all(&mut client), [OK, OK, NO, NO], "dialling, {exchange:?}");
-            assert_eq!(provide_all(&mut server), [OK, OK, NO, NO], "accepting, {exchange:?}");
+            let unknown = refused(Reason::UnknownProtocol);
+            assert_eq!(provide_all(&mut client), [OK, OK, UNLISTED, UNLISTED], "dialling, {exchange:?}");
+            assert_eq!(provide_all(&mut server), [OK, OK, unknown, UNLISTED], "accepting, {exchange:?}");
         }
     }
 
