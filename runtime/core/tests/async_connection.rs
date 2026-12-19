@@ -332,8 +332,7 @@ async fn dropping_the_last_handle_ends_the_connection() {
 async fn a_handle_dropped_before_run_sends_what_it_queued_then_ends() {
     use futures_util::StreamExt;
 
-    // The far end reads raw frames: a connection there could drop a request
-    // that arrives with the close (#146).
+    // The far end reads raw frames, to see the close come after the ping.
     let (near, mut far) = async_duplex();
     let server = AsyncConnection::new_unverified(near, MsgPack);
     let pusher = server.handle();
@@ -344,6 +343,35 @@ async fn a_handle_dropped_before_run_sends_what_it_queued_then_ends() {
     assert_eq!(ended, Ok(()));
     assert!(matches!(far.next().await, Some(Ok(_))), "the ping was sent");
     assert!(far.next().await.is_none(), "then the transport closed");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_that_arrives_with_the_close_still_runs() {
+    // The server has sent its ping and closed before the client runs, so
+    // the client reads the ping and the close in one poll (#146).
+    let (client, server, events) = pair(ChatDispatcher::default()).await;
+    let pusher = server.handle();
+    pusher.notify(EVENTS, Call::new(1, "ping"), &()).unwrap();
+    drop(pusher);
+    assert_eq!(server.run().await, Ok(()));
+
+    let ended = tokio::time::timeout(Duration::from_secs(5), client.run()).await.expect("still running");
+    assert_eq!(ended, Ok(()));
+    assert_eq!(*events.seen.lock().unwrap(), ["ping"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_handler_calling_back_a_peer_that_left_ends() {
+    // `send` calls `Events::message` back; the client is gone by then, so
+    // that call fails instead of waiting for a reply that can't come.
+    let (client, server, _) = pair(ChatDispatcher::default()).await;
+    let chat = client.handle();
+    chat.notify(CHAT, Call::new(0, "send"), &text("bye")).unwrap();
+    drop(chat);
+    assert_eq!(client.run().await, Ok(()));
+
+    let ended = tokio::time::timeout(Duration::from_secs(5), server.run()).await.expect("the handler hung");
+    assert_eq!(ended, Ok(()));
 }
 
 #[tokio::test(flavor = "multi_thread")]
