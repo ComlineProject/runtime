@@ -55,7 +55,9 @@ impl Json {
 }
 
 /// The [`RuntimeError`] for a `serde_json` error: what its message names,
-/// else what its category says.
+/// else what its category says. Out of line, off the hot path.
+#[cold]
+#[inline(never)]
 fn error_of(error: &serde_json::Error, op: SerializationOp) -> RuntimeError {
     use serde_json::error::Category;
     let otherwise = match error.classify() {

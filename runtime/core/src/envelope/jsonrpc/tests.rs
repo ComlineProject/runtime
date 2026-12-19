@@ -4,8 +4,8 @@ use alloc::vec::Vec;
 use core::str;
 
 use super::*;
-#[cfg(feature = "std")]
 use crate::contract::SerializationCause;
+#[cfg(feature = "std")]
 use crate::format::Json;
 
 /// Without `std` there is no [`crate::format::Json`]: a stand-in that

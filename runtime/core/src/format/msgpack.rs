@@ -59,7 +59,9 @@ impl MsgPack {
 }
 
 /// The [`RuntimeError`] for an `rmp-serde` decode error: what its message
-/// names, else what its variant says.
+/// names, else what its variant says. Out of line, off the hot path.
+#[cold]
+#[inline(never)]
 fn decode_error_of(error: &rmp_serde::decode::Error) -> RuntimeError {
     use rmp_serde::decode::Error;
     let otherwise = match error {
@@ -79,6 +81,8 @@ fn decode_error_of(error: &rmp_serde::decode::Error) -> RuntimeError {
 }
 
 /// The [`RuntimeError`] for an `rmp-serde` encode error.
+#[cold]
+#[inline(never)]
 fn encode_error_of(error: &rmp_serde::encode::Error) -> RuntimeError {
     use rmp_serde::encode::Error;
     let otherwise = match error {

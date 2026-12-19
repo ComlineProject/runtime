@@ -109,6 +109,10 @@ enum Error {
 }
 
 impl Error {
+    // Out of line: inlined, the mapping crowds the hot decode path's
+    // registers (runtime#178).
+    #[cold]
+    #[inline(never)]
     fn into_runtime(self, op: SerializationOp) -> RuntimeError {
         let cause = match self {
             Error::Bound(measure) => return RuntimeError::BoundExceeded { measure },
