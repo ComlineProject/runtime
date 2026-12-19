@@ -48,11 +48,15 @@ pub enum RuntimeError {
     /// stays on the provider's side to be logged.
     Provider,
     
-    /// The connection handshake refused the peer: under `comline.handshake@1`, the two
-    /// disagreed on schema hash, wire format or envelope, or no frame arrived.
-    /// Never raised when there is none (`none`, `Client::new_unverified` /
-    /// `Server::serve_unverified`).
-    Handshake,
+    /// The connection handshake refused the peer, for `cause`: under
+    /// `comline.handshake@1`, the two disagreed on schema hash, wire format
+    /// or envelope, or the peer's frame didn't parse. A custom handshake
+    /// refuses with [`HandshakeCause::Other`]. Never raised when there is
+    /// none (`none`, `Client::new_unverified` / `Server::serve_unverified`).
+    ///
+    /// The cause is this side's to know: nothing sends it to the peer,
+    /// which holds both frames and can tell for itself (runtime#170).
+    Handshake { cause: HandshakeCause },
     
     /// A frame larger than the limit: the transport's, by default
     /// [`DEFAULT_MAX_FRAME`](crate::contract::stream::DEFAULT_MAX_FRAME).
@@ -135,7 +139,9 @@ impl fmt::Display for RuntimeError {
             RuntimeError::UnknownCall => f.write_str("unknown call"),
             RuntimeError::Remote { id } => write!(f, "unrecognised remote error (ordinal {id})"),
             RuntimeError::Provider => f.write_str("provider failure"),
-            RuntimeError::Handshake => f.write_str("connection handshake mismatch"),
+            RuntimeError::Handshake { cause } => {
+                write!(f, "connection handshake refused: {}", cause.describe())
+            }
             RuntimeError::FrameTooLarge => f.write_str("frame larger than the limit"),
             RuntimeError::Busy => f.write_str("too many calls waiting"),
             RuntimeError::BufferTooSmall => f.write_str("frame larger than its buffer"),
@@ -246,6 +252,39 @@ impl TransportCause {
             TransportCause::Refused => "the connection couldn't be made",
             TransportCause::Reset => "the connection was reset",
             TransportCause::Io => "I/O error",
+        }
+    }
+}
+
+/// Why a handshake refused the peer, in [`RuntimeError::Handshake`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
+#[non_exhaustive]
+pub enum HandshakeCause {
+    /// The schema hashes differ: the two ends were generated from
+    /// different schemas.
+    Schema,
+    /// The wire formats differ.
+    WireFormat,
+    /// The envelopes differ.
+    Envelope,
+    /// The peer's handshake frame didn't parse.
+    Malformed,
+    /// A handshake parameter, or its value, this side doesn't know.
+    Parameters,
+    /// A custom handshake refused the peer.
+    Other,
+}
+
+impl HandshakeCause {
+    fn describe(self) -> &'static str {
+        match self {
+            HandshakeCause::Schema => "the schema hashes differ",
+            HandshakeCause::WireFormat => "the wire formats differ",
+            HandshakeCause::Envelope => "the envelopes differ",
+            HandshakeCause::Malformed => "the peer's handshake frame didn't parse",
+            HandshakeCause::Parameters => "an unknown handshake parameter or value",
+            HandshakeCause::Other => "the handshake refused the peer",
         }
     }
 }

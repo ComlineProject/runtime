@@ -133,7 +133,8 @@ pub struct Params {
 impl Params {
     /// The parameters as a package writes them, `(name, value)`, each one
     /// left out at its default: how [`PerProtocolHandshake::for_protocols`]
-    /// takes them. An unknown name or value is [`RuntimeError::Handshake`].
+    /// takes them. An unknown name or value is [`RuntimeError::Handshake`],
+    /// for [`HandshakeCause::Parameters`](crate::contract::HandshakeCause::Parameters).
     ///
     /// [`PerProtocolHandshake::for_protocols`]: crate::handshake::per_protocol::PerProtocolHandshake::for_protocols
     pub fn from_written(written: &[(&str, &str)]) -> Result<Self, RuntimeError> {
@@ -148,7 +149,11 @@ impl Params {
                 ("same_version_differs", "warn") => params.same_version_differs = SameVersionDiffers::Warn,
                 ("exchange", "offer") => params.exchange = Exchange::Offer,
                 ("exchange", "symmetric") => params.exchange = Exchange::Symmetric,
-                _ => return Err(RuntimeError::Handshake),
+                _ => {
+                    return Err(RuntimeError::Handshake {
+                        cause: crate::contract::HandshakeCause::Parameters,
+                    })
+                }
             }
         }
         Ok(params)

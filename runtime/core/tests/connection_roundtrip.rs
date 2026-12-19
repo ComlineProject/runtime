@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use comline_runtime::connection::Connection;
 use comline_runtime::contract::{
-    Call, Dispatch, Outcome, Kind, Peer, Reply, RuntimeError, WireFormat,
+    Call, Dispatch, HandshakeCause, Outcome, Kind, Peer, Reply, RuntimeError, WireFormat,
 };
 use comline_runtime::format::MsgPack;
 use comline_runtime::transport::duplex;
@@ -229,6 +229,6 @@ fn a_mismatched_handshake_refuses_the_connection() {
     let (dialler, acceptor) = duplex();
     let server = thread::spawn(move || Connection::accept(acceptor, MsgPack, 1).err());
     let client = Connection::connect(dialler, MsgPack, 2).err();
-    assert_eq!(client, Some(RuntimeError::Handshake));
-    assert_eq!(server.join().unwrap(), Some(RuntimeError::Handshake));
+    assert_eq!(client, Some(RuntimeError::Handshake { cause: HandshakeCause::Schema }));
+    assert_eq!(server.join().unwrap(), Some(RuntimeError::Handshake { cause: HandshakeCause::Schema }));
 }

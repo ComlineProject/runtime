@@ -10,7 +10,9 @@ use std::time::Duration;
 
 use comline_runtime::connection::{Answer, AsyncConnection, AsyncDispatch, AsyncPeer, OwnedOutcome};
 use comline_runtime::transport::{async_duplex, tokio as rt_tokio, AsyncInMemory};
-use comline_runtime::contract::{Call, Outcome, Kind, RuntimeError, TransportOp, WireFormat};
+use comline_runtime::contract::{
+    Call, HandshakeCause, Outcome, Kind, RuntimeError, TransportOp, WireFormat,
+};
 use comline_runtime::format::MsgPack;
 use serde::{Deserialize, Serialize};
 
@@ -314,8 +316,8 @@ async fn a_mismatched_handshake_refuses_the_connection() {
         AsyncConnection::connect(dialler, MsgPack, 1),
         AsyncConnection::accept(acceptor, MsgPack, 2),
     );
-    assert_eq!(client.err(), Some(RuntimeError::Handshake));
-    assert_eq!(server.err(), Some(RuntimeError::Handshake));
+    assert_eq!(client.err(), Some(RuntimeError::Handshake { cause: HandshakeCause::Schema }));
+    assert_eq!(server.err(), Some(RuntimeError::Handshake { cause: HandshakeCause::Schema }));
 }
 
 /// An async end and a blocking one share a wire: the blocking side's `Chat`

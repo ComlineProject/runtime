@@ -10,7 +10,8 @@ use std::thread;
 use comline_runtime::connection::{Answer, AsyncConnection, AsyncDispatch, AsyncPeer};
 use comline_runtime::transport::{async_duplex, AsyncTransport};
 use comline_runtime::contract::{
-    Call, ConnectionEnvelope, Call2Envelope, Outcome, Kind, RuntimeError, TransportOp, WireFormat, HANDSHAKE_1,
+    Call, ConnectionEnvelope, Call2Envelope, HandshakeCause, Outcome, Kind, RuntimeError, TransportOp,
+    WireFormat, HANDSHAKE_1,
     HANDSHAKE_NONE,
 };
 use comline_runtime::format::MsgPack;
@@ -67,7 +68,7 @@ impl AsyncHandshake for Hello {
         transport.send(format!("HELLO {}", local.ir_hash).into_bytes()).await?;
         match transport.next().await.ok_or(RuntimeError::closed(TransportOp::Recv))??.as_slice() {
             b"WELCOME" => Ok(()),
-            _ => Err(RuntimeError::Handshake),
+            _ => Err(RuntimeError::Handshake { cause: HandshakeCause::Other }),
         }
     }
 
@@ -80,7 +81,7 @@ impl AsyncHandshake for Hello {
         if ok {
             Ok(())
         } else {
-            Err(RuntimeError::Handshake)
+            Err(RuntimeError::Handshake { cause: HandshakeCause::Other })
         }
     }
 }
@@ -126,8 +127,8 @@ async fn a_custom_handshake_that_refuses_refuses_the_connection() {
         AsyncConnection::connect_with(dialler, MsgPack, Call2Envelope, &mut ours, 1),
         AsyncConnection::accept_with(acceptor, MsgPack, Call2Envelope, &mut theirs, 2),
     );
-    assert_eq!(client.err(), Some(RuntimeError::Handshake));
-    assert_eq!(server.err(), Some(RuntimeError::Handshake));
+    assert_eq!(client.err(), Some(RuntimeError::Handshake { cause: HandshakeCause::Other }));
+    assert_eq!(server.err(), Some(RuntimeError::Handshake { cause: HandshakeCause::Other }));
 }
 
 #[tokio::test]
@@ -233,7 +234,7 @@ async fn comline_handshake_over_async_sends_the_vector_bytes() {
             peer.send(expected).await.unwrap();
             let ran = AsyncHandshake::respond(&mut Handshake1, &mut ours, &local).await;
             if case.expect.as_deref() == Some("reject") {
-                assert_eq!(ran, Err(RuntimeError::Handshake), "{}", case.id);
+                assert!(matches!(ran, Err(RuntimeError::Handshake { .. })), "{}", case.id);
             } else {
                 assert_eq!(ran, Ok(()), "{}", case.id);
             }
@@ -246,7 +247,7 @@ async fn comline_handshake_over_async_sends_the_vector_bytes() {
             let local = Facts::new(IR_HASH, MsgPack.name(), Call2Envelope.name());
             peer.send(expected).await.unwrap();
             let refused = AsyncHandshake::respond(&mut Handshake1, &mut ours, &local).await;
-            assert_eq!(refused, Err(RuntimeError::Handshake), "{}", case.id);
+            assert!(matches!(refused, Err(RuntimeError::Handshake { .. })), "{}", case.id);
             rejected += 1;
             continue;
         };

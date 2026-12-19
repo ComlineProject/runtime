@@ -190,7 +190,7 @@ fn error_name(error: RuntimeError) -> &'static str {
         RuntimeError::UnknownCall => "unknown_call",
         RuntimeError::Remote { .. } => "remote",
         RuntimeError::Provider => "provider",
-        RuntimeError::Handshake => "handshake",
+        RuntimeError::Handshake { .. } => "handshake",
         RuntimeError::FrameTooLarge => "frame_too_large",
         RuntimeError::Busy => "busy",
         RuntimeError::BufferTooSmall => "buffer_too_small",

@@ -1,4 +1,4 @@
-use crate::contract::{name_hash, BufMut, RuntimeError};
+use crate::contract::{name_hash, BufMut, HandshakeCause, RuntimeError};
 
 
 /// Every Comline handshake frame starts with these
@@ -76,28 +76,35 @@ impl HandshakeFrame {
         })
     }
 
-    /// Check a peer's declaration against ours. `Err(RuntimeError::Handshake)`
-    /// if `ir_hash`, `wire_format`, or `envelope` disagree; capability bits are
-    /// allowed to differ.
+    /// Check a peer's declaration against ours. [`RuntimeError::Handshake`]
+    /// if `ir_hash`, `wire_format`, or `envelope` disagree, the first that
+    /// does in that order as its cause; capability bits are allowed to
+    /// differ.
     pub fn check(&self, peer: &HandshakeFrame) -> Result<(), RuntimeError> {
-        let agree = self.ir_hash == peer.ir_hash
-            && self.wire_format == peer.wire_format
-            && self.envelope == peer.envelope;
-        
-        if agree { Ok(()) } else {
-            Err(RuntimeError::Handshake)
-        }
+        let cause = if self.ir_hash != peer.ir_hash {
+            HandshakeCause::Schema
+        } else if self.wire_format != peer.wire_format {
+            HandshakeCause::WireFormat
+        } else if self.envelope != peer.envelope {
+            HandshakeCause::Envelope
+        } else {
+            return Ok(());
+        };
+
+        Err(RuntimeError::Handshake { cause })
     }
 
     /// The sans-IO handshake step: parse the peer's frame from `peer` and
     /// [`check`](Self::check) it against ours. Returns the peer's frame when
-    /// they agree; `Err(RuntimeError::Handshake)` if it doesn't parse, or
-    /// disagrees.
+    /// they agree; [`RuntimeError::Handshake`] if it doesn't parse
+    /// ([`HandshakeCause::Malformed`]), or disagrees.
     ///
     /// As [`decode`](Self::decode), bytes after the frame are ignored
     /// (runtime#33).
     pub fn check_bytes(&self, peer: &[u8]) -> Result<HandshakeFrame, RuntimeError> {
-        let peer = Self::decode(peer).ok_or(RuntimeError::Handshake)?;
+        let peer = Self::decode(peer).ok_or(RuntimeError::Handshake {
+            cause: HandshakeCause::Malformed,
+        })?;
         self.check(&peer)?;
         Ok(peer)
     }
@@ -107,7 +114,7 @@ impl HandshakeFrame {
 #[cfg(all(test, feature = "alloc"))]
 mod tests {
     use super::*;
-    use crate::contract::{ENVELOPE_CALL1, FORMAT_JSON, FORMAT_MSGPACK};
+    use crate::contract::{ENVELOPE_CALL1, ENVELOPE_CALL2, FORMAT_JSON, FORMAT_MSGPACK};
     use alloc::vec::Vec;
 
     fn sample() -> HandshakeFrame {
@@ -149,11 +156,19 @@ mod tests {
 
         let fmt_differ =
             HandshakeFrame::new(ours.ir_hash, FORMAT_JSON, ENVELOPE_CALL1, ours.capabilities);
-        assert_eq!(ours.check(&fmt_differ), Err(RuntimeError::Handshake));
+        assert_eq!(ours.check(&fmt_differ), Err(refused(HandshakeCause::WireFormat)));
+
+        let envelope_differ =
+            HandshakeFrame::new(ours.ir_hash, FORMAT_MSGPACK, ENVELOPE_CALL2, ours.capabilities);
+        assert_eq!(ours.check(&envelope_differ), Err(refused(HandshakeCause::Envelope)));
 
         let mut schema_differ = sample();
         schema_differ.ir_hash = 0;
-        assert_eq!(ours.check(&schema_differ), Err(RuntimeError::Handshake));
+        assert_eq!(ours.check(&schema_differ), Err(refused(HandshakeCause::Schema)));
+    }
+
+    fn refused(cause: HandshakeCause) -> RuntimeError {
+        RuntimeError::Handshake { cause }
     }
 
     fn bytes(frame: &HandshakeFrame) -> Vec<u8> {
@@ -179,18 +194,16 @@ mod tests {
         schema_differ.ir_hash = 0;
         assert_eq!(
             ours.check_bytes(&bytes(&schema_differ)),
-            Err(RuntimeError::Handshake)
+            Err(refused(HandshakeCause::Schema))
         );
 
         let whole = bytes(&sample());
-        assert_eq!(ours.check_bytes(&[]), Err(RuntimeError::Handshake));
-        assert_eq!(
-            ours.check_bytes(&whole[..LEN - 1]),
-            Err(RuntimeError::Handshake)
-        );
+        let malformed = Err(refused(HandshakeCause::Malformed));
+        assert_eq!(ours.check_bytes(&[]), malformed);
+        assert_eq!(ours.check_bytes(&whole[..LEN - 1]), malformed);
         let mut bad_magic = whole.clone();
         bad_magic[0] = b'X';
-        assert_eq!(ours.check_bytes(&bad_magic), Err(RuntimeError::Handshake));
+        assert_eq!(ours.check_bytes(&bad_magic), malformed);
     }
 
     /// Pins current behaviour, pending runtime#33 (undecided): bytes after the
