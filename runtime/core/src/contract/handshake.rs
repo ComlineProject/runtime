@@ -80,6 +80,7 @@ impl HandshakeFrame {
     /// if `ir_hash`, `wire_format`, or `envelope` disagree, the first that
     /// does in that order as its cause; capability bits are allowed to
     /// differ.
+    #[inline]
     pub fn check(&self, peer: &HandshakeFrame) -> Result<(), RuntimeError> {
         let agree = self.ir_hash == peer.ir_hash
             && self.wire_format == peer.wire_format
@@ -91,9 +92,13 @@ impl HandshakeFrame {
     }
 
     /// Which field disagrees, once [`check`](Self::check) found one does.
-    /// Apart, so the agreeing path stays the three compares it was
-    /// (+26% instructions with the cause worked out inline).
+    /// Apart, so the agreeing path stays the three compares it was: worked
+    /// out inline, the cause cost the bench's agreeing check +26%. `check`
+    /// is `#[inline]` because this call keeps rustc from inlining it into
+    /// other crates on its own, as it did while `check` called nothing
+    /// (+58% in a bench in another crate).
     #[cold]
+    #[inline(never)]
     fn mismatch(&self, peer: &HandshakeFrame) -> HandshakeCause {
         if self.ir_hash != peer.ir_hash {
             HandshakeCause::Schema
