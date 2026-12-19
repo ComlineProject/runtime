@@ -17,18 +17,37 @@ use super::driver::{Command, Shared};
 use super::peer::{AsyncPeer, OwnedOutcome};
 
 /// A handle to an [`AsyncConnection`](crate::connection::AsyncConnection): call the peer from any task. Cheap
-/// to clone. What a handler is given is one too, whose calls count as
-/// nested.
+/// to clone.
+///
+/// Handles keep the connection alive: once the last one is dropped, it
+/// sends what's queued and ends. [`downgrade`](Self::downgrade) gives one
+/// that doesn't. What a handler is given is one too, whose calls count as
+/// nested, and which doesn't keep the connection alive, nor do its clones.
 pub struct AsyncHandle<W, F = Call2Envelope> {
     pub(super) shared: Arc<Shared<W, F>>,
     pub(super) from_handler: bool,
+    /// Counted in `Shared::handles`: keeps the connection alive.
+    pub(super) owns: bool,
 }
 
 impl<W, F> Clone for AsyncHandle<W, F> {
     fn clone(&self) -> Self {
+        if self.owns {
+            self.shared.handles.fetch_add(1, Ordering::SeqCst);
+        }
         Self {
             shared: Arc::clone(&self.shared),
             from_handler: self.from_handler,
+            owns: self.owns,
+        }
+    }
+}
+
+impl<W, F> Drop for AsyncHandle<W, F> {
+    fn drop(&mut self) {
+        // The last handle that keeps it alive ends it, as `close` does.
+        if self.owns && self.shared.handles.fetch_sub(1, Ordering::SeqCst) == 1 {
+            let _ = self.shared.commands.unbounded_send(Command::Close);
         }
     }
 }
@@ -42,6 +61,46 @@ where
     /// queued, closes the transport and returns.
     pub fn close(&self) {
         let _ = self.shared.commands.unbounded_send(Command::Close);
+    }
+
+    /// Wait for the connection to end, with what
+    /// [`run`](crate::connection::AsyncConnection::run) returned; at once
+    /// if it already has. A connection dropped before `run` returned (never
+    /// run, or its future dropped) ends as
+    /// [`RuntimeError::Transport`] with [`Shut`](crate::contract::TransportCause::Shut).
+    ///
+    /// The future holds no handle, so it doesn't keep the connection alive:
+    /// take it, drop the handle, and await how it ended.
+    pub fn closed(&self) -> impl Future<Output = Result<(), RuntimeError>> + Send + 'static {
+        let mut calls = self.shared.calls.lock().unwrap();
+        let ending = match calls.outcome {
+            Some(outcome) => Err(outcome),
+            None => {
+                let (tx, rx) = oneshot::channel();
+                calls.closers.push(tx);
+                Ok(rx)
+            }
+        };
+        drop(calls);
+        async move {
+            match ending {
+                Err(outcome) => outcome,
+                // The sender is dropped only once the connection ended.
+                Ok(rx) => rx
+                    .await
+                    .unwrap_or(Err(RuntimeError::shut(TransportOp::Recv))),
+            }
+        }
+    }
+
+    /// A handle to the same connection that doesn't keep it alive: calls
+    /// through it work while the connection does, and fail once it ended.
+    pub fn downgrade(&self) -> WeakHandle<W, F> {
+        WeakHandle(AsyncHandle {
+            shared: Arc::clone(&self.shared),
+            from_handler: self.from_handler,
+            owns: false,
+        })
     }
 
     /// Frame a call and queue it for sending. One over the connection's
@@ -200,5 +259,84 @@ impl<W, F> Drop for Waiting<W, F> {
         if self.counted {
             self.shared.handlers_waiting.fetch_sub(1, Ordering::SeqCst);
         }
+    }
+}
+
+/// A handle that calls the peer without keeping the connection alive: for a
+/// side that serves until the peer leaves, and calls it meanwhile.
+/// [`AsyncHandle::downgrade`] and
+/// [`AsyncConnection::weak_handle`](crate::connection::AsyncConnection::weak_handle) give one.
+///
+/// Like tokio's `WeakSender`, but it calls directly: an upgraded handle
+/// would, once dropped, end a connection no other handle keeps alive.
+pub struct WeakHandle<W, F = Call2Envelope>(pub(super) AsyncHandle<W, F>);
+
+impl<W, F> Clone for WeakHandle<W, F> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<W, F> WeakHandle<W, F>
+where
+    W: WireFormat + Send + Sync + 'static,
+    F: ConnectionEnvelope + Send + Sync + 'static,
+{
+    /// As [`AsyncHandle::close`].
+    pub fn close(&self) {
+        self.0.close();
+    }
+
+    /// As [`AsyncHandle::closed`].
+    pub fn closed(&self) -> impl Future<Output = Result<(), RuntimeError>> + Send + 'static {
+        self.0.closed()
+    }
+}
+
+impl<W, F> AsyncPeer for WeakHandle<W, F>
+where
+    W: WireFormat + Send + Sync + 'static,
+    F: ConnectionEnvelope + Send + Sync + 'static,
+{
+    type Format = W;
+
+    fn format(&self) -> &W {
+        self.0.format()
+    }
+
+    fn id(&self) -> ConnectionId {
+        self.0.id()
+    }
+
+    fn call<P: Serialize + ?Sized>(
+        &self,
+        protocol: ProtocolNumber,
+        call: Call,
+        params: &P,
+    ) -> impl Future<Output = Result<OwnedOutcome, RuntimeError>> + Send {
+        self.0.call(protocol, call, params)
+    }
+
+    fn call_with_timeout<P: Serialize + ?Sized>(
+        &self,
+        protocol: ProtocolNumber,
+        call: Call,
+        params: &P,
+        timeout: Duration,
+    ) -> impl Future<Output = Result<OwnedOutcome, RuntimeError>> + Send {
+        self.0.call_with_timeout(protocol, call, params, timeout)
+    }
+
+    fn notify<P: Serialize + ?Sized>(
+        &self,
+        protocol: ProtocolNumber,
+        call: Call,
+        params: &P,
+    ) -> Result<(), RuntimeError> {
+        self.0.notify(protocol, call, params)
+    }
+
+    fn extensions(&self) -> MutexGuard<'_, Extensions> {
+        self.0.extensions()
     }
 }
