@@ -162,6 +162,8 @@ pub(super) struct Driver<T, W, F> {
     pub(super) outbox: VecDeque<Vec<u8>>,
     pub(super) unflushed: bool,
     pub(super) closing: bool,
+    /// The peer closed: nothing more to read, but what it sent still runs.
+    pub(super) peer_gone: bool,
 }
 
 impl<T, W, F> Driver<T, W, F>
@@ -185,7 +187,7 @@ where
                 }
             }
 
-            if !self.closing {
+            if !self.closing && !self.peer_gone {
                 loop {
                     match Pin::new(&mut self.transport).poll_next(cx) {
                         Poll::Ready(Some(Ok(frame))) => {
@@ -193,8 +195,13 @@ where
                             self.receive(&frame)?;
                         }
                         Poll::Ready(Some(Err(error))) => return Poll::Ready(Err(error)),
-                        // The peer is gone.
-                        Poll::Ready(None) => return Poll::Ready(Ok(())),
+                        // The peer is gone, but the requests it sent, even
+                        // with the close, still run.
+                        Poll::Ready(None) => {
+                            progressed = true;
+                            self.peer_left();
+                            break;
+                        }
                         Poll::Pending => break,
                     }
                 }
@@ -213,18 +220,43 @@ where
                         return Pin::new(&mut self.transport).poll_close(cx).map(|_| Ok(()));
                     }
                 }
-                // A send that finds the peer gone ends it as a closed
-                // stream does. A reset, or a frame the transport refused,
-                // is an error.
-                Poll::Ready(Err(error)) if error.is_closed() => return Poll::Ready(Ok(())),
+                // A send that finds the peer gone is a closed stream: what
+                // it can't take any more is dropped. A reset, or a frame
+                // the transport refused, is an error.
+                Poll::Ready(Err(error)) if error.is_closed() => {
+                    self.outbox.clear();
+                    self.unflushed = false;
+                    if !self.peer_gone {
+                        self.peer_left();
+                    }
+                }
                 Poll::Ready(Err(error)) => return Poll::Ready(Err(error)),
                 Poll::Pending => {}
+            }
+
+            if self.peer_gone
+                && self.queue.is_empty()
+                && self.running.is_empty()
+                && self.outbox.is_empty()
+                && !self.unflushed
+            {
+                return Poll::Ready(Ok(()));
             }
 
             if !progressed {
                 return Poll::Pending;
             }
         }
+    }
+
+    /// The peer closed. Calls to it fail, waiting or not, so a handler that
+    /// calls it back ends instead of waiting forever.
+    fn peer_left(&mut self) {
+        self.peer_gone = true;
+        let mut calls = self.shared.calls.lock().unwrap();
+        calls.ended_by = Some(TransportCause::Closed);
+        // Dropping the senders fails the calls still waiting.
+        calls.waiting.clear();
     }
 
     /// Route one received frame: a reply to its waiting call, a request to

@@ -275,6 +275,12 @@ where
     /// A send that finds the peer gone ([`RuntimeError::is_closed`]) ends it
     /// as a closed stream does.
     ///
+    /// When the peer closes, what it sent still runs, even a request that
+    /// arrived with the close: queued requests start, running handlers
+    /// finish, and their replies are sent if the peer still takes them.
+    /// Calls to the peer fail from then on, so a handler calling it back
+    /// doesn't wait forever.
+    ///
     /// Calls still waiting, and any made after, then fail with
     /// [`RuntimeError::Transport`], whose cause says why it ended:
     /// [`Closed`](TransportCause::Closed) when the peer closed it, the
@@ -297,6 +303,7 @@ where
             outbox: VecDeque::new(),
             unflushed: false,
             closing: unheld,
+            peer_gone: false,
         };
         let ended = poll_fn(|cx| driver.poll(cx)).await;
         let cause = match ended {
