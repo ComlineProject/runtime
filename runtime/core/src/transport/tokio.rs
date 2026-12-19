@@ -27,6 +27,9 @@ use crate::contract::{RuntimeError, TransportOp};
 ///   operation returns [`RuntimeError::Transport`] with
 ///   [`TransportCause::Shut`](crate::contract::TransportCause::Shut); the socket closes
 ///   when the `Tcp` is dropped.
+///
+/// It sets `TCP_NODELAY` on the stream, as the blocking `Tcp` does;
+/// `stream().set_nodelay(false)` turns it back off.
 pub struct Tcp {
     framed: Framed<TcpStream, LengthDelimitedCodec>,
     max_frame: usize,
@@ -34,8 +37,11 @@ pub struct Tcp {
 }
 
 impl Tcp {
-    /// Wrap an established stream (e.g. from `TcpListener::accept`).
+    /// Wrap an established stream (e.g. from `TcpListener::accept`), and
+    /// set `TCP_NODELAY` on it.
     pub fn new(stream: TcpStream) -> Self {
+        // Best-effort: a socket refusing it still works, only slower.
+        let _ = stream.set_nodelay(true);
         let codec = LengthDelimitedCodec::builder()
             .length_field_length(PREFIX_LEN)
             .little_endian()
