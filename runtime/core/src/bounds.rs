@@ -36,7 +36,7 @@ use serde::de::{self, DeserializeSeed, IgnoredAny, SeqAccess, Visitor};
 use serde::ser::{self, SerializeSeq};
 use serde::{Deserializer, Serialize, Serializer};
 
-use crate::contract::{RuntimeError, SerializationCause, SerializationOp};
+use crate::contract::{RuntimeError, SerializationCause};
 
 /// What a bound limits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -118,23 +118,20 @@ impl From<BoundExceeded> for RuntimeError {
     }
 }
 
-/// The [`RuntimeError`] for a format's `serde` error, failing `op`: a
-/// bound's, the cause its message names, or `otherwise`, which the format
-/// reads off its own error type. Reads only the head of the message, with
-/// no allocation.
+/// The [`RuntimeError`] for a format's `serde` error: a bound's, or `way`
+/// ([`RuntimeError::Encode`] or [`RuntimeError::Decode`]) of the cause its
+/// message names, else of `otherwise`, which the format reads off its own
+/// error type. Reads only the head of the message, with no allocation.
 #[allow(dead_code)] // `no_std` builds have no `serde` formats with their own errors.
 pub(crate) fn error_of(
     error: &dyn fmt::Display,
-    op: SerializationOp,
+    way: fn(SerializationCause) -> RuntimeError,
     otherwise: SerializationCause,
 ) -> RuntimeError {
     let head = MessageHead::read(error);
     match head.bound() {
         Some(bound) => bound.into(),
-        None => RuntimeError::Serialization {
-            cause: head.cause().unwrap_or(otherwise),
-            op,
-        },
+        None => way(head.cause().unwrap_or(otherwise)),
     }
 }
 
@@ -232,8 +229,9 @@ pub fn chars_from_utf8(bytes: &[u8], max: u32) -> Result<&str, RuntimeError> {
     if bytes.len() as u64 > u64::from(max) * 4 {
         return Err(BoundExceeded::new(Measure::Chars, max).into());
     }
-    let s =
-        core::str::from_utf8(bytes).map_err(|_| RuntimeError::decode(SerializationCause::Utf8))?;
+    let s = core::str::from_utf8(bytes).map_err(|_| RuntimeError::Decode {
+        cause: SerializationCause::Utf8,
+    })?;
     check_chars(s, max)?;
     Ok(s)
 }
@@ -256,8 +254,12 @@ pub fn utf8_width(first: u8) -> Option<usize> {
 /// the one character at the start of `bytes`, and how many bytes it took.
 /// Strict: an overlong form, a surrogate or a truncated character is refused.
 pub fn char_from_utf8(bytes: &[u8]) -> Result<(char, usize), RuntimeError> {
-    let truncated = RuntimeError::decode(SerializationCause::Truncated);
-    let utf8 = RuntimeError::decode(SerializationCause::Utf8);
+    let truncated = RuntimeError::Decode {
+        cause: SerializationCause::Truncated,
+    };
+    let utf8 = RuntimeError::Decode {
+        cause: SerializationCause::Utf8,
+    };
     let first = *bytes.first().ok_or(truncated)?;
     let width = utf8_width(first).ok_or(utf8)?;
     let encoded = bytes.get(..width).ok_or(truncated)?;

@@ -39,7 +39,9 @@ fn utf8_is_checked_and_counted() {
     );
     assert_eq!(
         chars_from_utf8(&[0xff], 3),
-        Err(RuntimeError::decode(SerializationCause::Utf8))
+        Err(RuntimeError::Decode {
+            cause: SerializationCause::Utf8
+        })
     );
 }
 
@@ -49,7 +51,9 @@ fn a_single_char_is_strict_utf8() {
     assert_eq!(char_from_utf8("é".as_bytes()), Ok(('é', 2)));
     assert_eq!(char_from_utf8("€".as_bytes()), Ok(('€', 3)));
     assert_eq!(char_from_utf8("😀x".as_bytes()), Ok(('😀', 4)));
-    let truncated = Err(RuntimeError::decode(SerializationCause::Truncated));
+    let truncated = Err(RuntimeError::Decode {
+        cause: SerializationCause::Truncated,
+    });
     assert_eq!(char_from_utf8(&[]), truncated);
     assert_eq!(char_from_utf8(&[0xc3]), truncated);
     for bad in [
@@ -61,7 +65,9 @@ fn a_single_char_is_strict_utf8() {
     ] {
         assert_eq!(
             char_from_utf8(bad),
-            Err(RuntimeError::decode(SerializationCause::Utf8)),
+            Err(RuntimeError::Decode {
+                cause: SerializationCause::Utf8
+            }),
             "{bad:x?}"
         );
     }

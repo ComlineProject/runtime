@@ -184,7 +184,7 @@ fn event_json(event: Event<'_>) -> Json {
 fn error_name(error: RuntimeError) -> &'static str {
     match error {
         RuntimeError::Transport { .. } => "transport",
-        RuntimeError::Serialization { .. } => "serialization",
+        RuntimeError::Encode { .. } | RuntimeError::Decode { .. } => "serialization",
         RuntimeError::Envelope => "envelope",
         RuntimeError::Timeout => "timeout",
         RuntimeError::UnknownCall => "unknown_call",
@@ -220,7 +220,9 @@ impl WireFormat for Preencoded<'_> {
     }
 
     fn decode<'de, T: Deserialize<'de>>(&self, _: &'de [u8]) -> Result<T, RuntimeError> {
-        Err(RuntimeError::decode(SerializationCause::Other))
+        Err(RuntimeError::Decode {
+            cause: SerializationCause::Other,
+        })
     }
 }
 

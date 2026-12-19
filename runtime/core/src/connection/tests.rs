@@ -143,6 +143,8 @@ impl WireFormat for Unit {
         Ok(())
     }
     fn decode<'de, T: serde::Deserialize<'de>>(&self, _: &'de [u8]) -> Result<T, RuntimeError> {
-        Err(RuntimeError::decode(SerializationCause::Other))
+        Err(RuntimeError::Decode {
+            cause: SerializationCause::Other,
+        })
     }
 }

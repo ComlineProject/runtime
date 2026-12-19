@@ -26,7 +26,7 @@ use serde::ser::{self, Serialize};
 use serde::Deserialize;
 
 use crate::bounds::{Measure, MessageHead};
-use crate::contract::{BufMut, RuntimeError, SerializationCause, SerializationOp, WireFormat};
+use crate::contract::{BufMut, RuntimeError, SerializationCause, WireFormat};
 
 /// [`WireFormat`] for `comline.packed@1`: the smallest and fastest of the formats,
 /// for peers that share the schema. Positional, like
@@ -46,7 +46,7 @@ impl WireFormat for Packed {
     ) -> Result<(), RuntimeError> {
         value
             .serialize(&mut Serializer { out })
-            .map_err(|e| e.into_runtime(SerializationOp::Encode))
+            .map_err(|e| e.into_runtime(|cause| RuntimeError::Encode { cause }))
     }
 
     fn decode<'de, T: Deserialize<'de>>(&self, bytes: &'de [u8]) -> Result<T, RuntimeError> {
@@ -67,18 +67,20 @@ impl Packed {
         let mut de = Deserializer { input: bytes };
         let value = seed
             .deserialize(&mut de)
-            .map_err(|e| e.into_runtime(SerializationOp::Decode))?;
+            .map_err(|e| e.into_runtime(|cause| RuntimeError::Decode { cause }))?;
         if !de.input.is_empty() {
-            return Err(RuntimeError::decode(SerializationCause::TrailingBytes));
+            return Err(RuntimeError::Decode {
+                cause: SerializationCause::TrailingBytes,
+            });
         }
         Ok(value)
     }
 }
 
 /// Why encoding or decoding failed. Callers see
-/// [`RuntimeError::BoundExceeded`] for a bound and
-/// [`RuntimeError::Serialization`] with its [`SerializationCause`] for
-/// everything else.
+/// [`RuntimeError::BoundExceeded`] for a bound, and
+/// [`RuntimeError::Encode`] or [`RuntimeError::Decode`] with its
+/// [`SerializationCause`] for everything else.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Error {
     /// The input ended inside a value.
@@ -109,11 +111,9 @@ enum Error {
 }
 
 impl Error {
-    // Out of line: inlined, the mapping crowds the hot decode path's
-    // registers (runtime#178).
-    #[cold]
-    #[inline(never)]
-    fn into_runtime(self, op: SerializationOp) -> RuntimeError {
+    /// A bound's error, or `way` of the cause.
+    #[inline(always)]
+    fn into_runtime(self, way: fn(SerializationCause) -> RuntimeError) -> RuntimeError {
         let cause = match self {
             Error::Bound(measure) => return RuntimeError::BoundExceeded { measure },
             Error::Truncated | Error::TooLong => SerializationCause::Truncated,
@@ -125,7 +125,7 @@ impl Error {
             Error::Type => SerializationCause::Type,
             Error::Custom => SerializationCause::Other,
         };
-        RuntimeError::Serialization { cause, op }
+        way(cause)
     }
 
     fn custom_of(message: &dyn fmt::Display) -> Self {

@@ -24,16 +24,22 @@ pub enum RuntimeError {
         op: TransportOp,
     },
 
-    /// A payload could not be encoded or decoded against its type: `cause`
-    /// says why, `op` which way.
+    /// A value this side sent couldn't be encoded against its type, for
+    /// `cause`: nothing was written.
+    ///
+    /// A code, not the format's message: the message doesn't fit the 4
+    /// bytes this type keeps to (runtime#169).
+    Encode { cause: SerializationCause },
+
+    /// A payload this side received couldn't be decoded against its type,
+    /// for `cause`.
     ///
     /// A code, not the format's message: the message, and where in the
     /// frame it failed, don't fit the 4 bytes this type keeps to
-    /// (runtime#169).
-    Serialization {
-        cause: SerializationCause,
-        op: SerializationOp,
-    },
+    /// (runtime#169). The cause is one byte, not two with the direction:
+    /// a third byte crowded the registers a decoded value comes back in,
+    /// and slowed `comline.packed@1` decoding by up to 17%.
+    Decode { cause: SerializationCause },
     
     /// The call frame was malformed.
     Envelope,
@@ -141,9 +147,8 @@ impl fmt::Display for RuntimeError {
             RuntimeError::Transport { cause, op } => {
                 write!(f, "transport failure on {}: {}", op.name(), cause.describe())
             }
-            RuntimeError::Serialization { cause, op } => {
-                write!(f, "{} failed: {}", op.name(), cause.describe())
-            }
+            RuntimeError::Encode { cause } => write!(f, "encode failed: {}", cause.describe()),
+            RuntimeError::Decode { cause } => write!(f, "decode failed: {}", cause.describe()),
             RuntimeError::Envelope => f.write_str("malformed call frame"),
             RuntimeError::Timeout => f.write_str("timed out"),
             RuntimeError::UnknownCall => f.write_str("unknown call"),
@@ -185,22 +190,6 @@ impl RuntimeError {
         RuntimeError::Transport {
             cause: TransportCause::Shut,
             op,
-        }
-    }
-
-    /// A payload that didn't decode, for `cause`.
-    pub const fn decode(cause: SerializationCause) -> Self {
-        RuntimeError::Serialization {
-            cause,
-            op: SerializationOp::Decode,
-        }
-    }
-
-    /// A value that didn't encode, for `cause`.
-    pub const fn encode(cause: SerializationCause) -> Self {
-        RuntimeError::Serialization {
-            cause,
-            op: SerializationOp::Encode,
         }
     }
 
@@ -323,9 +312,8 @@ impl HandshakeCause {
     }
 }
 
-/// Why a payload didn't encode or decode, in
-/// [`RuntimeError::Serialization`]. Each format maps its own errors onto
-/// these.
+/// Why a payload didn't encode or decode, in [`RuntimeError::Encode`] and
+/// [`RuntimeError::Decode`]. Each format maps its own errors onto these.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
 #[non_exhaustive]
@@ -397,23 +385,6 @@ impl SerializationCause {
             .into_iter()
             .find(|(words, _)| message.starts_with(words))
             .map(|(_, cause)| cause)
-    }
-}
-
-/// Which way a payload failed, in [`RuntimeError::Serialization`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[repr(u8)]
-pub enum SerializationOp {
-    Encode,
-    Decode,
-}
-
-impl SerializationOp {
-    pub fn name(self) -> &'static str {
-        match self {
-            SerializationOp::Encode => "encode",
-            SerializationOp::Decode => "decode",
-        }
     }
 }
 
@@ -491,7 +462,10 @@ mod tests {
     #[test]
     fn displays_which_way_and_why_a_payload_failed() {
         assert_eq!(
-            RuntimeError::decode(SerializationCause::Missing).to_string(),
+            RuntimeError::Decode {
+                cause: SerializationCause::Missing
+            }
+            .to_string(),
             "decode failed: a field is missing",
         );
     }

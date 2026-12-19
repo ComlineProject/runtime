@@ -210,10 +210,7 @@ fn a_failure_says_why() {
         B,
     }
     let cause = |e: RuntimeError| match e {
-        RuntimeError::Serialization {
-            cause,
-            op: SerializationOp::Decode,
-        } => cause,
+        RuntimeError::Decode { cause } => cause,
         other => panic!("{other:?}"),
     };
     assert_eq!(
@@ -238,7 +235,9 @@ fn a_failure_says_why() {
 fn decode_refuses_trailing_bytes() {
     assert_eq!(
         Packed.decode::<u16>(&[1, 0, 0]),
-        Err(RuntimeError::decode(SerializationCause::TrailingBytes))
+        Err(RuntimeError::Decode {
+            cause: SerializationCause::TrailingBytes
+        })
     );
     assert_eq!(Packed.decode::<u16>(&[1, 0]), Ok(1));
 }
@@ -253,7 +252,9 @@ fn refuses_what_it_cant_say() {
     let mut out = Vec::new();
     assert_eq!(
         Packed.encode(&Skips { a: None }, &mut out),
-        Err(RuntimeError::encode(SerializationCause::Unsupported))
+        Err(RuntimeError::Encode {
+            cause: SerializationCause::Unsupported
+        })
     );
 
     struct Unsized;
@@ -265,7 +266,9 @@ fn refuses_what_it_cant_say() {
     }
     assert_eq!(
         Packed.encode(&Unsized, &mut out),
-        Err(RuntimeError::encode(SerializationCause::Unsupported))
+        Err(RuntimeError::Encode {
+            cause: SerializationCause::Unsupported
+        })
     );
 
     #[derive(Deserialize, Debug)]
@@ -313,6 +316,8 @@ fn a_seed_decodes_with_the_type_known_at_runtime() {
     // As strict as `decode`: a byte left over is an error.
     assert_eq!(
         Packed.decode_seed(Widths(&[1, 4]), &[0x07, 0x2a, 0, 0, 0, 0]),
-        Err(RuntimeError::decode(SerializationCause::TrailingBytes))
+        Err(RuntimeError::Decode {
+            cause: SerializationCause::TrailingBytes
+        })
     );
 }

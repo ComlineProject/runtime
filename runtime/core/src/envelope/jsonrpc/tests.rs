@@ -24,14 +24,17 @@ impl WireFormat for Json {
         value: &T,
         out: &mut dyn BufMut,
     ) -> Result<(), RuntimeError> {
-        let bytes = serde_json::to_vec(value)
-            .map_err(|_| RuntimeError::encode(SerializationCause::Other))?;
+        let bytes = serde_json::to_vec(value).map_err(|_| RuntimeError::Encode {
+            cause: SerializationCause::Other,
+        })?;
         out.put_slice(&bytes);
         Ok(())
     }
 
     fn decode<'de, T: Deserialize<'de>>(&self, bytes: &'de [u8]) -> Result<T, RuntimeError> {
-        serde_json::from_slice(bytes).map_err(|_| RuntimeError::decode(SerializationCause::Other))
+        serde_json::from_slice(bytes).map_err(|_| RuntimeError::Decode {
+            cause: SerializationCause::Other,
+        })
     }
 }
 
@@ -454,7 +457,9 @@ impl WireFormat for Writes<'_> {
         Ok(())
     }
     fn decode<'de, T: Deserialize<'de>>(&self, _: &'de [u8]) -> Result<T, RuntimeError> {
-        Err(RuntimeError::decode(SerializationCause::Other))
+        Err(RuntimeError::Decode {
+            cause: SerializationCause::Other,
+        })
     }
 }
 
