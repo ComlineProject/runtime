@@ -9,6 +9,10 @@ use crate::contract::{RuntimeError, TransportOp};
 
 /// An async frame channel: a [`Stream`] of received frames (ending, or
 /// yielding an error, once the peer is gone) and a [`Sink`] to send them.
+///
+/// Like a blocking [`Transport`](crate::transport::Transport), it delivers
+/// each frame at most once: a frame received twice runs its request twice
+/// (see the [module docs](crate::transport)).
 pub trait AsyncTransport:
     Stream<Item = Result<Vec<u8>, RuntimeError>>
     + Sink<Vec<u8>, Error = RuntimeError>

@@ -6,6 +6,12 @@
 //! natively. A byte stream ([`Tcp`]) has no message boundaries, so it adds a
 //! `u32` length prefix per frame.
 //!
+//! **Each frame at most once.** A connection takes every request it
+//! receives as a new call, and doesn't check its request id against those
+//! it has seen. A transport over a medium that duplicates frames (UDP), or
+//! retransmits them, deduplicates below this trait. Losing a frame is
+//! allowed: the call it carried times out.
+//!
 //! **Frame limits.** A transport owns the limit on a frame's size
 //! ([`Transport::max_frame`]): by default
 //! [`DEFAULT_MAX_FRAME`] (16 MiB), the same in every Comline runtime, and
@@ -35,6 +41,9 @@ use crate::contract::stream::DEFAULT_MAX_FRAME;
 use crate::contract::RuntimeError;
 
 /// A duplex frame channel. One end's `send` is the other end's `recv`.
+///
+/// It delivers each frame at most once: a frame received twice runs its
+/// request twice (see the [module docs](crate::transport)).
 pub trait Transport {
     /// Send one frame.
     fn send(&mut self, frame: &[u8]) -> Result<(), RuntimeError>;
