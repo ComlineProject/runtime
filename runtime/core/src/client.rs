@@ -107,7 +107,8 @@ impl<T: Transport, W: WireFormat, F: Envelope> Client<T, W, F> {
     /// A request over the transport's [`max_frame`](Transport::max_frame) is
     /// [`RuntimeError::FrameTooLarge`], and nothing is sent. A *reply* over
     /// the limit is refused by the transport with the same error, and closes
-    /// it: the next call then returns [`RuntimeError::Transport`].
+    /// it: the next call then returns [`RuntimeError::Transport`] with
+    /// [`TransportCause::Shut`](crate::contract::TransportCause::Shut).
     pub fn call<C, P>(&mut self, call: C, params: &P) -> Result<(Outcome<'_>, &W), RuntimeError>
     where
         C: Into<Call>,

@@ -12,7 +12,8 @@ use futures_util::StreamExt;
 use crate::connection::blocking::call_index;
 use crate::connection::{Event, Extensions, State};
 use crate::contract::{
-    ConnectionEnvelope, ConnectionId, Kind, Outcome, ProtocolNumber, RuntimeError, WireFormat,
+    ConnectionEnvelope, ConnectionId, Kind, Outcome, ProtocolNumber, RuntimeError, TransportCause,
+    TransportOp, WireFormat,
 };
 
 use crate::transport::AsyncTransport;
@@ -44,7 +45,19 @@ impl<W, F> Shared<W, F> {
 pub(super) struct Calls {
     pub(super) state: State,
     pub(super) waiting: BTreeMap<u64, oneshot::Sender<OwnedOutcome>>,
-    pub(super) open: bool,
+    /// Why the connection ended, once it has.
+    pub(super) ended_by: Option<TransportCause>,
+}
+
+impl Calls {
+    /// What a call gets once the connection has ended, or its driver is
+    /// gone without saying why.
+    pub(super) fn ended(&self, op: TransportOp) -> RuntimeError {
+        RuntimeError::Transport {
+            cause: self.ended_by.unwrap_or(TransportCause::Shut),
+            op,
+        }
+    }
 }
 
 pub(super) enum Command {
@@ -159,9 +172,10 @@ where
                         return Pin::new(&mut self.transport).poll_close(cx).map(|_| Ok(()));
                     }
                 }
-                // A send that fails means the peer is gone, as a closed
-                // stream. A frame the transport refused is this side's.
-                Poll::Ready(Err(RuntimeError::Transport)) => return Poll::Ready(Ok(())),
+                // A send that finds the peer gone ends it as a closed
+                // stream does. A reset, or a frame the transport refused,
+                // is an error.
+                Poll::Ready(Err(error)) if error.is_closed() => return Poll::Ready(Ok(())),
                 Poll::Ready(Err(error)) => return Poll::Ready(Err(error)),
                 Poll::Pending => {}
             }

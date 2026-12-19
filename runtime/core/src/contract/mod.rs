@@ -27,7 +27,7 @@ pub use envelope::{
     put_varint, take_varint, Call, Call1Envelope, Call2Envelope, Call3Envelope, ConnectionEnvelope,
     Envelope, Frame, ProtocolNumber, Request, RequestCall,
 };
-pub use error::RuntimeError;
+pub use error::{RuntimeError, TransportCause, TransportOp};
 pub use handshake::HandshakeFrame;
 #[cfg(feature = "alloc")]
 pub(crate) use handshake::MAGIC as HANDSHAKE_MAGIC;

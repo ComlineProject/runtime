@@ -9,7 +9,8 @@ use serde::Serialize;
 
 use crate::connection::Extensions;
 use crate::contract::{
-    Call, Call2Envelope, ConnectionEnvelope, ConnectionId, ProtocolNumber, RuntimeError, WireFormat,
+    Call, Call2Envelope, ConnectionEnvelope, ConnectionId, ProtocolNumber, RuntimeError,
+    TransportOp, WireFormat,
 };
 
 use super::driver::{Command, Shared};
@@ -54,8 +55,8 @@ where
     ) -> Result<Option<Started<W, F>>, RuntimeError> {
         let mut frame = Vec::new();
         let mut calls = self.shared.calls.lock().unwrap();
-        if !calls.open {
-            return Err(RuntimeError::Transport);
+        if calls.ended_by.is_some() {
+            return Err(calls.ended(TransportOp::Send));
         }
         let request_id = calls.state.encode_request(
             &self.shared.envelope,
@@ -94,8 +95,10 @@ where
             .unbounded_send(Command::Frame(frame))
             .is_err()
         {
-            // The driver is gone; `waiting`'s guard cleans up.
-            return Err(RuntimeError::Transport);
+            // The driver is gone; `waiting`'s guard cleans up, and takes
+            // the lock, so it's released first.
+            let error = self.shared.calls.lock().unwrap().ended(TransportOp::Send);
+            return Err(error);
         }
         Ok(waiting)
     }
@@ -119,7 +122,8 @@ where
                 },
             };
             // A dropped sender means the connection ended.
-            let reply = reply.map_err(|_| RuntimeError::Transport)?;
+            let reply =
+                reply.map_err(|_| guard.shared.calls.lock().unwrap().ended(TransportOp::Recv))?;
             guard.done = true;
             Ok(reply)
         }

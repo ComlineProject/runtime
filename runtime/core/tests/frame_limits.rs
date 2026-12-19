@@ -21,7 +21,7 @@ use comline_runtime::client::Client;
 use comline_runtime::connection::Connection;
 use comline_runtime::contract::stream::DEFAULT_MAX_FRAME;
 use comline_runtime::contract::{
-    Call, Dispatch, Kind, Outcome, Peer, Reply, RuntimeError, WireFormat,
+    Call, Dispatch, Kind, Outcome, Peer, Reply, RuntimeError, TransportOp, WireFormat,
 };
 use comline_runtime::format::MsgPack;
 use comline_runtime::serve::Server;
@@ -149,10 +149,10 @@ fn tcp_refuses_an_oversized_prefix_at_once_then_closes() {
         (refused, next),
         (
             Err(RuntimeError::FrameTooLarge),
-            Err(RuntimeError::Transport)
+            Err(RuntimeError::shut(TransportOp::Recv))
         )
     );
-    assert_eq!(tcp.send(b"y"), Err(RuntimeError::Transport));
+    assert_eq!(tcp.send(b"y"), Err(RuntimeError::shut(TransportOp::Send)));
 
     // And the peer sees it close: an end of stream, or, where closing a
     // socket with unread bytes resets it (macOS, Windows), a reset.
@@ -423,10 +423,10 @@ mod tokio_tcp {
             (refused, next),
             (
                 Some(Err(RuntimeError::FrameTooLarge)),
-                Some(Err(RuntimeError::Transport))
+                Some(Err(RuntimeError::shut(TransportOp::Recv)))
             )
         );
-        assert_eq!(tcp.send(b"y".to_vec()).await, Err(RuntimeError::Transport));
+        assert_eq!(tcp.send(b"y".to_vec()).await, Err(RuntimeError::shut(TransportOp::Send)));
     }
 
     /// The blocking and the tokio transports, each way: a frame of exactly

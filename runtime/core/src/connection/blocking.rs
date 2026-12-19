@@ -236,13 +236,14 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Connection<T, W, F> {
     }
 
     /// Handle the peer's next frame. `Ok(true)`: one was handled;
-    /// `Ok(false)`: the transport closed. A frame over the transport's limit
+    /// `Ok(false)`: the transport closed ([`RuntimeError::is_closed`]); a
+    /// reset or other transport failure is an error. A frame over the transport's limit
     /// is [`RuntimeError::FrameTooLarge`], and the transport is closed after
     /// it.
     pub fn serve_one(&mut self) -> Result<bool, RuntimeError> {
         match self.link.transport.recv(&mut self.link.recv) {
             Ok(()) => {}
-            Err(RuntimeError::Transport) => return Ok(false),
+            Err(error) if error.is_closed() => return Ok(false),
             Err(error) => return Err(error),
         }
         self.link.handle_frame(&self.providers)?;
