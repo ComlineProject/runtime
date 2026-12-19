@@ -1,6 +1,6 @@
 {
   "runtime": "rust",
-  "commit": "6ab69948221cc0afb27c81b3da8513f0cd102251",
+  "commit": "b981792926317166421b9142218a08139b1c8c96",
   "toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
   "metric": "instructions",
   "benches": {
@@ -506,7 +506,7 @@
       "ir": 3785
     },
     "handshake/check": {
-      "ir": 19
+      "ir": 15
     },
     "handshake/decode": {
       "ir": 46
