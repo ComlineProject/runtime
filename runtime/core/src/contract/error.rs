@@ -24,8 +24,22 @@ pub enum RuntimeError {
         op: TransportOp,
     },
 
-    /// A payload could not be encoded or decoded against its type.
-    Serialization,
+    /// A value this side sent couldn't be encoded against its type, for
+    /// `cause`: nothing was written.
+    ///
+    /// A code, not the format's message: the message doesn't fit the 4
+    /// bytes this type keeps to (runtime#169).
+    Encode { cause: SerializationCause },
+
+    /// A payload this side received couldn't be decoded against its type,
+    /// for `cause`.
+    ///
+    /// A code, not the format's message: the message, and where in the
+    /// frame it failed, don't fit the 4 bytes this type keeps to
+    /// (runtime#169). The cause is one byte, not two with the direction:
+    /// a third byte crowded the registers a decoded value comes back in,
+    /// and slowed `comline.packed@1` decoding by up to 17%.
+    Decode { cause: SerializationCause },
     
     /// The call frame was malformed.
     Envelope,
@@ -133,7 +147,8 @@ impl fmt::Display for RuntimeError {
             RuntimeError::Transport { cause, op } => {
                 write!(f, "transport failure on {}: {}", op.name(), cause.describe())
             }
-            RuntimeError::Serialization => f.write_str("serialization failure"),
+            RuntimeError::Encode { cause } => write!(f, "encode failed: {}", cause.describe()),
+            RuntimeError::Decode { cause } => write!(f, "decode failed: {}", cause.describe()),
             RuntimeError::Envelope => f.write_str("malformed call frame"),
             RuntimeError::Timeout => f.write_str("timed out"),
             RuntimeError::UnknownCall => f.write_str("unknown call"),
@@ -297,6 +312,82 @@ impl HandshakeCause {
     }
 }
 
+/// Why a payload didn't encode or decode, in [`RuntimeError::Encode`] and
+/// [`RuntimeError::Decode`]. Each format maps its own errors onto these.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
+#[non_exhaustive]
+pub enum SerializationCause {
+    /// The input ended inside a value, or declared a length longer than
+    /// what was left.
+    Truncated,
+    /// Bytes that aren't the format: a syntax error, a tag or marker it
+    /// doesn't have, a number not in its form.
+    Malformed,
+    /// Well-formed, but not the type expected: another type, a value or
+    /// length out of its range.
+    Type,
+    /// A struct without one of its fields.
+    Missing,
+    /// A variant or a field this side's type doesn't have, as from a newer
+    /// schema.
+    Unknown,
+    /// A string that isn't UTF-8.
+    Utf8,
+    /// Bytes left over after the value.
+    TrailingBytes,
+    /// A value the format can't express, such as a map with keys JSON
+    /// can't write.
+    Unsupported,
+    /// Anything else, such as a message from the type's own `Serialize` or
+    /// `Deserialize`.
+    Other,
+}
+
+impl SerializationCause {
+    fn describe(self) -> &'static str {
+        match self {
+            SerializationCause::Truncated => "the input ended inside a value",
+            SerializationCause::Malformed => "malformed input",
+            SerializationCause::Type => "not the type expected",
+            SerializationCause::Missing => "a field is missing",
+            SerializationCause::Unknown => "an unknown variant or field",
+            SerializationCause::Utf8 => "a string that isn't UTF-8",
+            SerializationCause::TrailingBytes => "bytes left after the value",
+            SerializationCause::Unsupported => "a value the format can't express",
+            SerializationCause::Other => "the value refused itself",
+        }
+    }
+
+    /// The cause a `serde` error message names, from the words `serde`
+    /// itself, `serde_json` and `rmp-serde` start it with; `None` for any
+    /// other message.
+    pub(crate) fn of_message(message: &str) -> Option<Self> {
+        const WORDS: [(&str, SerializationCause); 11] = [
+            ("invalid type", SerializationCause::Type),
+            ("invalid value", SerializationCause::Type),
+            ("invalid length", SerializationCause::Type),
+            ("missing field", SerializationCause::Missing),
+            ("unknown variant", SerializationCause::Unknown),
+            ("unknown field", SerializationCause::Unknown),
+            ("duplicate field", SerializationCause::Malformed),
+            ("trailing characters", SerializationCause::TrailingBytes),
+            ("invalid unicode code point", SerializationCause::Utf8),
+            ("key must be a string", SerializationCause::Unsupported),
+            ("recursion limit exceeded", SerializationCause::Malformed),
+        ];
+        // A positional format names a variant by index, and `serde`'s
+        // derive refuses one past the last as an invalid value.
+        if message.starts_with("invalid value") && message.contains("expected variant index") {
+            return Some(SerializationCause::Unknown);
+        }
+        WORDS
+            .into_iter()
+            .find(|(words, _)| message.starts_with(words))
+            .map(|(_, cause)| cause)
+    }
+}
+
 /// What a transport was doing when it failed, in
 /// [`RuntimeError::Transport`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -340,6 +431,43 @@ mod tests {
         let reset = RuntimeError::io(TransportOp::Recv, &Error::from(ErrorKind::ConnectionReset));
         assert!(!reset.is_closed());
         assert!(!RuntimeError::Timeout.is_closed());
+    }
+
+    #[test]
+    fn serde_messages_map_to_causes() {
+        let cause = SerializationCause::of_message;
+        assert_eq!(
+            cause("missing field `name`"),
+            Some(SerializationCause::Missing)
+        );
+        assert_eq!(
+            cause("invalid type: string \"a\", expected u32 at line 1 column 3"),
+            Some(SerializationCause::Type)
+        );
+        assert_eq!(
+            cause("unknown variant `C`, expected `A` or `B`"),
+            Some(SerializationCause::Unknown)
+        );
+        assert_eq!(
+            cause("invalid value: integer `5`, expected variant index 0 <= i < 2"),
+            Some(SerializationCause::Unknown)
+        );
+        assert_eq!(
+            cause("trailing characters at line 1 column 5"),
+            Some(SerializationCause::TrailingBytes)
+        );
+        assert_eq!(cause("the type's own words"), None);
+    }
+
+    #[test]
+    fn displays_which_way_and_why_a_payload_failed() {
+        assert_eq!(
+            RuntimeError::Decode {
+                cause: SerializationCause::Missing
+            }
+            .to_string(),
+            "decode failed: a field is missing",
+        );
     }
 
     #[test]

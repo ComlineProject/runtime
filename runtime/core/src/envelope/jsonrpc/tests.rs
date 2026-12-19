@@ -4,6 +4,7 @@ use alloc::vec::Vec;
 use core::str;
 
 use super::*;
+use crate::contract::SerializationCause;
 #[cfg(feature = "std")]
 use crate::format::Json;
 
@@ -23,13 +24,17 @@ impl WireFormat for Json {
         value: &T,
         out: &mut dyn BufMut,
     ) -> Result<(), RuntimeError> {
-        let bytes = serde_json::to_vec(value).map_err(|_| RuntimeError::Serialization)?;
+        let bytes = serde_json::to_vec(value).map_err(|_| RuntimeError::Encode {
+            cause: SerializationCause::Other,
+        })?;
         out.put_slice(&bytes);
         Ok(())
     }
 
     fn decode<'de, T: Deserialize<'de>>(&self, bytes: &'de [u8]) -> Result<T, RuntimeError> {
-        serde_json::from_slice(bytes).map_err(|_| RuntimeError::Serialization)
+        serde_json::from_slice(bytes).map_err(|_| RuntimeError::Decode {
+            cause: SerializationCause::Other,
+        })
     }
 }
 
@@ -452,7 +457,9 @@ impl WireFormat for Writes<'_> {
         Ok(())
     }
     fn decode<'de, T: Deserialize<'de>>(&self, _: &'de [u8]) -> Result<T, RuntimeError> {
-        Err(RuntimeError::Serialization)
+        Err(RuntimeError::Decode {
+            cause: SerializationCause::Other,
+        })
     }
 }
 

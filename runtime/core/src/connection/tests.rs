@@ -3,7 +3,9 @@ use alloc::vec::Vec;
 
 use serde::Serialize;
 
-use crate::contract::{Call, Call2Envelope, ConnectionEnvelope, Outcome, RuntimeError, WireFormat};
+use crate::contract::{
+    Call, Call2Envelope, ConnectionEnvelope, Outcome, RuntimeError, SerializationCause, WireFormat,
+};
 
 #[test]
 fn a_reply_must_answer_the_innermost_waiting_call() {
@@ -141,6 +143,8 @@ impl WireFormat for Unit {
         Ok(())
     }
     fn decode<'de, T: serde::Deserialize<'de>>(&self, _: &'de [u8]) -> Result<T, RuntimeError> {
-        Err(RuntimeError::Serialization)
+        Err(RuntimeError::Decode {
+            cause: SerializationCause::Other,
+        })
     }
 }
