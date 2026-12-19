@@ -1,4 +1,4 @@
-use std::io::{ErrorKind, Read, Write};
+use std::io::{self, ErrorKind, Read, Write};
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 
 use super::{Duration, Transport, Vec};
@@ -21,6 +21,10 @@ use crate::handshake::DEFAULT_HANDSHAKE_TIMEOUT;
 ///   shuts the socket down, and every later call returns
 ///   [`RuntimeError::Transport`] with [`TransportCause::Shut`].
 ///
+/// A [`recv_timeout`](Transport::recv_timeout) that times out part-way
+/// through a frame keeps what it read, and the next receive picks the
+/// frame up where it stopped: a timed-out call leaves the stream in step.
+///
 /// A handshake over it has [`DEFAULT_HANDSHAKE_TIMEOUT`] in all
 /// ([`with_handshake_timeout`](Self::with_handshake_timeout) sets another,
 /// or none), after which it is [`RuntimeError::Timeout`]: a peer on the
@@ -29,6 +33,12 @@ use crate::handshake::DEFAULT_HANDSHAKE_TIMEOUT;
 pub struct Tcp {
     stream: TcpStream,
     len: [u8; PREFIX_LEN],
+    /// How much of the frame being received has been read, prefix
+    /// included: past [`PREFIX_LEN`], `partial` holds its body.
+    got: usize,
+    /// A frame's body, sized to its length, read up to `got` when a
+    /// timeout interrupted it.
+    partial: Vec<u8>,
     max_frame: usize,
     handshake_timeout: Option<Duration>,
     closed: bool,
@@ -40,6 +50,8 @@ impl Tcp {
         Self {
             stream,
             len: [0; PREFIX_LEN],
+            got: 0,
+            partial: Vec::new(),
             max_frame: DEFAULT_MAX_FRAME,
             handshake_timeout: Some(DEFAULT_HANDSHAKE_TIMEOUT),
             closed: false,
@@ -145,21 +157,20 @@ impl Transport for Tcp {
 
     fn recv(&mut self, buf: &mut Vec<u8>) -> Result<(), RuntimeError> {
         self.open(TransportOp::Recv)?;
-        self.stream
-            .read_exact(&mut self.len)
-            .map_err(|e| RuntimeError::io(TransportOp::Recv, &e))?;
-        let len = self.frame_len()?;
-        buf.clear();
-        buf.resize(len, 0);
-        self.stream
-            .read_exact(buf)
-            .map_err(|e| RuntimeError::io(TransportOp::Recv, &e))
+        if self.recv_within(buf)? {
+            Ok(())
+        } else {
+            // Only a read timeout set on the stream itself gets here.
+            Err(RuntimeError::io(
+                TransportOp::Recv,
+                &io::Error::from(ErrorKind::TimedOut),
+            ))
+        }
     }
 
-    /// Best-effort: sets a read timeout for the length-prefix and body
-    /// reads, then clears it. A timeout part-way through a frame leaves the
-    /// stream desynced — treat a timed-out call as fatal to the connection
-    /// and drop the [`Tcp`].
+    /// Sets a read timeout for the length-prefix and body reads, then
+    /// clears it. A timeout part-way through a frame keeps what was read,
+    /// for the next receive to resume.
     fn recv_timeout(&mut self, buf: &mut Vec<u8>, timeout: Duration) -> Result<bool, RuntimeError> {
         self.open(TransportOp::Recv)?;
         self.stream
@@ -180,23 +191,50 @@ impl Transport for Tcp {
 }
 
 impl Tcp {
+    /// Read the rest of the frame being received into `buf`: `Ok(false)`
+    /// if the stream's read timeout passed first. `read_exact` won't do,
+    /// as it doesn't say how much it read before the timeout.
     fn recv_within(&mut self, buf: &mut Vec<u8>) -> Result<bool, RuntimeError> {
-        let timed_out =
-            |e: &std::io::Error| matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut);
-        if let Err(e) = self.stream.read_exact(&mut self.len) {
-            return if timed_out(&e) {
-                Ok(false)
-            } else {
-                Err(RuntimeError::io(TransportOp::Recv, &e))
-            };
+        if self.got < PREFIX_LEN {
+            while self.got < PREFIX_LEN {
+                match read(&mut self.stream, &mut self.len[self.got..])? {
+                    Some(n) => self.got += n,
+                    None => return Ok(false),
+                }
+            }
+            let len = self.frame_len()?;
+            buf.clear();
+            buf.resize(len, 0);
+        } else {
+            // The body a timeout interrupted.
+            core::mem::swap(buf, &mut self.partial);
         }
-        let len = self.frame_len()?;
-        buf.clear();
-        buf.resize(len, 0);
-        match self.stream.read_exact(buf) {
-            Ok(()) => Ok(true),
-            Err(e) if timed_out(&e) => Ok(false),
-            Err(e) => Err(RuntimeError::io(TransportOp::Recv, &e)),
+        while self.got - PREFIX_LEN < buf.len() {
+            match read(&mut self.stream, &mut buf[self.got - PREFIX_LEN..])? {
+                Some(n) => self.got += n,
+                None => {
+                    core::mem::swap(buf, &mut self.partial);
+                    return Ok(false);
+                }
+            }
+        }
+        self.got = 0;
+        Ok(true)
+    }
+}
+
+/// One read into `into`: how many bytes, or `None` when the read timeout
+/// passed. The stream ending is [`RuntimeError::closed`].
+fn read(stream: &mut TcpStream, into: &mut [u8]) -> Result<Option<usize>, RuntimeError> {
+    loop {
+        match stream.read(into) {
+            Ok(0) => return Err(RuntimeError::closed(TransportOp::Recv)),
+            Ok(n) => return Ok(Some(n)),
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                return Ok(None)
+            }
+            Err(e) => return Err(RuntimeError::io(TransportOp::Recv, &e)),
         }
     }
 }
