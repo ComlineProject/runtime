@@ -47,6 +47,9 @@ pub trait Transport {
 
     /// Receive the next frame, waiting at most `timeout`. `Ok(true)` — a
     /// frame was read into `buf`; `Ok(false)` — the timeout elapsed first.
+    /// A timeout part-way through a frame keeps what was read, so the next
+    /// receive resumes it: the stream stays in step, and the connection
+    /// survives a timed-out call.
     ///
     /// The default **blocks**, ignoring `timeout` — a transport with no clock
     /// still works, it just can't honour a per-call deadline. `std` transports
