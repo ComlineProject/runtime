@@ -78,7 +78,7 @@ pub(crate) fn status_of(error: RuntimeError) -> comline_status {
         RuntimeError::Refused { .. } => COMLINE_ERR_REFUSED,
         RuntimeError::Unavailable => COMLINE_ERR_UNAVAILABLE,
         RuntimeError::Transport { .. }
-        | RuntimeError::Serialization
+        | RuntimeError::Serialization { .. }
         | RuntimeError::Timeout
         | RuntimeError::UnknownCall
         | RuntimeError::Remote { .. }

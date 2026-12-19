@@ -6,7 +6,7 @@ fn a_message_reads_back() {
         let b = BoundExceeded::new(measure, 32);
         let mut head = MessageHead::default();
         fmt::write(&mut head, format_args!("{b} at line 1 column 9")).unwrap();
-        assert_eq!(MessageHead::of(&b), Some(b));
+        assert_eq!(MessageHead::read(&b).bound(), Some(b));
         assert_eq!(
             BoundExceeded::from_message(core::str::from_utf8(&head.buf[..head.len]).unwrap()),
             Some(b)
@@ -39,7 +39,7 @@ fn utf8_is_checked_and_counted() {
     );
     assert_eq!(
         chars_from_utf8(&[0xff], 3),
-        Err(RuntimeError::Serialization)
+        Err(RuntimeError::decode(SerializationCause::Utf8))
     );
 }
 
@@ -49,10 +49,11 @@ fn a_single_char_is_strict_utf8() {
     assert_eq!(char_from_utf8("é".as_bytes()), Ok(('é', 2)));
     assert_eq!(char_from_utf8("€".as_bytes()), Ok(('€', 3)));
     assert_eq!(char_from_utf8("😀x".as_bytes()), Ok(('😀', 4)));
+    let truncated = Err(RuntimeError::decode(SerializationCause::Truncated));
+    assert_eq!(char_from_utf8(&[]), truncated);
+    assert_eq!(char_from_utf8(&[0xc3]), truncated);
     for bad in [
-        &[][..],
-        &[0x80],                   // a continuation byte
-        &[0xc3],                   // truncated
+        &[0x80][..],               // a continuation byte
         &[0xc0, 0x80],             // overlong
         &[0xed, 0xa0, 0x80],       // a surrogate
         &[0xf4, 0x90, 0x80, 0x80], // past U+10FFFF
@@ -60,7 +61,7 @@ fn a_single_char_is_strict_utf8() {
     ] {
         assert_eq!(
             char_from_utf8(bad),
-            Err(RuntimeError::Serialization),
+            Err(RuntimeError::decode(SerializationCause::Utf8)),
             "{bad:x?}"
         );
     }

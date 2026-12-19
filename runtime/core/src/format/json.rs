@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::shape::{Shaped, StructShape};
 use super::BufWriter;
-use crate::contract::{BufMut, RuntimeError, WireFormat};
+use crate::contract::{BufMut, RuntimeError, SerializationCause, SerializationOp, WireFormat};
 
 /// [`WireFormat`] over JSON (`serde_json`). Verbose next to MessagePack, but
 /// the pairing for [`JsonRpcEnvelope`](crate::envelope::JsonRpcEnvelope) and handy
@@ -23,7 +23,8 @@ impl WireFormat for Json {
         value: &T,
         out: &mut dyn BufMut,
     ) -> Result<(), RuntimeError> {
-        serde_json::to_writer(BufWriter(out), value).map_err(|e| crate::bounds::error_of(&e))
+        serde_json::to_writer(BufWriter(out), value)
+            .map_err(|e| error_of(&e, SerializationOp::Encode))
     }
 
     fn decode<'de, T: Deserialize<'de>>(&self, bytes: &'de [u8]) -> Result<T, RuntimeError> {
@@ -46,10 +47,23 @@ impl Json {
         // A struct only by name (runtime#74).
         let value = seed
             .deserialize(Shaped { de: &mut de, shape: StructShape::Map })
-            .map_err(|e| crate::bounds::error_of(&e))?;
-        de.end().map_err(|e| crate::bounds::error_of(&e))?;
+            .map_err(|e| error_of(&e, SerializationOp::Decode))?;
+        de.end()
+            .map_err(|e| error_of(&e, SerializationOp::Decode))?;
         Ok(value)
     }
+}
+
+/// The [`RuntimeError`] for a `serde_json` error: what its message names,
+/// else what its category says.
+fn error_of(error: &serde_json::Error, op: SerializationOp) -> RuntimeError {
+    use serde_json::error::Category;
+    let otherwise = match error.classify() {
+        Category::Eof => SerializationCause::Truncated,
+        Category::Syntax => SerializationCause::Malformed,
+        Category::Data | Category::Io => SerializationCause::Other,
+    };
+    crate::bounds::error_of(error, op, otherwise)
 }
 
 #[cfg(test)]
@@ -84,10 +98,56 @@ mod tests {
         assert_eq!(Json.decode::<f64>(&buf).map(f64::to_bits), Ok(x.to_bits()));
     }
 
+    /// `serde`'s own words come through as the cause.
+    #[test]
+    fn a_failure_says_why() {
+        #[derive(Deserialize, Debug)]
+        #[allow(dead_code)]
+        struct Named {
+            name: u32,
+        }
+        #[derive(Deserialize, Debug)]
+        #[allow(dead_code)]
+        enum Two {
+            A,
+            B,
+        }
+        let cause = |e: RuntimeError| match e {
+            RuntimeError::Serialization {
+                cause,
+                op: SerializationOp::Decode,
+            } => cause,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            cause(Json.decode::<Named>(b"{}").unwrap_err()),
+            SerializationCause::Missing
+        );
+        assert_eq!(
+            cause(Json.decode::<Two>(br#""C""#).unwrap_err()),
+            SerializationCause::Unknown
+        );
+        assert_eq!(
+            cause(Json.decode::<u32>(br#""a""#).unwrap_err()),
+            SerializationCause::Type
+        );
+        assert_eq!(
+            cause(Json.decode::<&str>(b"\"\xff\"").unwrap_err()),
+            SerializationCause::Utf8
+        );
+
+        let mut out = Vec::new();
+        let keyed: std::collections::BTreeMap<(u8, u8), u8> = [((1, 2), 3)].into();
+        assert_eq!(
+            Json.encode(&keyed, &mut out),
+            Err(RuntimeError::encode(SerializationCause::Unsupported))
+        );
+    }
+
     #[test]
     fn garbage_is_a_serialization_error() {
         let err = Json.decode::<u32>(b"not json").unwrap_err();
-        assert_eq!(err, RuntimeError::Serialization);
+        assert_eq!(err, RuntimeError::decode(SerializationCause::Malformed));
     }
 
     #[derive(Serialize, Deserialize, PartialEq, Debug)]
@@ -172,8 +232,12 @@ mod tests {
         let truncated = &buf[..buf.len() - 1];
         let mut trailing = buf.clone();
         trailing.extend_from_slice(b" 1");
-        for bad in [garbage, truncated, &trailing] {
-            assert_eq!(same_both_ways(&Json, bad), Err(RuntimeError::Serialization));
+        for (bad, cause) in [
+            (garbage, SerializationCause::Malformed),
+            (truncated, SerializationCause::Truncated),
+            (&trailing, SerializationCause::TrailingBytes),
+        ] {
+            assert_eq!(same_both_ways(&Json, bad), Err(RuntimeError::decode(cause)));
         }
 
         // As in `serde_json::from_slice`, trailing whitespace is fine.
@@ -188,11 +252,11 @@ mod tests {
         assert_eq!(Json.decode_seed(Width(4), b"300"), Ok(300));
         assert_eq!(
             Json.decode_seed(Width(1), b"300"),
-            Err(RuntimeError::Serialization)
+            Err(RuntimeError::decode(SerializationCause::Type))
         );
         assert_eq!(
             Json.decode_seed(Width(4), b"300 1"),
-            Err(RuntimeError::Serialization)
+            Err(RuntimeError::decode(SerializationCause::TrailingBytes))
         );
     }
 }

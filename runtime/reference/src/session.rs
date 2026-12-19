@@ -19,7 +19,7 @@ use serde_json::{json, Map, Value as Json};
 use comline_runtime::connection::{Event, State};
 use comline_runtime::contract::{
     BufMut, Call, Call2Envelope, ConnectionEnvelope, Outcome, ProtocolNumber, RequestCall,
-    RuntimeError, WireFormat, ENVELOPE_CALL2, ENVELOPE_JSONRPC,
+    RuntimeError, SerializationCause, WireFormat, ENVELOPE_CALL2, ENVELOPE_JSONRPC,
 };
 use comline_runtime::envelope::JsonRpcEnvelope;
 use comline_runtime_conformance::{decimal, Hex, Reply};
@@ -184,7 +184,7 @@ fn event_json(event: Event<'_>) -> Json {
 fn error_name(error: RuntimeError) -> &'static str {
     match error {
         RuntimeError::Transport { .. } => "transport",
-        RuntimeError::Serialization => "serialization",
+        RuntimeError::Serialization { .. } => "serialization",
         RuntimeError::Envelope => "envelope",
         RuntimeError::Timeout => "timeout",
         RuntimeError::UnknownCall => "unknown_call",
@@ -220,7 +220,7 @@ impl WireFormat for Preencoded<'_> {
     }
 
     fn decode<'de, T: Deserialize<'de>>(&self, _: &'de [u8]) -> Result<T, RuntimeError> {
-        Err(RuntimeError::Serialization)
+        Err(RuntimeError::decode(SerializationCause::Other))
     }
 }
 

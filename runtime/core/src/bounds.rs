@@ -36,7 +36,7 @@ use serde::de::{self, DeserializeSeed, IgnoredAny, SeqAccess, Visitor};
 use serde::ser::{self, SerializeSeq};
 use serde::{Deserializer, Serialize, Serializer};
 
-use crate::contract::RuntimeError;
+use crate::contract::{RuntimeError, SerializationCause, SerializationOp};
 
 /// What a bound limits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -118,16 +118,28 @@ impl From<BoundExceeded> for RuntimeError {
     }
 }
 
-/// The [`RuntimeError`] for a format's `serde` error: a bound's, or
-/// [`RuntimeError::Serialization`] for anything else. Reads only the head of
-/// the message, with no allocation.
+/// The [`RuntimeError`] for a format's `serde` error, failing `op`: a
+/// bound's, the cause its message names, or `otherwise`, which the format
+/// reads off its own error type. Reads only the head of the message, with
+/// no allocation.
 #[allow(dead_code)] // `no_std` builds have no `serde` formats with their own errors.
-pub(crate) fn error_of(error: &dyn fmt::Display) -> RuntimeError {
-    MessageHead::of(error).map_or(RuntimeError::Serialization, Into::into)
+pub(crate) fn error_of(
+    error: &dyn fmt::Display,
+    op: SerializationOp,
+    otherwise: SerializationCause,
+) -> RuntimeError {
+    let head = MessageHead::read(error);
+    match head.bound() {
+        Some(bound) => bound.into(),
+        None => RuntimeError::Serialization {
+            cause: head.cause().unwrap_or(otherwise),
+            op,
+        },
+    }
 }
 
 /// A `fmt::Write` keeping only the first bytes written: enough of a `serde`
-/// error's message to recognise a bound, with no allocation.
+/// error's message to recognise a bound or a cause, with no allocation.
 pub(crate) struct MessageHead {
     buf: [u8; 128],
     len: usize,
@@ -143,10 +155,25 @@ impl Default for MessageHead {
 }
 
 impl MessageHead {
-    pub(crate) fn of(message: &dyn fmt::Display) -> Option<BoundExceeded> {
+    pub(crate) fn read(message: &dyn fmt::Display) -> Self {
         let mut head = MessageHead::default();
         let _ = fmt::write(&mut head, format_args!("{message}"));
-        BoundExceeded::from_message(core::str::from_utf8(&head.buf[..head.len]).ok()?)
+        head
+    }
+
+    fn text(&self) -> &str {
+        // Cut at a character boundary as written, so always UTF-8.
+        core::str::from_utf8(&self.buf[..self.len]).unwrap_or("")
+    }
+
+    /// The bound the message reports, if it is one.
+    pub(crate) fn bound(&self) -> Option<BoundExceeded> {
+        BoundExceeded::from_message(self.text())
+    }
+
+    /// The cause the message names, if it starts with `serde`'s words.
+    pub(crate) fn cause(&self) -> Option<SerializationCause> {
+        SerializationCause::of_message(self.text())
     }
 }
 
@@ -199,13 +226,14 @@ pub fn check_chars(s: &str, max: u32) -> Result<(), BoundExceeded> {
 
 /// The strict UTF-8 check with a maximum: `bytes` as a string of at most
 /// `max` characters. A byte length above 4 × `max` is refused before reading
-/// any of it; invalid UTF-8 is [`RuntimeError::Serialization`], as every
+/// any of it; invalid UTF-8 is [`SerializationCause::Utf8`], as every
 /// format reports it.
 pub fn chars_from_utf8(bytes: &[u8], max: u32) -> Result<&str, RuntimeError> {
     if bytes.len() as u64 > u64::from(max) * 4 {
         return Err(BoundExceeded::new(Measure::Chars, max).into());
     }
-    let s = core::str::from_utf8(bytes).map_err(|_| RuntimeError::Serialization)?;
+    let s =
+        core::str::from_utf8(bytes).map_err(|_| RuntimeError::decode(SerializationCause::Utf8))?;
     check_chars(s, max)?;
     Ok(s)
 }
@@ -228,11 +256,13 @@ pub fn utf8_width(first: u8) -> Option<usize> {
 /// the one character at the start of `bytes`, and how many bytes it took.
 /// Strict: an overlong form, a surrogate or a truncated character is refused.
 pub fn char_from_utf8(bytes: &[u8]) -> Result<(char, usize), RuntimeError> {
-    let first = *bytes.first().ok_or(RuntimeError::Serialization)?;
-    let width = utf8_width(first).ok_or(RuntimeError::Serialization)?;
-    let encoded = bytes.get(..width).ok_or(RuntimeError::Serialization)?;
-    let s = core::str::from_utf8(encoded).map_err(|_| RuntimeError::Serialization)?;
-    let c = s.chars().next().ok_or(RuntimeError::Serialization)?;
+    let truncated = RuntimeError::decode(SerializationCause::Truncated);
+    let utf8 = RuntimeError::decode(SerializationCause::Utf8);
+    let first = *bytes.first().ok_or(truncated)?;
+    let width = utf8_width(first).ok_or(utf8)?;
+    let encoded = bytes.get(..width).ok_or(truncated)?;
+    let s = core::str::from_utf8(encoded).map_err(|_| utf8)?;
+    let c = s.chars().next().ok_or(utf8)?;
     Ok((c, width))
 }
 

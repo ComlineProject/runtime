@@ -5,6 +5,7 @@ use core::str;
 
 use super::*;
 #[cfg(feature = "std")]
+use crate::contract::SerializationCause;
 use crate::format::Json;
 
 /// Without `std` there is no [`crate::format::Json`]: a stand-in that
@@ -23,13 +24,14 @@ impl WireFormat for Json {
         value: &T,
         out: &mut dyn BufMut,
     ) -> Result<(), RuntimeError> {
-        let bytes = serde_json::to_vec(value).map_err(|_| RuntimeError::Serialization)?;
+        let bytes = serde_json::to_vec(value)
+            .map_err(|_| RuntimeError::encode(SerializationCause::Other))?;
         out.put_slice(&bytes);
         Ok(())
     }
 
     fn decode<'de, T: Deserialize<'de>>(&self, bytes: &'de [u8]) -> Result<T, RuntimeError> {
-        serde_json::from_slice(bytes).map_err(|_| RuntimeError::Serialization)
+        serde_json::from_slice(bytes).map_err(|_| RuntimeError::decode(SerializationCause::Other))
     }
 }
 
@@ -452,7 +454,7 @@ impl WireFormat for Writes<'_> {
         Ok(())
     }
     fn decode<'de, T: Deserialize<'de>>(&self, _: &'de [u8]) -> Result<T, RuntimeError> {
-        Err(RuntimeError::Serialization)
+        Err(RuntimeError::decode(SerializationCause::Other))
     }
 }
 

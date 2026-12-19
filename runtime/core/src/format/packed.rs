@@ -26,7 +26,7 @@ use serde::ser::{self, Serialize};
 use serde::Deserialize;
 
 use crate::bounds::{Measure, MessageHead};
-use crate::contract::{BufMut, RuntimeError, WireFormat};
+use crate::contract::{BufMut, RuntimeError, SerializationCause, SerializationOp, WireFormat};
 
 /// [`WireFormat`] for `comline.packed@1`: the smallest and fastest of the formats,
 /// for peers that share the schema. Positional, like
@@ -46,7 +46,7 @@ impl WireFormat for Packed {
     ) -> Result<(), RuntimeError> {
         value
             .serialize(&mut Serializer { out })
-            .map_err(Error::into_runtime)
+            .map_err(|e| e.into_runtime(SerializationOp::Encode))
     }
 
     fn decode<'de, T: Deserialize<'de>>(&self, bytes: &'de [u8]) -> Result<T, RuntimeError> {
@@ -65,9 +65,11 @@ impl Packed {
         bytes: &'de [u8],
     ) -> Result<S::Value, RuntimeError> {
         let mut de = Deserializer { input: bytes };
-        let value = seed.deserialize(&mut de).map_err(Error::into_runtime)?;
+        let value = seed
+            .deserialize(&mut de)
+            .map_err(|e| e.into_runtime(SerializationOp::Decode))?;
         if !de.input.is_empty() {
-            return Err(RuntimeError::Serialization);
+            return Err(RuntimeError::decode(SerializationCause::TrailingBytes));
         }
         Ok(value)
     }
@@ -75,8 +77,8 @@ impl Packed {
 
 /// Why encoding or decoding failed. Callers see
 /// [`RuntimeError::BoundExceeded`] for a bound and
-/// [`RuntimeError::Serialization`] for everything else; the reason is for
-/// this module's tests.
+/// [`RuntimeError::Serialization`] with its [`SerializationCause`] for
+/// everything else.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Error {
     /// The input ended inside a value.
@@ -92,7 +94,13 @@ enum Error {
     /// Something `comline.packed@1` can't say: a sequence of unknown length, a
     /// skipped field, a self-describing read.
     Unsupported,
-    /// A message from the value's own `Serialize` or `Deserialize`.
+    /// A struct without one of its fields, from `serde`'s words.
+    Missing,
+    /// A variant or field the type doesn't have, from `serde`'s words.
+    Unknown,
+    /// Not the type expected, from `serde`'s words.
+    Type,
+    /// Any other message from the value's own `Serialize` or `Deserialize`.
     Custom,
     /// A value over its type's bound, from [`crate::bounds`]. Only the
     /// measure: with the maximum too, this error would take 8 bytes instead
@@ -101,15 +109,32 @@ enum Error {
 }
 
 impl Error {
-    fn into_runtime(self) -> RuntimeError {
-        match self {
-            Error::Bound(measure) => RuntimeError::BoundExceeded { measure },
-            _ => RuntimeError::Serialization,
-        }
+    fn into_runtime(self, op: SerializationOp) -> RuntimeError {
+        let cause = match self {
+            Error::Bound(measure) => return RuntimeError::BoundExceeded { measure },
+            Error::Truncated | Error::TooLong => SerializationCause::Truncated,
+            Error::BadTag | Error::BadVarint => SerializationCause::Malformed,
+            Error::BadUtf8 => SerializationCause::Utf8,
+            Error::Unsupported => SerializationCause::Unsupported,
+            Error::Missing => SerializationCause::Missing,
+            Error::Unknown => SerializationCause::Unknown,
+            Error::Type => SerializationCause::Type,
+            Error::Custom => SerializationCause::Other,
+        };
+        RuntimeError::Serialization { cause, op }
     }
 
     fn custom_of(message: &dyn fmt::Display) -> Self {
-        MessageHead::of(message).map_or(Error::Custom, |b| Error::Bound(b.measure))
+        let head = MessageHead::read(message);
+        if let Some(bound) = head.bound() {
+            return Error::Bound(bound.measure);
+        }
+        match head.cause() {
+            Some(SerializationCause::Missing) => Error::Missing,
+            Some(SerializationCause::Unknown) => Error::Unknown,
+            Some(SerializationCause::Type) => Error::Type,
+            _ => Error::Custom,
+        }
     }
 }
 
@@ -122,6 +147,9 @@ impl fmt::Display for Error {
             Error::TooLong => "a length larger than the bytes left",
             Error::BadUtf8 => "a string that isn't UTF-8",
             Error::Unsupported => "a shape comline.packed@1 can't encode",
+            Error::Missing => "a struct without one of its fields",
+            Error::Unknown => "a variant or field the type doesn't have",
+            Error::Type => "not the type expected",
             Error::Custom => "the value refused itself",
             Error::Bound(Measure::Chars) => "more characters than the type allows",
             Error::Bound(Measure::Items) => "more items than the type allows",
