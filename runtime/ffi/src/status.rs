@@ -76,7 +76,7 @@ pub(crate) fn status_of(error: RuntimeError) -> comline_status {
         RuntimeError::BufferTooSmall => COMLINE_BUFFER_TOO_SMALL,
         RuntimeError::PeerRefused => COMLINE_ERR_PEER_REFUSED,
         RuntimeError::Refused { .. } => COMLINE_ERR_REFUSED,
-        RuntimeError::Unavailable => COMLINE_ERR_UNAVAILABLE,
+        RuntimeError::Unavailable { .. } => COMLINE_ERR_UNAVAILABLE,
         RuntimeError::Transport { .. }
         | RuntimeError::Encode { .. }
         | RuntimeError::Decode { .. }

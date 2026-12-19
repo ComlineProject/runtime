@@ -17,7 +17,7 @@ use alloc::vec::Vec;
 
 use serde::{Deserialize, Serialize};
 
-use crate::contract::{Reason, RuntimeError};
+use crate::contract::{Reason, RuntimeError, UnavailableCause};
 
 /// A 128-bit hash: the first 16 bytes of core's blake3 shape and parameter
 /// hashes. Hex in JSON.
@@ -178,22 +178,31 @@ pub struct Negotiated {
 
 impl Negotiated {
     /// Whether this end may call `function` of `protocol`: `Ok` to send it,
-    /// or [`RuntimeError::Unavailable`] when the peer lacks the function or
-    /// the protocol was refused. Generated code calls this before it writes
-    /// a request, so a call the peer can't take never reaches the wire.
+    /// or [`RuntimeError::Unavailable`] when the peer lacks the function,
+    /// this end didn't list the protocol, or it was refused. Generated code
+    /// calls this before it writes a request, so a call the peer can't take
+    /// never reaches the wire.
     pub fn check_call(&self, protocol: u16, function: u16) -> Result<(), RuntimeError> {
-        let unavailable = RuntimeError::Unavailable;
+        match self.state(protocol)? {
+            ProtocolState::Accepted { peer_lacks } if peer_lacks.binary_search(&function).is_ok() => {
+                Err(RuntimeError::Unavailable { cause: UnavailableCause::PeerLacks })
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// What `protocol` came to, if the handshake accepted or refused it;
+    /// [`RuntimeError::Unavailable`] for a refused protocol or one this end
+    /// didn't list.
+    fn state(&self, protocol: u16) -> Result<&ProtocolState, RuntimeError> {
+        let unavailable = |cause| RuntimeError::Unavailable { cause };
         let p = self
             .protocols
             .binary_search_by_key(&protocol, |p| p.number)
-            .map_err(|_| unavailable)?;
+            .map_err(|_| unavailable(UnavailableCause::NotListed))?;
         match &self.protocols[p].state {
-            ProtocolState::Accepted { peer_lacks }
-                if peer_lacks.binary_search(&function).is_err() =>
-            {
-                Ok(())
-            }
-            _ => Err(unavailable),
+            ProtocolState::Refused { reason } => Err(unavailable(UnavailableCause::Refused(*reason))),
+            accepted => Ok(accepted),
         }
     }
 
@@ -212,7 +221,7 @@ impl Negotiated {
 
     /// Whether this end may provide `protocol`: `Ok` when the handshake
     /// [accepted](Self::accepts) it, or [`RuntimeError::Unavailable`] when this
-    /// end didn't list it or the peer refused it. A connection's `provide`
+    /// end didn't list it or it was refused. A connection's `provide`
     /// calls this on what its handshake agreed, so a handler can't be attached
     /// to a protocol the connection doesn't carry.
     ///
@@ -220,11 +229,7 @@ impl Negotiated {
     /// implements the protocol, so that a side provides only what it provides
     /// is for the generated code, which knows `@provider`.
     pub fn check_provide(&self, protocol: u16) -> Result<(), RuntimeError> {
-        if self.accepts(protocol) {
-            Ok(())
-        } else {
-            Err(RuntimeError::Unavailable)
-        }
+        self.state(protocol).map(|_| ())
     }
 }
 

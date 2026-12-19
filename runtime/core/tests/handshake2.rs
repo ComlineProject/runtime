@@ -6,7 +6,7 @@ use std::thread;
 
 use comline_runtime::handshake::v2::*;
 use comline_runtime::contract::{
-    Reason, RuntimeError, Side, FORMAT_PACKED, ENVELOPE_CALL3,
+    Reason, RuntimeError, Side, UnavailableCause, FORMAT_PACKED, ENVELOPE_CALL3,
 };
 use comline_runtime::handshake::{Facts, Handshake};
 use comline_runtime::transport::duplex;
@@ -62,10 +62,13 @@ fn a_newer_consumer_degrades_in_both_exchanges() {
         assert_eq!(n.check_call(0, 1), Ok(()));
         assert_eq!(
             n.check_call(0, 2),
-            Err(RuntimeError::Unavailable),
+            Err(RuntimeError::Unavailable { cause: UnavailableCause::PeerLacks }),
             "the function the provider lacks fails locally"
         );
-        assert_eq!(n.check_call(7, 0), Err(RuntimeError::Unavailable));
+        assert_eq!(
+            n.check_call(7, 0),
+            Err(RuntimeError::Unavailable { cause: UnavailableCause::NotListed })
+        );
         assert!(server.negotiated().unwrap().check_call(0, 1).is_ok());
     }
 }
