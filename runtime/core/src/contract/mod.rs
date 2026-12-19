@@ -28,7 +28,7 @@ pub use envelope::{
     Envelope, Frame, ProtocolNumber, Request, RequestCall,
 };
 pub use error::{HandshakeCause, RuntimeError, TransportCause, TransportOp};
-pub use handshake::HandshakeFrame;
+pub use handshake::{HandshakeFrame, HandshakeMismatch};
 #[cfg(feature = "alloc")]
 pub(crate) use handshake::MAGIC as HANDSHAKE_MAGIC;
 pub use method_name::{Chars as MethodNameChars, MethodName};

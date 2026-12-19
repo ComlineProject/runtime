@@ -268,6 +268,13 @@ pub enum HandshakeCause {
     WireFormat,
     /// The envelopes differ.
     Envelope,
+    /// The frames disagree, not saying on what:
+    /// [`HandshakeFrame::check_bytes`](crate::contract::HandshakeFrame::check_bytes)
+    /// keeps its agreeing path short, and
+    /// [`HandshakeFrame::mismatch`](crate::contract::HandshakeFrame::mismatch)
+    /// says which field. The `comline.handshake@1` exchange asks it, so a
+    /// connection's error names the field.
+    Mismatch,
     /// The peer's handshake frame didn't parse.
     Malformed,
     /// A handshake parameter, or its value, this side doesn't know.
@@ -282,6 +289,7 @@ impl HandshakeCause {
             HandshakeCause::Schema => "the schema hashes differ",
             HandshakeCause::WireFormat => "the wire formats differ",
             HandshakeCause::Envelope => "the envelopes differ",
+            HandshakeCause::Mismatch => "the handshake frames disagree",
             HandshakeCause::Malformed => "the peer's handshake frame didn't parse",
             HandshakeCause::Parameters => "an unknown handshake parameter or value",
             HandshakeCause::Other => "the handshake refused the peer",

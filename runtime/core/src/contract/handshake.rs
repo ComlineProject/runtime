@@ -1,3 +1,5 @@
+use core::fmt;
+
 use crate::contract::{name_hash, BufMut, HandshakeCause, RuntimeError};
 
 
@@ -76,30 +78,29 @@ impl HandshakeFrame {
         })
     }
 
-    /// Check a peer's declaration against ours. [`RuntimeError::Handshake`]
-    /// if `ir_hash`, `wire_format`, or `envelope` disagree, the first that
-    /// does in that order as its cause; capability bits are allowed to
-    /// differ.
-    #[inline]
-    pub fn check(&self, peer: &HandshakeFrame) -> Result<(), RuntimeError> {
+    /// Check a peer's declaration against ours: [`HandshakeMismatch`] if
+    /// `ir_hash`, `wire_format`, or `envelope` disagree; capability bits are
+    /// allowed to differ. [`mismatch`](Self::mismatch) says which field.
+    ///
+    /// The error carries nothing so the result stays a byte: any payload
+    /// cost the agreeing path a store, and working out the field there cost
+    /// it 26–58% (runtime#173).
+    pub fn check(&self, peer: &HandshakeFrame) -> Result<(), HandshakeMismatch> {
         let agree = self.ir_hash == peer.ir_hash
             && self.wire_format == peer.wire_format
             && self.envelope == peer.envelope;
         
-        if agree { Ok(()) } else {
-            Err(RuntimeError::Handshake { cause: self.mismatch(peer) })
-        }
+        if agree { Ok(()) } else { Err(HandshakeMismatch) }
     }
 
-    /// Which field disagrees, once [`check`](Self::check) found one does.
-    /// Apart, so the agreeing path stays the three compares it was: worked
-    /// out inline, the cause cost the bench's agreeing check +26%. `check`
-    /// is `#[inline]` because this call keeps rustc from inlining it into
-    /// other crates on its own, as it did while `check` called nothing
-    /// (+58% in a bench in another crate).
-    #[cold]
-    #[inline(never)]
-    fn mismatch(&self, peer: &HandshakeFrame) -> HandshakeCause {
+    /// Which field disagrees with a peer's declaration, the first in the
+    /// order [`check`](Self::check) compares them, or `None` if they agree.
+    pub fn mismatch(&self, peer: &HandshakeFrame) -> Option<HandshakeCause> {
+        self.check(peer).err().map(|HandshakeMismatch| self.differing(peer))
+    }
+
+    /// The field that differs, once one does.
+    fn differing(&self, peer: &HandshakeFrame) -> HandshakeCause {
         if self.ir_hash != peer.ir_hash {
             HandshakeCause::Schema
         } else if self.wire_format != peer.wire_format {
@@ -109,21 +110,42 @@ impl HandshakeFrame {
         }
     }
 
-    /// The sans-IO handshake step: parse the peer's frame from `peer` and
+    /// The sans-IO handshake step: parse the peer's frame from `bytes` and
     /// [`check`](Self::check) it against ours. Returns the peer's frame when
     /// they agree; [`RuntimeError::Handshake`] if it doesn't parse
-    /// ([`HandshakeCause::Malformed`]), or disagrees.
+    /// ([`HandshakeCause::Malformed`]), or disagrees
+    /// ([`HandshakeCause::Mismatch`]: [`mismatch`](Self::mismatch) says on
+    /// what). Naming the field here cost the agreeing path loads or a spill
+    /// of the frame however it was arranged (runtime#173).
     ///
     /// As [`decode`](Self::decode), bytes after the frame are ignored
     /// (runtime#33).
-    pub fn check_bytes(&self, peer: &[u8]) -> Result<HandshakeFrame, RuntimeError> {
-        let peer = Self::decode(peer).ok_or(RuntimeError::Handshake {
+    pub fn check_bytes(&self, bytes: &[u8]) -> Result<HandshakeFrame, RuntimeError> {
+        let peer = Self::decode(bytes).ok_or(RuntimeError::Handshake {
             cause: HandshakeCause::Malformed,
         })?;
-        self.check(&peer)?;
-        Ok(peer)
+        match self.check(&peer) {
+            Ok(()) => Ok(peer),
+            Err(HandshakeMismatch) => Err(RuntimeError::Handshake {
+                cause: HandshakeCause::Mismatch,
+            }),
+        }
     }
 }
+
+/// A peer's handshake frame disagrees with ours on schema hash, wire format
+/// or envelope: what [`HandshakeFrame::check`] says.
+/// [`HandshakeFrame::mismatch`] says on what.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HandshakeMismatch;
+
+impl fmt::Display for HandshakeMismatch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("the handshake frames disagree")
+    }
+}
+
+impl core::error::Error for HandshakeMismatch {}
 
 
 #[cfg(all(test, feature = "alloc"))]
@@ -171,15 +193,19 @@ mod tests {
 
         let fmt_differ =
             HandshakeFrame::new(ours.ir_hash, FORMAT_JSON, ENVELOPE_CALL1, ours.capabilities);
-        assert_eq!(ours.check(&fmt_differ), Err(refused(HandshakeCause::WireFormat)));
+        assert_eq!(ours.check(&fmt_differ), Err(HandshakeMismatch));
+        assert_eq!(ours.mismatch(&fmt_differ), Some(HandshakeCause::WireFormat));
 
         let envelope_differ =
             HandshakeFrame::new(ours.ir_hash, FORMAT_MSGPACK, ENVELOPE_CALL2, ours.capabilities);
-        assert_eq!(ours.check(&envelope_differ), Err(refused(HandshakeCause::Envelope)));
+        assert_eq!(ours.check(&envelope_differ), Err(HandshakeMismatch));
+        assert_eq!(ours.mismatch(&envelope_differ), Some(HandshakeCause::Envelope));
 
         let mut schema_differ = sample();
         schema_differ.ir_hash = 0;
-        assert_eq!(ours.check(&schema_differ), Err(refused(HandshakeCause::Schema)));
+        assert_eq!(ours.check(&schema_differ), Err(HandshakeMismatch));
+        assert_eq!(ours.mismatch(&schema_differ), Some(HandshakeCause::Schema));
+        assert_eq!(ours.mismatch(&caps_differ), None, "capability bits aren't a mismatch");
     }
 
     fn refused(cause: HandshakeCause) -> RuntimeError {
@@ -209,7 +235,7 @@ mod tests {
         schema_differ.ir_hash = 0;
         assert_eq!(
             ours.check_bytes(&bytes(&schema_differ)),
-            Err(refused(HandshakeCause::Schema))
+            Err(refused(HandshakeCause::Mismatch))
         );
 
         let whole = bytes(&sample());
