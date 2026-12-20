@@ -125,7 +125,7 @@ notation, which the witnesses keep to).
 
 - [`specs/profile.cue`](../specs/profile.cue) takes each kind's facts and
   their values from here, so a profile is held to the catalog's domains.
-- [`features.json`](../features.json) is generated from `features`.
+- [`features.json`](../features.json) is generated from `features` and `ladder`: each feature's `requires` (default `passes`) is the level of `ladder` a claim about it needs.
 - [`gen/catalog.json`](gen/catalog.json) is the whole catalog as JSON, for
   readers without CUE: the Observatory, the docs, generators in other
   languages.

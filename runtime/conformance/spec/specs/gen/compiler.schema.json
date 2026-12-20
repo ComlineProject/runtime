@@ -238,6 +238,10 @@
                     "severity": "error"
                 },
                 {
+                    "code": "reference::ambiguous",
+                    "severity": "error"
+                },
+                {
                     "code": "connection::unassigned",
                     "severity": "error"
                 },
