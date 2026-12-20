@@ -16,8 +16,7 @@ comline-runtime = { path = "../core" }
 # use.
 comline-catalog = { path = "spec/rust" }
 # Running the corpus (cases, implementations, outcomes); see runner.rs.
-# Pinned to a langsframew main commit until a release has it.
-langsframew-runner = { git = "https://github.com/Kinflou/langsframew", rev = "d902668217c10f842bae17318da3c844f7b89e7f" }
+langsframew-runner = { git = "https://github.com/Kinflou/langsframew", tag = "v0.5.0" }
 serde = { version = "1.0.190", features = ["derive"] }
 serde_json = "1.0.108"
 
