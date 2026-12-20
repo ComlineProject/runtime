@@ -362,8 +362,8 @@ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
 name = "langsframew-runner"
-version = "0.5.0"
-source = "git+https://github.com/Kinflou/langsframew?tag=v0.5.0#e511df5b2cc9edff4cdf9143c46f06502a6de951"
+version = "0.5.1"
+source = "git+https://github.com/Kinflou/langsframew?tag=v0.5.1#08d509abedb212e1199a100a9a5a1a5ca7b986f1"
 dependencies = [
  "serde_json",
 ]
@@ -630,9 +630,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.157"
+version = "1.0.154"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
+checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
 dependencies = [
  "itoa",
  "memchr",
