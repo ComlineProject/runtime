@@ -363,7 +363,7 @@ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 [[package]]
 name = "langsframew-runner"
 version = "0.5.0"
-source = "git+https://github.com/Kinflou/langsframew?rev=d5d169452d564fef2fc869569d4c4f7d30cbfcd2#d5d169452d564fef2fc869569d4c4f7d30cbfcd2"
+source = "git+https://github.com/Kinflou/langsframew?rev=d902668217c10f842bae17318da3c844f7b89e7f#d902668217c10f842bae17318da3c844f7b89e7f"
 dependencies = [
  "serde_json",
 ]
