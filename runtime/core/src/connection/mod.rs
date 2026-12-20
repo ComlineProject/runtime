@@ -96,7 +96,7 @@ future, not as spawned tasks.
 #[cfg(feature = "async")]
 mod asynchronous;
 mod blocking;
-mod extensions;
+pub(crate) mod extensions;
 mod state;
 #[cfg(test)]
 mod tests;

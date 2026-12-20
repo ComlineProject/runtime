@@ -28,8 +28,9 @@ use comline_runtime::handshake::v2::{V2, Message, Params};
 use comline_runtime::connection::{Connection, Event, State};
 use comline_runtime::contract::{
     Call, ConnectionEnvelope, Call2Envelope, Call3Envelope, Call1Envelope, Outcome, Frame, Envelope,
-    HandshakeFrame, WireFormat, Dispatch, Kind, Peer, Reply, RuntimeError,
+    HandshakeFrame, WireFormat, Dispatch, Kind, Peer, Reply, RuntimeError, ConnectionId,
 };
+use comline_runtime::observe::{Counter, Observation, Observer};
 use comline_runtime::serve::Server;
 use comline_runtime::transport::Transport;
 use comline_runtime::format::{Json, MsgPack, Packed};
@@ -660,11 +661,102 @@ library_benchmark_group!(
     benchmarks = client_call, server_serve_one, connection_call, connection_serve_one
 );
 
+// The same calls, observed: by a `Counter` (the events tier), and by an
+// observer that takes frame bytes (the payload tier) and touches each one.
+
+/// The payload tier's observer: reads every frame's bytes it's handed.
+#[derive(Default)]
+struct Payload {
+    bytes: usize,
+}
+
+impl Observer for Payload {
+    const PAYLOAD: bool = true;
+
+    fn observe(&mut self, _: ConnectionId, observation: &Observation<'_>) {
+        if let Observation::Frame { bytes: Some(bytes), .. } = observation {
+            self.bytes += black_box(bytes).len();
+        }
+    }
+}
+
+type Observed<O> = Connection<Scripted, Packed, Call2Envelope, O>;
+type ObservedServer<O> = Server<Record, Packed, Call1Envelope, O>;
+
+fn connection_call_counted_setup() -> (Observed<Counter>, Reading) {
+    let (conn, params) = connection_call_setup();
+    (conn.observed(Counter::default()), params)
+}
+
+#[library_benchmark]
+#[bench::call(setup = connection_call_counted_setup)]
+fn connection_call_counted(input: (Observed<Counter>, Reading)) -> (Observed<Counter>, Reading) {
+    let (mut conn, params) = input;
+    conn.call(CONNECTION_PROTOCOL, record_call(), &params)
+        .expect("the call is answered");
+    assert_eq!(conn.observer().replies, 1);
+    (conn, params)
+}
+
+fn connection_call_payload_setup() -> (Observed<Payload>, Reading) {
+    let (conn, params) = connection_call_setup();
+    (conn.observed(Payload::default()), params)
+}
+
+#[library_benchmark]
+#[bench::call(setup = connection_call_payload_setup)]
+fn connection_call_payload(input: (Observed<Payload>, Reading)) -> (Observed<Payload>, Reading) {
+    let (mut conn, params) = input;
+    conn.call(CONNECTION_PROTOCOL, record_call(), &params)
+        .expect("the call is answered");
+    assert!(conn.observer().bytes > 0);
+    (conn, params)
+}
+
+fn server_counted_setup() -> (ObservedServer<Counter>, Scripted) {
+    let (server, transport) = server_setup();
+    (server.observed(Counter::default()), transport)
+}
+
+#[library_benchmark]
+#[bench::serve_one(setup = server_counted_setup)]
+fn server_serve_one_counted(
+    input: (ObservedServer<Counter>, Scripted),
+) -> (ObservedServer<Counter>, Scripted) {
+    let (mut server, mut transport) = input;
+    assert!(server.serve_one(&mut transport).expect("the call is served"));
+    assert_eq!(server.observer().requests, 1);
+    (server, transport)
+}
+
+fn server_payload_setup() -> (ObservedServer<Payload>, Scripted) {
+    let (server, transport) = server_setup();
+    (server.observed(Payload::default()), transport)
+}
+
+#[library_benchmark]
+#[bench::serve_one(setup = server_payload_setup)]
+fn server_serve_one_payload(
+    input: (ObservedServer<Payload>, Scripted),
+) -> (ObservedServer<Payload>, Scripted) {
+    let (mut server, mut transport) = input;
+    assert!(server.serve_one(&mut transport).expect("the call is served"));
+    assert!(server.observer().bytes > 0);
+    (server, transport)
+}
+
+library_benchmark_group!(
+    name = observed;
+    benchmarks = connection_call_counted, connection_call_payload,
+        server_serve_one_counted, server_serve_one_payload
+);
+
 main!(
     library_benchmark_groups = formats,
     envelopes,
     handshake,
     handshake2,
     connection,
-    drivers
+    drivers,
+    observed
 );

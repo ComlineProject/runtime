@@ -47,6 +47,8 @@ pub struct Tcp {
     max_frame: usize,
     handshake_timeout: Option<Duration>,
     closed: bool,
+    /// The last I/O failure's raw OS error ([`Transport::os_error`]).
+    os_error: Option<i32>,
 }
 
 impl Tcp {
@@ -63,6 +65,7 @@ impl Tcp {
             max_frame: DEFAULT_MAX_FRAME,
             handshake_timeout: Some(DEFAULT_HANDSHAKE_TIMEOUT),
             closed: false,
+            os_error: None,
         }
     }
 
@@ -163,7 +166,10 @@ impl Transport for Tcp {
             &mut [IoSlice::new(&prefix), IoSlice::new(frame)],
         )
         .and_then(|()| self.stream.flush())
-        .map_err(|e| RuntimeError::io(TransportOp::Send, &e))
+        .map_err(|e| {
+            self.os_error = e.raw_os_error();
+            RuntimeError::io(TransportOp::Send, &e)
+        })
     }
 
     fn recv(&mut self, buf: &mut Vec<u8>) -> Result<(), RuntimeError> {
@@ -184,9 +190,10 @@ impl Transport for Tcp {
     /// for the next receive to resume.
     fn recv_timeout(&mut self, buf: &mut Vec<u8>, timeout: Duration) -> Result<bool, RuntimeError> {
         self.open(TransportOp::Recv)?;
-        self.stream
-            .set_read_timeout(Some(timeout))
-            .map_err(|e| RuntimeError::io(TransportOp::Recv, &e))?;
+        self.stream.set_read_timeout(Some(timeout)).map_err(|e| {
+            self.os_error = e.raw_os_error();
+            RuntimeError::io(TransportOp::Recv, &e)
+        })?;
         let outcome = self.recv_within(buf);
         let _ = self.stream.set_read_timeout(None);
         outcome
@@ -199,6 +206,10 @@ impl Transport for Tcp {
     fn handshake_timeout(&self) -> Option<Duration> {
         self.handshake_timeout
     }
+
+    fn os_error(&self) -> Option<i32> {
+        self.os_error
+    }
 }
 
 impl Tcp {
@@ -208,7 +219,11 @@ impl Tcp {
     fn recv_within(&mut self, buf: &mut Vec<u8>) -> Result<bool, RuntimeError> {
         if self.got < PREFIX_LEN {
             while self.got < PREFIX_LEN {
-                match read(&mut self.stream, &mut self.len[self.got..])? {
+                match read(
+                    &mut self.stream,
+                    &mut self.len[self.got..],
+                    &mut self.os_error,
+                )? {
                     Some(n) => self.got += n,
                     None => return Ok(false),
                 }
@@ -221,7 +236,11 @@ impl Tcp {
             core::mem::swap(buf, &mut self.partial);
         }
         while self.got - PREFIX_LEN < buf.len() {
-            match read(&mut self.stream, &mut buf[self.got - PREFIX_LEN..])? {
+            match read(
+                &mut self.stream,
+                &mut buf[self.got - PREFIX_LEN..],
+                &mut self.os_error,
+            )? {
                 Some(n) => self.got += n,
                 None => {
                     core::mem::swap(buf, &mut self.partial);
@@ -235,8 +254,13 @@ impl Tcp {
 }
 
 /// One read into `into`: how many bytes, or `None` when the read timeout
-/// passed. The stream ending is [`RuntimeError::closed`].
-fn read(stream: &mut TcpStream, into: &mut [u8]) -> Result<Option<usize>, RuntimeError> {
+/// passed. The stream ending is [`RuntimeError::closed`]; a failure keeps
+/// its raw OS error in `os_error`.
+fn read(
+    stream: &mut TcpStream,
+    into: &mut [u8],
+    os_error: &mut Option<i32>,
+) -> Result<Option<usize>, RuntimeError> {
     loop {
         match stream.read(into) {
             Ok(0) => return Err(RuntimeError::closed(TransportOp::Recv)),
@@ -245,7 +269,10 @@ fn read(stream: &mut TcpStream, into: &mut [u8]) -> Result<Option<usize>, Runtim
             Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
                 return Ok(None)
             }
-            Err(e) => return Err(RuntimeError::io(TransportOp::Recv, &e)),
+            Err(e) => {
+                *os_error = e.raw_os_error();
+                return Err(RuntimeError::io(TransportOp::Recv, &e));
+            }
         }
     }
 }
