@@ -23,12 +23,15 @@ use iai_callgrind::{library_benchmark, library_benchmark_group, main};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
+use comline_runtime::client::Client;
 use comline_runtime::handshake::v2::{V2, Message, Params};
-use comline_runtime::connection::{Event, State};
+use comline_runtime::connection::{Connection, Event, State};
 use comline_runtime::contract::{
     Call, ConnectionEnvelope, Call2Envelope, Call3Envelope, Call1Envelope, Outcome, Frame, Envelope,
-    HandshakeFrame, WireFormat,
+    HandshakeFrame, WireFormat, Dispatch, Kind, Peer, Reply, RuntimeError,
 };
+use comline_runtime::serve::Server;
+use comline_runtime::transport::Transport;
 use comline_runtime::format::{Json, MsgPack, Packed};
 use comline_runtime::envelope::JsonRpcEnvelope;
 
@@ -513,10 +516,155 @@ library_benchmark_group!(
     benchmarks = connection_step
 );
 
+// ── the blocking drivers ────────────────────────────────────────────────────
+//
+// Not defined by the conformance spec: these measure this runtime's own
+// blocking `Client`, `Server` and `Connection` around the same call as the
+// connection step, so a change to the drivers (an observer hook) shows here.
+// The transport is scripted: `recv` hands back one frame prepared in setup,
+// and `send` keeps the last frame sent, so only the driver's work is counted.
+
+struct Scripted {
+    incoming: Vec<u8>,
+    sent: Vec<u8>,
+}
+
+impl Scripted {
+    fn new(incoming: Vec<u8>) -> Self {
+        let sent = Vec::with_capacity(incoming.len() + 64);
+        Self { incoming, sent }
+    }
+}
+
+impl Transport for Scripted {
+    fn send(&mut self, frame: &[u8]) -> Result<(), RuntimeError> {
+        self.sent.clear();
+        self.sent.extend_from_slice(frame);
+        Ok(())
+    }
+
+    fn recv(&mut self, buf: &mut Vec<u8>) -> Result<(), RuntimeError> {
+        buf.clear();
+        buf.extend_from_slice(&self.incoming);
+        Ok(())
+    }
+}
+
+/// Answers `CONNECTION_CALL` with an empty `ok`, after decoding its params.
+struct Record;
+
+impl Dispatch for Record {
+    fn calls(&self) -> &'static [&'static str] {
+        &["", CONNECTION_CALL.1]
+    }
+
+    fn dispatch<W: WireFormat>(
+        &self,
+        call: Kind,
+        params: &[u8],
+        format: &W,
+        reply: &mut Reply,
+    ) -> Result<(), RuntimeError> {
+        assert_eq!(call.resolve(self.calls()), Some(usize::from(CONNECTION_CALL.0)));
+        black_box(format.decode::<Reading>(params)?);
+        reply.ok(&[]);
+        Ok(())
+    }
+}
+
+fn record_call() -> Call {
+    Call::new(CONNECTION_CALL.0, CONNECTION_CALL.1)
+}
+
+fn client_setup() -> (Client<Scripted, Packed>, Reading) {
+    let mut reply = Vec::new();
+    Call1Envelope.encode_response_ok(0, &[], &mut reply);
+    (Client::new_unverified(Scripted::new(reply), Packed), small_scalar())
+}
+
+#[library_benchmark]
+#[bench::call(setup = client_setup)]
+fn client_call(input: (Client<Scripted, Packed>, Reading)) -> (Client<Scripted, Packed>, Reading) {
+    let (mut client, params) = input;
+    let (outcome, _) = client.call(record_call(), &params).expect("the call is answered");
+    assert!(matches!(outcome, Outcome::Ok(_)));
+    black_box(outcome);
+    (client, params)
+}
+
+fn server_setup() -> (Server<Record, Packed>, Scripted) {
+    let mut request = Vec::new();
+    Call1Envelope
+        .encode_request(record_call(), 0, &small_scalar(), &Packed, &mut request)
+        .expect("the request encodes");
+    (Server::new(Record, Packed), Scripted::new(request))
+}
+
+#[library_benchmark]
+#[bench::serve_one(setup = server_setup)]
+fn server_serve_one(input: (Server<Record, Packed>, Scripted)) -> (Server<Record, Packed>, Scripted) {
+    let (mut server, mut transport) = input;
+    assert!(server.serve_one(&mut transport).expect("the call is served"));
+    black_box(&transport.sent);
+    (server, transport)
+}
+
+fn connection_call_setup() -> (Connection<Scripted, Packed>, Reading) {
+    let mut reply = Vec::new();
+    Call2Envelope.encode_reply(CONNECTION_PROTOCOL, 0, &Outcome::Ok(&[]), &mut reply);
+    (Connection::new_unverified(Scripted::new(reply), Packed), small_scalar())
+}
+
+#[library_benchmark]
+#[bench::call(setup = connection_call_setup)]
+fn connection_call(
+    input: (Connection<Scripted, Packed>, Reading),
+) -> (Connection<Scripted, Packed>, Reading) {
+    let (mut conn, params) = input;
+    let (outcome, _) = conn
+        .call(CONNECTION_PROTOCOL, record_call(), &params)
+        .expect("the call is answered");
+    assert!(matches!(outcome, Outcome::Ok(_)));
+    black_box(outcome);
+    (conn, params)
+}
+
+fn connection_serve_setup() -> Connection<Scripted, Packed> {
+    let mut request = Vec::new();
+    State::default()
+        .encode_request(
+            &Call2Envelope,
+            CONNECTION_PROTOCOL,
+            record_call(),
+            &small_scalar(),
+            &Packed,
+            true,
+            &mut request,
+        )
+        .expect("the request encodes");
+    let mut conn = Connection::new_unverified(Scripted::new(request), Packed);
+    conn.provide(CONNECTION_PROTOCOL, Record).expect("an unverified connection takes any protocol");
+    conn
+}
+
+#[library_benchmark]
+#[bench::serve_one(setup = connection_serve_setup)]
+fn connection_serve_one(conn: Connection<Scripted, Packed>) -> Connection<Scripted, Packed> {
+    let mut conn = conn;
+    assert!(conn.serve_one().expect("the call is served"));
+    conn
+}
+
+library_benchmark_group!(
+    name = drivers;
+    benchmarks = client_call, server_serve_one, connection_call, connection_serve_one
+);
+
 main!(
     library_benchmark_groups = formats,
     envelopes,
     handshake,
     handshake2,
-    connection
+    connection,
+    drivers
 );
