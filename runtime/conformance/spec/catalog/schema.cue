@@ -151,13 +151,20 @@ import "list"
 	#Lifecycle
 	title!:       string
 	description!: string
+	// The level of `ladder` a claim needs to be proven.
+	requires: *"passes" | or(ladder)
 })
+
+// The evidence a claim's `level` states, weakest first (README "Support,
+// and its proof"): `passes`, every case of the feature passes; `fuzzed`, it
+// passes, and a fuzz target covering it ran clean.
+ladder: ["passes", "fuzzed"]
 
 // Ids, and nothing else, in each kind: a pattern constraint alone would let
 // a label that doesn't match through unchecked.
-#SnakeId:    "^[a-z][a-z_]*$"
-#WireId: "^[a-z0-9._-]+(@[0-9]+)?$"
-#FeatureId:  "^[a-z0-9-]+$"
+#SnakeId:   "^[a-z][a-z_]*$"
+#WireId:    "^[a-z0-9._-]+(@[0-9]+)?$"
+#FeatureId: "^[a-z0-9-]+$"
 
 guarantees: {[=~#SnakeId]: #Guarantee, [!~#SnakeId]: _|_}
 facts: {[=~#SnakeId]: #Fact, [!~#SnakeId]: _|_}

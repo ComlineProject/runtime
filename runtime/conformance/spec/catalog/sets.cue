@@ -36,5 +36,6 @@ catalog: {
 // What `features.json` holds, in the shape `specs/features.cue` gives it.
 features_json: {
 	$schema: "specs/gen/features.schema.json"
-	"features": [for id, f in features {"id": id, title: f.title, description: f.description}]
+	"ladder": [{id: "wire", levels: ladder}]
+	"features": [for id, f in features {"id": id, title: f.title, description: f.description, "ladder": "wire", requires: f.requires}]
 }
