@@ -1,10 +1,12 @@
 {
-  "commit": "6a1273b7646c942f358cad992332b7e12a6d69fc",
+  "commit": "ad50396dfc54c114c0eaf4ad43315879208abba7",
   "format": 1,
   "subjects": [
     {
       "claims": {
         "envelope-call1": {
+          "failing": [],
+          "level": "passes",
           "proven_by": [
             "envelope-call1/request",
             "envelope-call1/request-large-id",
@@ -22,6 +24,8 @@
           "state": "supported"
         },
         "envelope-call2": {
+          "failing": [],
+          "level": "passes",
           "proven_by": [
             "envelope-call2/request",
             "envelope-call2/request-two-byte-protocol",
@@ -43,6 +47,8 @@
           "state": "supported"
         },
         "envelope-call3": {
+          "failing": [],
+          "level": "passes",
           "proven_by": [
             "envelope-call3/request",
             "envelope-call3/request-two-byte-protocol",
@@ -67,6 +73,8 @@
           "state": "supported"
         },
         "envelope-jsonrpc": {
+          "failing": [],
+          "level": "passes",
           "proven_by": [
             "envelope-jsonrpc/request",
             "envelope-jsonrpc/request-large-id",
@@ -134,6 +142,8 @@
           "state": "supported"
         },
         "format-json": {
+          "failing": [],
+          "level": "passes",
           "proven_by": [
             "format-json/bool-true",
             "format-json/bool-false",
@@ -235,6 +245,8 @@
           "state": "supported"
         },
         "format-msgpack": {
+          "failing": [],
+          "level": "passes",
           "proven_by": [
             "format-msgpack/bool-true",
             "format-msgpack/bool-false",
@@ -338,6 +350,8 @@
           "state": "supported"
         },
         "format-packed": {
+          "failing": [],
+          "level": "passes",
           "proven_by": [
             "format-packed/bool-true",
             "format-packed/bool-false",
@@ -453,6 +467,8 @@
           "state": "supported"
         },
         "handshake-1": {
+          "failing": [],
+          "level": "passes",
           "proven_by": [
             "handshake-1/json-call1",
             "handshake-1/msgpack-call1",
@@ -472,6 +488,8 @@
           "state": "supported"
         },
         "handshake-2": {
+          "failing": [],
+          "level": "passes",
           "proven_by": [
             "handshake-2/hello",
             "handshake-2/hello-symmetric-wide",
@@ -553,6 +571,8 @@
           "state": "supported"
         },
         "name-hash": {
+          "failing": [],
+          "level": "passes",
           "proven_by": [
             "name-hash/empty",
             "name-hash/json@1",
@@ -567,6 +587,8 @@
           "state": "supported"
         },
         "outcome": {
+          "failing": [],
+          "level": "passes",
           "proven_by": [
             "outcome/ok",
             "outcome/ok-empty",
@@ -580,6 +602,8 @@
           "state": "supported"
         },
         "sizes-json": {
+          "failing": [],
+          "level": "passes",
           "proven_by": [
             "sizes-json/bool",
             "sizes-json/u8",
@@ -642,6 +666,8 @@
           "state": "supported"
         },
         "sizes-msgpack": {
+          "failing": [],
+          "level": "passes",
           "proven_by": [
             "sizes-msgpack/bool",
             "sizes-msgpack/u8",
@@ -707,6 +733,8 @@
           "state": "supported"
         },
         "sizes-packed": {
+          "failing": [],
+          "level": "passes",
           "proven_by": [
             "sizes-packed/bool",
             "sizes-packed/u8",
@@ -771,6 +799,8 @@
           "state": "supported"
         },
         "stream": {
+          "failing": [],
+          "level": "passes",
           "proven_by": [
             "stream/prefix-zero",
             "stream/prefix-small",
