@@ -5,7 +5,7 @@
 //! The conformance runner as a library: load a corpus, ask any
 //! implementation the questions its cases pose, and judge the answers.
 //!
-//! Running is `comline-conformance-harness`'s, which knows nothing of
+//! Running is langsframew's (`langsframew-runner`), which knows nothing of
 //! Comline; this module is what the wire corpus brings to it: the cases, the
 //! ops protocol's questions and answers, and the profiles' facts.
 //!
@@ -37,8 +37,8 @@ use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
 use std::path::Path;
 
-use comline_conformance_harness::{passed, Reply};
-pub use comline_conformance_harness::{run_all, Implementation, Lines, Request};
+use langsframew_runner::{passed, Reply};
+pub use langsframew_runner::{run_all, Implementation, Lines, Request};
 
 use serde::Deserialize;
 use serde_json::{json, Value as Json};
@@ -488,7 +488,7 @@ pub fn byte_diff(got: &[u8], want: &[u8]) -> String {
 
 // --- Implementations ---
 
-impl comline_conformance_harness::Case for Case {
+impl langsframew_runner::Case for Case {
     type Question = Question;
     type Answer = Answer;
 

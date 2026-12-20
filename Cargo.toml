@@ -3,7 +3,6 @@ resolver = "2"
 members = [
     "runtime/core",
     "runtime/conformance",
-    "runtime/conformance/harness",
     "runtime/reference",
     "runtime-std-extra",
     "runtime/ffi",

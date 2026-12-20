@@ -305,7 +305,7 @@ pub struct Report {
 
 /// What running one case against a runtime gave. `NotImplemented` is an
 /// envelope or format it doesn't ship.
-pub use comline_conformance_harness::Outcome;
+pub use langsframew_runner::Outcome;
 
 /// The JSON a vectors, features, support or report file holds, as written.
 pub fn render<T: Serialize>(value: &T) -> String {
