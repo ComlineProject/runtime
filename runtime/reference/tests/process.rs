@@ -12,7 +12,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use serde_json::{json, Value as Json};
 
-use comline_runtime_conformance::runner::questions;
+use comline_runtime_conformance::runner::{questions, Request};
 use comline_runtime_conformance::{json_equal, Case, Compare, Expect, Hex, Input, Op, Vectors};
 
 struct Reference {
