@@ -303,15 +303,9 @@ pub struct Report {
     pub support: BTreeMap<String, ProvenClaim>,
 }
 
-/// What running one case against a runtime gave.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Outcome {
-    Pass,
-    Fail(String),
-    /// The runtime has no implementation of something the case needs: a
-    /// envelope or format it doesn't ship.
-    NotImplemented(String),
-}
+/// What running one case against a runtime gave. `NotImplemented` is an
+/// envelope or format it doesn't ship.
+pub use comline_conformance_harness::Outcome;
 
 /// The JSON a vectors, features, support or report file holds, as written.
 pub fn render<T: Serialize>(value: &T) -> String {
