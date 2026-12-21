@@ -12,6 +12,7 @@ Sets of names are queries over the entries, so they can't drift from them.
 | The official wire: formats, envelopes and handshakes, with their aliases | `comline.packed@1`, `jsonrpc@1`, `comline.handshake@2`, `none`, ... | [`wire.cue`](wire.cue) |
 | Size rules of the formats | `comline.packed@1`'s `sizes`, ... | [`wire.cue`](wire.cue), [`schema.cue`](schema.cue) |
 | Wire features | `name-hash`, `envelope-call3`, `sizes-packed`, ... | [`features.cue`](features.cue) |
+| Generator features | `structs`, `unions`, `envelope-call3`, ... | [`codegen.cue`](codegen.cue) |
 | Sets | `formats`, `envelope_facts`, `aliases`, ... | [`sets.cue`](sets.cue) |
 
 What an entry may say, and the rules across entries, are in

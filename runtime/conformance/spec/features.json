@@ -1,11 +1,16 @@
 {
     "$schema": "specs/gen/features.schema.json",
+    "project": "comline",
     "ladder": [
         {
             "id": "wire",
             "levels": [
                 "passes",
-                "fuzzed"
+                {
+                    "by": "fuzz",
+                    "id": "fuzzed",
+                    "within": 30
+                }
             ]
         }
     ],
@@ -22,42 +27,60 @@
             "title": "handshake",
             "description": "the fixed 31-byte frame each side sends first: magic, version, IR hash, wire format, envelope, capabilities",
             "ladder": "wire",
-            "requires": "passes"
+            "requires": "passes",
+            "replaces": [
+                "handshake"
+            ]
         },
         {
             "id": "outcome",
             "title": "outcome",
             "description": "a response's outcome: ok with a payload, an error ordinal with its body, or a provider fault",
             "ladder": "wire",
-            "requires": "passes"
+            "requires": "passes",
+            "replaces": [
+                "envelope"
+            ]
         },
         {
             "id": "envelope-call1",
             "title": "comline.call@1 envelope",
             "description": "Comline's own binary envelope of requests and responses",
             "ladder": "wire",
-            "requires": "passes"
+            "requires": "passes",
+            "replaces": [
+                "framing-datagram"
+            ]
         },
         {
             "id": "envelope-call2",
             "title": "comline.call@2 envelope",
             "description": "the comline.call envelope with a request/reply kind and a protocol number, for calls in both directions and several protocols on one connection",
             "ladder": "wire",
-            "requires": "passes"
+            "requires": "passes",
+            "replaces": [
+                "framing-datagram2"
+            ]
         },
         {
             "id": "envelope-call3",
             "title": "comline.call@3 envelope",
             "description": "the comline.call envelope that addresses a call by its protocol's and function's wire numbers, both varints (calls = by_id); replies as comline.call@2",
             "ladder": "wire",
-            "requires": "passes"
+            "requires": "passes",
+            "replaces": [
+                "framing-datagram3"
+            ]
         },
         {
             "id": "handshake-2",
             "title": "comline.handshake@2 handshake",
             "description": "the compatibility-checking handshake: its hello, answer and verdict messages, and its negotiation steps under every parameter, with every refusal reason",
             "ladder": "wire",
-            "requires": "passes"
+            "requires": "passes",
+            "replaces": [
+                "handshake-comline2"
+            ]
         },
         {
             "id": "stream",
@@ -71,7 +94,10 @@
             "title": "JSON-RPC envelope",
             "description": "JSON-RPC 2.0 requests and responses, a fault as -32603",
             "ladder": "wire",
-            "requires": "passes"
+            "requires": "passes",
+            "replaces": [
+                "framing-jsonrpc"
+            ]
         },
         {
             "id": "format-json",

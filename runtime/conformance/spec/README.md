@@ -7,7 +7,7 @@ names they share. A runtime, a third-party format, envelope or handshake, or a
 tool implements against this repository, and pins it like any other
 dependency. Comline's own runtimes do the same.
 
-Version: **0.19** ([`VERSION`](VERSION)). While Comline is in its early days
+Version: **0.20** ([`VERSION`](VERSION)). While Comline is in its early days
 (0.x), a minor version may change anything, and the change is named in the
 pull request that makes it and in [the changes](#changes) below.
 
@@ -30,6 +30,9 @@ will read it.
   `name-hash`, `handshake-1`, `outcome`, `envelope-call1`, `envelope-call2`,
   `envelope-call3`, `handshake-2`, `envelope-jsonrpc`, `stream`, `format-json`, `format-msgpack`,
   `format-packed`, `sizes-packed`, `sizes-msgpack` and `sizes-json`.
+- [`codegen.json`](codegen.json), generated from the catalog: the language
+  features a generator implements, which each generator's claims are made
+  against: `structs`, `enums`, `unions`, `protocols`, `envelope-call3`, ...
 - `vectors/<feature>.json`: that feature's cases.
 - [`benches/`](benches/README.md): the benchmarks every runtime runs, in the
   same value encoding.
@@ -236,6 +239,15 @@ What an implementation answers, and how its answers are judged:
 
 ### Changes
 
+- **0.20:** `features.json` and the new `codegen.json` are langsframew
+  0.7 catalogs of the `comline` project: each names its `project`, a feature
+  renamed by 0.17 lists its former ids in `replaces` (`outcome` replaces
+  `envelope`, `handshake-1` `handshake`, `envelope-call1`..`3`
+  `framing-datagram`..`3`, `envelope-jsonrpc` `framing-jsonrpc`,
+  `handshake-2` `handshake-comline2`), and the `fuzzed` level is checked: a
+  claim reaches it only when the fuzz targets it names ran clean in a fuzz
+  report at most 30 days older than it. `codegen.json` moves the generators'
+  catalog here from generation, which checks its features against it.
 - **0.19:** reports are [langsframew](https://github.com/Kinflou/langsframew)
   claims reports: `{ format: 1, subjects: [{ name, claims }] }`, one subject
   per runtime, each claim with a `level` and `failing` (empty unless
@@ -543,6 +555,9 @@ A claim's `level` says how far its evidence got, on the ladder
 - **passes:** every case of the feature passes. A supported claim that holds
   is at least this.
 - **fuzzed:** it passes, and a fuzz target covering the feature ran clean.
+  An observatory checks this one: the claim names its targets in
+  `fuzzed_by`, and they must have run with no findings in a fuzz report at
+  most 30 days older than the claim.
 
 Each feature's `requires` is the level a claim needs to be proven: `passes`
 for every feature, for now.
