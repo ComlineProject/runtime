@@ -14,7 +14,13 @@ latest verification reports of `main`, which the docs
   per crate, and a clean release build's seconds per crate, from
   `.github/workflows/reports.yml` on every push to `main`. Formats: the
   Observatory's `DATA.md` (`size`, `coverage`, `compile`).
+- `rust.claims.json`: the runtime's conformance claims against the
+  specification's wire features (`runtime/conformance/reports/rust.json` on
+  `main`, with the commit it measured), from `.github/workflows/reports.yml`
+  on every push to `main`. Format: langsframew's claims report. Its versions
+  before 2026-12-21 were backfilled once from that file's history on `main`,
+  converted from the runtime shape langsframew no longer reads.
 
 Each report names the `main` commit it measured. Every publish is one commit
-here, so `git log -- rust.bench.json` is the series. The publishing step is the shared
-`ComlineProject/observatory/.github/actions/publish-report` action.
+here, so `git log -- rust.bench.json` is the series. The publishing step is langsframew's
+`publish-report` action.

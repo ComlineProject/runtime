@@ -1,6 +1,7 @@
 name: Reports
 
-# Observatory reports: sizes, coverage and compile time of the runtime.
+# Observatory reports: sizes, coverage and compile time of the runtime, and
+# its conformance claims.
 # Each job writes one JSON report and uploads it; the `publish` job commits
 # them all to the `reports` branch, only from `main` or a manual run. On a
 # pull request it runs only when this workflow changes (everything but the
@@ -124,7 +125,14 @@ jobs:
           pattern: report-*
           path: reports
           merge-multiple: true
+      # The conformance claims report, runtime/conformance/reports/rust.json,
+      # which build_test.yml's conformance check holds to this commit, named
+      # with the commit it measured, as publishing requires.
+      - name: Claims report
+        run: >-
+          jq --arg commit "$GITHUB_SHA" '.commit = $commit | del(.["$schema"])'
+          runtime/conformance/reports/rust.json > reports/rust.claims.json
       - uses: Kinflou/langsframew/.github/actions/publish-report@2637d7d2365be4631e1484ae30772f10634b81e9 # v0.7.0
         with:
-          reports: reports/rust.size.json reports/rust.coverage.json reports/rust.compile.json
+          reports: reports/rust.size.json reports/rust.coverage.json reports/rust.compile.json reports/rust.claims.json
           readme: .github/reports-branch.md
