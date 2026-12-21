@@ -11,6 +11,7 @@
 //! `CONFORMANCE_BLESS=1 cargo test -p comline-runtime-conformance` rewrites
 //! the vectors and the report.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -217,7 +218,7 @@ fn rust_support_is_proven() {
         subject.claims.insert(feature.id.clone(), proven);
     }
 
-    let mut report = claims::report(None, None, None, &[subject]);
+    let mut report = claims::report(None, None, None, None, &[subject], &BTreeMap::new());
     report["$schema"] = "../spec/specs/gen/report.schema.json".into();
     if problems.is_empty() {
         check_file(
