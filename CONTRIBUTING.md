@@ -30,15 +30,15 @@ A target the base doesn't have yet is recorded only.
 No standard is lowered to let a change through: not the limit, and not the
 tests. But a correctness fix can legitimately cost instructions. When it does,
 the pull request accepts that cost explicitly, in
-[`runtime/core/benches/accepted-regressions.toml`](runtime/core/benches/accepted-regressions.toml),
-by appending one entry per benchmark (one ledger for every target):
+[`runtime/core/benches/accepted-regressions.yaml`](runtime/core/benches/accepted-regressions.yaml),
+by appending one entry per benchmark to its `accepted` list, at the end of
+the file (one ledger for every target):
 
-```toml
-[[accepted]]
-pr = 123
-bench = "handshake/check"
-max_percent = 2.37
-reason = "check the peer's ids in constant time (#120)"
+```yaml
+  - pr: 123
+    bench: "handshake/check"
+    max_percent: 2.37
+    reason: "check the peer's ids in constant time (#120)"
 ```
 
 - `pr` is this pull request's number, and `bench` the benchmark's id, as the
@@ -47,6 +47,8 @@ reason = "check the peer's ids in constant time (#120)"
   prints the entry to paste, with the measured growth rounded up to 0.01%.
 - `reason` says why the cost is the price of the change; the review is where
   that's agreed.
+- Strings are double-quoted: unquoted, YAML reads some words (`no`, `on`) as
+  booleans.
 
 The rules, which the gate enforces:
 
@@ -62,19 +64,18 @@ The rules, which the gate enforces:
 
 A benchmark the base had and the head doesn't run also fails the gate, so a
 slowed benchmark can't get through by being renamed or dropped in the same
-pull request. When that's intended, append a `[[removed]]` entry, under the
+pull request. When that's intended, append an entry to `removed`, under the
 same rules (this pull request's `pr`, needed, append-only):
 
-```toml
-[[removed]]
-pr = 123
-bench = "handshake/check"
-renamed_to = "handshake/verify"   # only for a rename
-reason = "the check is now called verify (#121)"
+```yaml
+  - pr: 123
+    bench: "handshake/check"
+    renamed_to: "handshake/verify"   # only for a rename
+    reason: "the check is now called verify (#121)"
 ```
 
 A renamed benchmark is compared under its new id against its old id's base
-count, so it's still held to 1%, or to an `[[accepted]]` entry for the new id.
+count, so it's still held to 1%, or to an `accepted` entry for the new id.
 A new benchmark that isn't a rename has nothing to regress from, and is
 recorded only.
 
