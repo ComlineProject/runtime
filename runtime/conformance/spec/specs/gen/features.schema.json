@@ -1,7 +1,42 @@
 {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$defs": {
+        "Level": {
+            "anyOf": [
+                {
+                    "type": "string"
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "by": {
+                            "const": "fuzz"
+                        },
+                        "id": {
+                            "type": "string"
+                        },
+                        "within": {
+                            "allOf": [
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0
+                                }
+                            ]
+                        }
+                    },
+                    "required": [
+                        "id"
+                    ]
+                }
+            ]
+        }
+    },
     "type": "object",
-    "description": "`features.json`: the wire features, with stable ids, and the evidence a\nclaim about each needs: a langsframew catalog\n(https://github.com/Kinflou/langsframew, docs/reference/DATA.md \"Catalogs\").",
+    "description": "`features.json` (the wire features) and `codegen.json` (the language\nfeatures a generator implements): stable ids, and the evidence a claim\nabout each needs. Each is a langsframew catalog of the `comline` project\n(https://github.com/Kinflou/langsframew, docs/reference/DATA.md \"Catalogs\").",
     "additionalProperties": false,
     "properties": {
         "$schema": {
@@ -21,6 +56,19 @@
                     },
                     "ladder": {
                         "type": "string"
+                    },
+                    "replaces": {
+                        "type": "array",
+                        "description": "The ids it had before a rename.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "prefixItems": [
+                            {
+                                "type": "string"
+                            }
+                        ],
+                        "minItems": 1
                     },
                     "requires": {
                         "type": "string"
@@ -49,12 +97,13 @@
                     },
                     "levels": {
                         "type": "array",
+                        "description": "A level is a name, or one an observatory checks against the\nclaim's evidence: `by` what, and `within` how many days.",
                         "items": {
-                            "type": "string"
+                            "$ref": "#/$defs/Level"
                         },
                         "prefixItems": [
                             {
-                                "type": "string"
+                                "$ref": "#/$defs/Level"
                             }
                         ],
                         "minItems": 1
@@ -65,10 +114,14 @@
                     "levels"
                 ]
             }
+        },
+        "project": {
+            "const": "comline"
         }
     },
     "required": [
         "features",
-        "ladder"
+        "ladder",
+        "project"
     ]
 }

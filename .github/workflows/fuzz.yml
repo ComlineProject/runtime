@@ -126,7 +126,7 @@ jobs:
           exit $status
       - name: Record the run
         if: always()
-        uses: Kinflou/langsframew/.github/actions/report-fuzz@5cf2fc511fdbead4f7066ec6d2aebf28f0b51c00 # v0.3.1
+        uses: Kinflou/langsframew/.github/actions/report-fuzz@2637d7d2365be4631e1484ae30772f10634b81e9 # v0.7.0
         with:
           mode: proptest
           log: fuzz-out/proptest.log

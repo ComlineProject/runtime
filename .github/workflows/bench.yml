@@ -73,7 +73,7 @@ jobs:
     # the gate job asks for contents: read.
     permissions:
       contents: write
-    uses: ComlineProject/.github/.github/workflows/bench.yml@916ecf481bbe9d88275673390ffa2dc81299e67e # 2026-12-15
+    uses: ComlineProject/.github/.github/workflows/bench.yml@f7cec6b8c7c74cd48d32adc4220a3c3f29d2c2cf # 2026-12-21
     with:
       image: ghcr.io/comlineproject/ci-bench@sha256:235555448c3c6027960cd95c0b2974014484e0c4f2808f064eb4cb3df91cebc0
       bench-command: cargo +stable bench

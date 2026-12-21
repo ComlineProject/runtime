@@ -9,7 +9,7 @@ runtime that vendors `benches/` alone has it.
 | --- | --- | --- |
 | `#Bench` | `benches/*.json` | [`bench.cue`](bench.cue) |
 | `#CompilerCases` | `compiler/cases/*.json` | [`compiler.cue`](compiler.cue) |
-| `#Features` | `features.json` | [`features.cue`](features.cue) |
+| `#Features` | `features.json`, `codegen.json` | [`features.cue`](features.cue) |
 | `#Profile` | `profiles/*.json` | [`profile.cue`](profile.cue) |
 | `#Report` | `reports/<runtime>.json`, in each runtime's repository | [`report.cue`](report.cue) |
 | `#Support` | `support/<runtime>.json`, in each runtime's repository | [`support.cue`](support.cue) |
@@ -25,7 +25,7 @@ file: a third party's needn't have one.
 ## Building and verifying
 
 `./check.sh` regenerates `gen/` and `benches/bench.schema.json` from the
-specs, and `../features.json` and `../catalog/gen/catalog.json` from the
+specs, and `../features.json`, `../codegen.json` and `../catalog/gen/catalog.json` from the
 catalog, and vets every file. It also checks that `profiles/` and `vectors/`
 hold exactly what the catalog names, and, with [`jq`](https://jqlang.github.io/jq/)
 ([`sizes.jq`](sizes.jq)), that each format's size rules are proven by its
