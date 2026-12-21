@@ -30,12 +30,29 @@ catalog: {
 	"facts":      facts
 	"wire":       wire
 	"features":   features
+	"codegen":    codegen
 	"sets":       sets
 }
 
-// What `features.json` holds, in the shape `specs/features.cue` gives it.
+// What `features.json` holds, in the shape `specs/features.cue` gives it: a
+// langsframew catalog of the `comline` project.
 features_json: {
 	$schema: "specs/gen/features.schema.json"
-	"ladder": [{id: "wire", levels: ladder}]
-	"features": [for id, f in features {"id": id, title: f.title, description: f.description, "ladder": "wire", requires: f.requires}]
+	project: "comline"
+	"ladder": [{id: "wire", levels: [for l in ladder {[if ladder_checks[l] != _|_ {{id: l, ladder_checks[l]}}, l][0]}]}]
+	"features": [for id, f in features {
+		"id": id, title: f.title, description: f.description, "ladder": "wire", requires: f.requires
+		if f.replaces != _|_ {replaces: f.replaces}
+	}]
+}
+
+// What `codegen.json` holds, in the same shape: the generators' catalog.
+codegen_json: {
+	$schema: "specs/gen/features.schema.json"
+	project: "comline"
+	"ladder": [{id: "codegen", levels: codegen_ladder}]
+	"features": [for id, f in codegen {
+		"id": id, title: f.title, description: f.description, "ladder": "codegen", requires: f.requires
+		if f.replaces != _|_ {replaces: f.replaces}
+	}]
 }

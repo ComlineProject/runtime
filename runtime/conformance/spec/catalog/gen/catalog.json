@@ -971,39 +971,57 @@
             "status": "stable",
             "title": "handshake",
             "description": "the fixed 31-byte frame each side sends first: magic, version, IR hash, wire format, envelope, capabilities",
-            "requires": "passes"
+            "requires": "passes",
+            "replaces": [
+                "handshake"
+            ]
         },
         "outcome": {
             "status": "stable",
             "title": "outcome",
             "description": "a response's outcome: ok with a payload, an error ordinal with its body, or a provider fault",
-            "requires": "passes"
+            "requires": "passes",
+            "replaces": [
+                "envelope"
+            ]
         },
         "envelope-call1": {
             "status": "stable",
             "title": "comline.call@1 envelope",
             "description": "Comline's own binary envelope of requests and responses",
-            "requires": "passes"
+            "requires": "passes",
+            "replaces": [
+                "framing-datagram"
+            ]
         },
         "envelope-call2": {
             "status": "stable",
             "title": "comline.call@2 envelope",
             "description": "the comline.call envelope with a request/reply kind and a protocol number, for calls in both directions and several protocols on one connection",
-            "requires": "passes"
+            "requires": "passes",
+            "replaces": [
+                "framing-datagram2"
+            ]
         },
         "envelope-call3": {
             "status": "stable",
             "title": "comline.call@3 envelope",
             "description": "the comline.call envelope that addresses a call by its protocol's and function's wire numbers, both varints (calls = by_id); replies as comline.call@2",
             "requires": "passes",
-            "since": "0.4"
+            "since": "0.4",
+            "replaces": [
+                "framing-datagram3"
+            ]
         },
         "handshake-2": {
             "status": "stable",
             "title": "comline.handshake@2 handshake",
             "description": "the compatibility-checking handshake: its hello, answer and verdict messages, and its negotiation steps under every parameter, with every refusal reason",
             "requires": "passes",
-            "since": "0.4"
+            "since": "0.4",
+            "replaces": [
+                "handshake-comline2"
+            ]
         },
         "stream": {
             "status": "stable",
@@ -1015,7 +1033,10 @@
             "status": "stable",
             "title": "JSON-RPC envelope",
             "description": "JSON-RPC 2.0 requests and responses, a fault as -32603",
-            "requires": "passes"
+            "requires": "passes",
+            "replaces": [
+                "framing-jsonrpc"
+            ]
         },
         "format-json": {
             "status": "stable",
@@ -1052,6 +1073,197 @@
             "title": "JSON sizes",
             "description": "how many bytes each kind of value takes in json@1, each rule proven by values written to exactly its minimum and maximum, or by a declared upper bound",
             "requires": "passes"
+        }
+    },
+    "codegen": {
+        "structs": {
+            "status": "stable",
+            "title": "structs",
+            "description": "`struct` declarations",
+            "requires": "generates"
+        },
+        "enums": {
+            "status": "stable",
+            "title": "enums",
+            "description": "`enum` declarations",
+            "requires": "generates"
+        },
+        "optional-fields": {
+            "status": "stable",
+            "title": "optional fields",
+            "description": "fields marked `optional`",
+            "requires": "generates"
+        },
+        "arrays": {
+            "status": "stable",
+            "title": "arrays",
+            "description": "variable-length arrays, `T[]`",
+            "requires": "generates"
+        },
+        "fixed-arrays": {
+            "status": "stable",
+            "title": "fixed-length arrays",
+            "description": "fixed-length arrays, `T[N]`",
+            "requires": "generates"
+        },
+        "large-fixed-arrays-nested": {
+            "status": "stable",
+            "title": "fixed arrays over 32 elements, nested",
+            "description": "a `T[N]` with N over 32 anywhere but a field's own, non-optional type: inside another array, optional, an alias, an argument or a return",
+            "requires": "generates"
+        },
+        "unions": {
+            "status": "stable",
+            "title": "unions",
+            "description": "`union(A B ...)` types",
+            "requires": "generates"
+        },
+        "type-aliases": {
+            "status": "stable",
+            "title": "type aliases",
+            "description": "`type Name = ...` declarations",
+            "requires": "generates"
+        },
+        "constants": {
+            "status": "stable",
+            "title": "constants",
+            "description": "`const` declarations",
+            "requires": "generates"
+        },
+        "protocols": {
+            "status": "stable",
+            "title": "protocols",
+            "description": "`protocol` declarations and their functions",
+            "requires": "generates"
+        },
+        "errors": {
+            "status": "stable",
+            "title": "errors",
+            "description": "`error` declarations",
+            "requires": "generates"
+        },
+        "throws": {
+            "status": "stable",
+            "title": "functions that throw",
+            "description": "functions declared with `! Error`",
+            "requires": "generates"
+        },
+        "validators": {
+            "status": "stable",
+            "title": "validators",
+            "description": "`@validators` on fields and type aliases, checked in generated code",
+            "requires": "generates"
+        },
+        "imports": {
+            "status": "stable",
+            "title": "imports between schemas",
+            "description": "`use` of another schema's declarations",
+            "requires": "generates"
+        },
+        "nested-namespaces": {
+            "status": "stable",
+            "title": "nested namespaces",
+            "description": "schemas in subdirectories (`chat::admin`)",
+            "requires": "generates"
+        },
+        "lib-mode": {
+            "status": "stable",
+            "title": "`lib` mode",
+            "description": "`--mode lib`: a buildable package, not bare source files",
+            "requires": "generates"
+        },
+        "external-std": {
+            "status": "stable",
+            "title": "`external_std`",
+            "description": "`[generate] external_std`: `std` referenced as its own package",
+            "requires": "generates"
+        },
+        "linked-dependencies": {
+            "status": "stable",
+            "title": "linked dependencies",
+            "description": "`[generate] dependencies = \"link\"`: each dependency referenced as its own package, not inlined",
+            "requires": "generates"
+        },
+        "validate-on-decode": {
+            "status": "stable",
+            "title": "`validate_on_decode`",
+            "description": "`[generate] validate_on_decode`: decoding runs the checks",
+            "requires": "generates"
+        },
+        "envelope-jsonrpc": {
+            "status": "stable",
+            "title": "JSON-RPC envelope",
+            "description": "`@envelope = \"jsonrpc\"` (or as the package default)",
+            "requires": "generates",
+            "replaces": [
+                "framing-jsonrpc"
+            ]
+        },
+        "handshake-none": {
+            "status": "stable",
+            "title": "no handshake",
+            "description": "`@handshake = \"none\"` (or as the package default)",
+            "requires": "generates"
+        },
+        "envelope-call3": {
+            "status": "stable",
+            "title": "`comline.call@3` envelope",
+            "description": "`@envelope = \"comline.call@3\"` (or as the package default): calls addressed by wire numbers",
+            "requires": "generates",
+            "replaces": [
+                "framing-datagram3"
+            ]
+        },
+        "handshake-2": {
+            "status": "stable",
+            "title": "`comline.handshake@2` handshake",
+            "description": "`@handshake = \"comline.handshake@2\"` (or as the package default): compatibility checked by each version's facts, calls the peer lacks failing locally",
+            "requires": "generates",
+            "replaces": [
+                "handshake-comline2"
+            ]
+        },
+        "connections": {
+            "status": "stable",
+            "title": "connections",
+            "description": "protocols on a connection, with calls in both directions: `comline.call@3` (the default) or `comline.call@2`, or `@provider = Client` / `Multiple`",
+            "requires": "generates"
+        },
+        "async": {
+            "status": "stable",
+            "title": "`async`",
+            "description": "`[generate] async`: connection protocols get async handlers and senders",
+            "requires": "generates"
+        },
+        "format-packed": {
+            "status": "stable",
+            "title": "the `comline.packed@1` format",
+            "description": "`wire.format = \"comline.packed@1\"`, the default: fixed-width fields, no tags",
+            "requires": "generates"
+        },
+        "format-json": {
+            "status": "stable",
+            "title": "the `json@1` format",
+            "description": "`wire.format = \"json@1\"`",
+            "requires": "generates"
+        },
+        "format-msgpack": {
+            "status": "stable",
+            "title": "the `msgpack@1` format",
+            "description": "`wire.format = \"msgpack@1\"`",
+            "requires": "generates"
+        },
+        "bounds": {
+            "status": "stable",
+            "title": "bounds",
+            "description": "a maximum or exact length on a string or list (`char[max 64]`, `char[8]`, `T[max N]`), or a depth limit (`@max_depth`): checked while decoding and encoding",
+            "requires": "generates"
+        },
+        "chars": {
+            "status": "stable",
+            "title": "single characters",
+            "description": "`char`: one Unicode scalar value",
+            "requires": "generates"
         }
     },
     "sets": {
