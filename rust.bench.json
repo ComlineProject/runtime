@@ -1,6 +1,6 @@
 {
   "runtime": "rust",
-  "commit": "f54da6a6c84d82278e38ffcddb38e98b7fb59804",
+  "commit": "346d23eabd356ed12f371d4186b9455d1e78caac",
   "toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
   "metric": "instructions",
   "benches": {
