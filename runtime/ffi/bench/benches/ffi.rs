@@ -14,7 +14,7 @@
 //! Valgrind and `iai-callgrind-runner` at the same version as the
 //! `iai-callgrind` dev-dependency. CI gates every benchmark here as it does
 //! the runtime's (`runtime/core/benches/runtime.rs`): one that grows by more
-//! than 1% fails, unless `runtime/core/benches/accepted-regressions.toml`
+//! than 1% fails, unless `runtime/core/benches/accepted-regressions.yaml`
 //! accepts the cost; see `CONTRIBUTING.md` at the repository's root.
 //!
 //! The inputs are the runtime benches' (`runtime/conformance/spec/benches/`): the
