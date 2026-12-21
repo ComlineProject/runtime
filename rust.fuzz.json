@@ -1,6 +1,6 @@
 {
-  "commit": "ad50396dfc54c114c0eaf4ad43315879208abba7",
-  "date": "2026-12-21T10:45:45Z",
+  "commit": "79a05ceee3dde1d636353d224ee13eee98ff36ba",
+  "date": "2026-12-21T18:22:48Z",
   "proptest": {
     "cases": 100000,
     "properties": {
@@ -18,60 +18,173 @@
       "the_abi_agrees_with_the_core": "pass"
     }
   },
-  "run": "https://github.com/ComlineProject/runtime/actions/runs/50781036924",
+  "run": "https://github.com/ComlineProject/runtime/actions/runs/50865562303",
   "runtime": "rust",
-  "targets": {
+  "sources": {
     "decode_no_panic": {
-      "corpus": 5930,
-      "executions": 23025692,
-      "findings": 0,
-      "seconds": 607
+      "path": "runtime/fuzz/fuzz_targets/decode_no_panic.rs"
     },
     "envelope_decode": {
-      "corpus": 3425,
-      "executions": 19005198,
-      "findings": 0,
-      "seconds": 606
+      "path": "runtime/fuzz/fuzz_targets/envelope_decode.rs"
     },
     "ffi_feed": {
-      "corpus": 3737,
-      "executions": 8322209,
+      "path": "runtime/fuzz/fuzz_targets/ffi_feed.rs"
+    },
+    "ffi_handshake2": {
+      "path": "runtime/fuzz/fuzz_targets/ffi_handshake2.rs"
+    },
+    "ffi_vs_core": {
+      "path": "runtime/fuzz/fuzz_targets/ffi_vs_core.rs"
+    },
+    "packed_canonical": {
+      "path": "runtime/fuzz/fuzz_targets/packed_canonical.rs"
+    },
+    "proptest/json_decodes_only_values": {
+      "path": "runtime/conformance/tests/properties.rs",
+      "span": [
+        548,
+        548
+      ]
+    },
+    "proptest/json_encoded_len_is_the_length": {
+      "path": "runtime/conformance/tests/properties.rs",
+      "span": [
+        507,
+        507
+      ]
+    },
+    "proptest/json_round_trips": {
+      "path": "runtime/conformance/tests/properties.rs",
+      "span": [
+        522,
+        522
+      ]
+    },
+    "proptest/json_writes_only_json": {
+      "path": "runtime/conformance/tests/properties.rs",
+      "span": [
+        496,
+        496
+      ]
+    },
+    "proptest/msgpack_decodes_only_values": {
+      "path": "runtime/conformance/tests/properties.rs",
+      "span": [
+        553,
+        553
+      ]
+    },
+    "proptest/msgpack_encoded_len_is_the_length": {
+      "path": "runtime/conformance/tests/properties.rs",
+      "span": [
+        512,
+        512
+      ]
+    },
+    "proptest/msgpack_round_trips": {
+      "path": "runtime/conformance/tests/properties.rs",
+      "span": [
+        527,
+        527
+      ]
+    },
+    "proptest/packed_encoded_len_is_the_length": {
+      "path": "runtime/conformance/tests/properties.rs",
+      "span": [
+        517,
+        517
+      ]
+    },
+    "proptest/packed_is_canonical": {
+      "path": "runtime/conformance/tests/properties.rs",
+      "span": [
+        539,
+        539
+      ]
+    },
+    "proptest/packed_round_trips": {
+      "path": "runtime/conformance/tests/properties.rs",
+      "span": [
+        532,
+        532
+      ]
+    },
+    "proptest/seed_agrees_with_derive": {
+      "path": "runtime/conformance/tests/properties.rs",
+      "span": [
+        560,
+        560
+      ]
+    },
+    "proptest/the_abi_agrees_with_the_core": {
+      "path": "runtime/ffi/tests/differential.rs",
+      "span": [
+        417,
+        417
+      ]
+    },
+    "seed_vs_derive": {
+      "path": "runtime/fuzz/fuzz_targets/seed_vs_derive.rs"
+    },
+    "sizes_vs_core": {
+      "path": "runtime/fuzz/fuzz_targets/sizes_vs_core.rs"
+    },
+    "stream_split": {
+      "path": "runtime/fuzz/fuzz_targets/stream_split.rs"
+    }
+  },
+  "targets": {
+    "decode_no_panic": {
+      "corpus": 6155,
+      "executions": 20860738,
+      "findings": 0,
+      "seconds": 608
+    },
+    "envelope_decode": {
+      "corpus": 3549,
+      "executions": 24143925,
+      "findings": 0,
+      "seconds": 604
+    },
+    "ffi_feed": {
+      "corpus": 3935,
+      "executions": 7603733,
       "findings": 0,
       "seconds": 604
     },
     "ffi_handshake2": {
-      "corpus": 958,
-      "executions": 20138530,
+      "corpus": 966,
+      "executions": 17579300,
       "findings": 0,
-      "seconds": 616
+      "seconds": 614
     },
     "ffi_vs_core": {
-      "corpus": 3273,
-      "executions": 5471242,
+      "corpus": 3531,
+      "executions": 7677609,
       "findings": 0,
-      "seconds": 604
+      "seconds": 602
     },
     "packed_canonical": {
-      "corpus": 813,
-      "executions": 11840431,
+      "corpus": 869,
+      "executions": 21327388,
       "findings": 0,
-      "seconds": 606
+      "seconds": 603
     },
     "seed_vs_derive": {
-      "corpus": 8332,
-      "executions": 38229997,
+      "corpus": 8686,
+      "executions": 39699790,
       "findings": 0,
       "seconds": 607
     },
     "sizes_vs_core": {
-      "corpus": 735,
-      "executions": 111354,
-      "findings": 0,
-      "seconds": 608
+      "corpus": 831,
+      "executions": 50113,
+      "findings": 6,
+      "seconds": 630
     },
     "stream_split": {
-      "corpus": 39,
-      "executions": 181661972,
+      "corpus": 41,
+      "executions": 221085396,
       "findings": 0,
       "seconds": 601
     }
