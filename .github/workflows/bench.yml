@@ -20,11 +20,11 @@ name: Benchmarks
 # informs and isn't gated on its own.
 #
 # Accepting a regression: a benchmark that grows past the limit fails, unless
-# the pull request appends an `[[accepted]]` entry for it to the ledger,
-# runtime/core/benches/accepted-regressions.toml (one for every target),
+# the pull request appends an `accepted` entry for it to the ledger,
+# runtime/core/benches/accepted-regressions.yaml (one for every target),
 # naming the benchmark, the
 # most it may grow, and why. Likewise a benchmark the base had and the head
-# doesn't run fails, unless the pull request appends a `[[removed]]` entry;
+# doesn't run fails, unless the pull request appends a `removed` entry;
 # one with `renamed_to` is compared under its new id against its old count,
 # so a rename is gated like anything else. A new benchmark has nothing to
 # regress from, and is recorded only. Entries are part of the diff, so
@@ -75,9 +75,9 @@ jobs:
       contents: write
     uses: ComlineProject/.github/.github/workflows/bench.yml@f7cec6b8c7c74cd48d32adc4220a3c3f29d2c2cf # 2026-12-21
     with:
-      image: ghcr.io/comlineproject/ci-bench@sha256:235555448c3c6027960cd95c0b2974014484e0c4f2808f064eb4cb3df91cebc0
+      image: ghcr.io/comlineproject/ci-bench@sha256:40230f27ae039ee31fa0890ecc4df2611a6929aef26b2ec7e0ea26128fa667f1
       bench-command: cargo +stable bench
-      ledger: runtime/core/benches/accepted-regressions.toml
+      ledger: runtime/core/benches/accepted-regressions.yaml
       report-path: runtime/conformance/reports/rust.bench.json
       # A benchmark fails when its instruction count grows by more than this
       # many percent, unless the ledger accepts it (see the top). Measured when
