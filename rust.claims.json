@@ -1,5 +1,4 @@
 {
-  "commit": "ad50396dfc54c114c0eaf4ad43315879208abba7",
   "format": 1,
   "subjects": [
     {
@@ -832,5 +831,6 @@
       },
       "name": "rust"
     }
-  ]
+  ],
+  "commit": "9466ca2329d3f11ffd1ac1d0eefcbdff47973ec9"
 }
