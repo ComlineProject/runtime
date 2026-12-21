@@ -1,6 +1,6 @@
 {
-  "commit": "35c8579f7159af4e463105c61b8d484d633309eb",
-  "date": "2026-12-20T09:34:56Z",
+  "commit": "ad50396dfc54c114c0eaf4ad43315879208abba7",
+  "date": "2026-12-21T10:45:45Z",
   "proptest": {
     "cases": 100000,
     "properties": {
@@ -18,60 +18,60 @@
       "the_abi_agrees_with_the_core": "pass"
     }
   },
-  "run": "https://github.com/ComlineProject/runtime/actions/runs/50606911213",
+  "run": "https://github.com/ComlineProject/runtime/actions/runs/50781036924",
   "runtime": "rust",
   "targets": {
     "decode_no_panic": {
-      "corpus": 5648,
-      "executions": 39443392,
+      "corpus": 5930,
+      "executions": 23025692,
       "findings": 0,
-      "seconds": 602
+      "seconds": 607
     },
     "envelope_decode": {
-      "corpus": 3211,
-      "executions": 20591000,
+      "corpus": 3425,
+      "executions": 19005198,
       "findings": 0,
-      "seconds": 605
+      "seconds": 606
     },
     "ffi_feed": {
-      "corpus": 3386,
-      "executions": 11712896,
+      "corpus": 3737,
+      "executions": 8322209,
       "findings": 0,
-      "seconds": 601
+      "seconds": 604
     },
     "ffi_handshake2": {
-      "corpus": 932,
-      "executions": 18998366,
+      "corpus": 958,
+      "executions": 20138530,
       "findings": 0,
       "seconds": 616
     },
     "ffi_vs_core": {
-      "corpus": 2983,
-      "executions": 11128500,
+      "corpus": 3273,
+      "executions": 5471242,
       "findings": 0,
-      "seconds": 602
+      "seconds": 604
     },
     "packed_canonical": {
-      "corpus": 766,
-      "executions": 21745041,
+      "corpus": 813,
+      "executions": 11840431,
       "findings": 0,
-      "seconds": 603
+      "seconds": 606
     },
     "seed_vs_derive": {
-      "corpus": 6863,
-      "executions": 25696384,
+      "corpus": 8332,
+      "executions": 38229997,
       "findings": 0,
       "seconds": 607
     },
     "sizes_vs_core": {
-      "corpus": 406,
-      "executions": 74706,
+      "corpus": 735,
+      "executions": 111354,
       "findings": 0,
-      "seconds": 612
+      "seconds": 608
     },
     "stream_split": {
-      "corpus": 38,
-      "executions": 263426250,
+      "corpus": 39,
+      "executions": 181661972,
       "findings": 0,
       "seconds": 601
     }
