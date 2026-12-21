@@ -10,7 +10,7 @@ use tokio_util::codec::{Framed, LengthDelimitedCodec, LengthDelimitedCodecError}
 
 use crate::connection::Timer;
 use crate::contract::stream::{DEFAULT_MAX_FRAME, PREFIX_CEILING, PREFIX_LEN};
-use crate::contract::RuntimeError;
+use crate::contract::{RuntimeError, TransportOp};
 
 /// An [`AsyncTransport`](crate::transport::AsyncTransport) over a tokio TCP stream,
 /// framed as the blocking [`Tcp`](crate::transport::Tcp) is (`[len: u32
@@ -24,8 +24,12 @@ use crate::contract::RuntimeError;
 /// - a received length prefix over it is
 ///   [`RuntimeError::FrameTooLarge`], before its body is read or
 ///   allocated. The stream is out of step past it, so every later
-///   operation returns [`RuntimeError::Transport`]; the socket closes
+///   operation returns [`RuntimeError::Transport`] with
+///   [`TransportCause::Shut`](crate::contract::TransportCause::Shut); the socket closes
 ///   when the `Tcp` is dropped.
+///
+/// It sets `TCP_NODELAY` on the stream, as the blocking `Tcp` does;
+/// `stream().set_nodelay(false)` turns it back off.
 pub struct Tcp {
     framed: Framed<TcpStream, LengthDelimitedCodec>,
     max_frame: usize,
@@ -33,8 +37,11 @@ pub struct Tcp {
 }
 
 impl Tcp {
-    /// Wrap an established stream (e.g. from `TcpListener::accept`).
+    /// Wrap an established stream (e.g. from `TcpListener::accept`), and
+    /// set `TCP_NODELAY` on it.
     pub fn new(stream: TcpStream) -> Self {
+        // Best-effort: a socket refusing it still works, only slower.
+        let _ = stream.set_nodelay(true);
         let codec = LengthDelimitedCodec::builder()
             .length_field_length(PREFIX_LEN)
             .little_endian()
@@ -52,7 +59,7 @@ impl Tcp {
         TcpStream::connect(addr)
             .await
             .map(Self::new)
-            .map_err(|_| RuntimeError::Transport)
+            .map_err(|e| RuntimeError::io(TransportOp::Connect, &e))
     }
 
     /// Hold frames to `max_frame` bytes instead of [`DEFAULT_MAX_FRAME`],
@@ -83,9 +90,9 @@ impl Tcp {
         self.framed.get_ref()
     }
 
-    fn open(&self) -> Result<(), RuntimeError> {
+    fn open(&self, op: TransportOp) -> Result<(), RuntimeError> {
         if self.closed {
-            Err(RuntimeError::Transport)
+            Err(RuntimeError::shut(op))
         } else {
             Ok(())
         }
@@ -93,10 +100,10 @@ impl Tcp {
 }
 
 /// The codec's own refusal of a frame over its limit, or another failure.
-fn error_of(error: &io::Error) -> RuntimeError {
+fn error_of(op: TransportOp, error: &io::Error) -> RuntimeError {
     match error.get_ref() {
         Some(inner) if inner.is::<LengthDelimitedCodecError>() => RuntimeError::FrameTooLarge,
-        _ => RuntimeError::Transport,
+        _ => RuntimeError::io(op, error),
     }
 }
 
@@ -105,14 +112,14 @@ impl Stream for Tcp {
 
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         if self.closed {
-            return Poll::Ready(Some(Err(RuntimeError::Transport)));
+            return Poll::Ready(Some(Err(RuntimeError::shut(TransportOp::Recv))));
         }
         Pin::new(&mut self.framed).poll_next(cx).map(|frame| {
             frame.map(|frame| {
                 frame.map(|bytes| bytes.to_vec()).map_err(|error| {
                     // Whatever went wrong, the stream can't be read on.
                     self.closed = true;
-                    error_of(&error)
+                    error_of(TransportOp::Recv, &error)
                 })
             })
         })
@@ -126,12 +133,13 @@ impl Sink<Vec<u8>> for Tcp {
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
     ) -> Poll<Result<(), RuntimeError>> {
-        self.open()?;
-        Sink::<Bytes>::poll_ready(Pin::new(&mut self.framed), cx).map_err(|e| error_of(&e))
+        self.open(TransportOp::Send)?;
+        Sink::<Bytes>::poll_ready(Pin::new(&mut self.framed), cx)
+            .map_err(|e| error_of(TransportOp::Send, &e))
     }
 
     fn start_send(mut self: Pin<&mut Self>, frame: Vec<u8>) -> Result<(), RuntimeError> {
-        self.open()?;
+        self.open(TransportOp::Send)?;
         // Before the codec, which would refuse it too, but only once the
         // frame is in its write buffer's way.
         if frame.len() > self.max_frame {
@@ -139,22 +147,24 @@ impl Sink<Vec<u8>> for Tcp {
         }
         Pin::new(&mut self.framed)
             .start_send(Bytes::from(frame))
-            .map_err(|e| error_of(&e))
+            .map_err(|e| error_of(TransportOp::Send, &e))
     }
 
     fn poll_flush(
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
     ) -> Poll<Result<(), RuntimeError>> {
-        self.open()?;
-        Sink::<Bytes>::poll_flush(Pin::new(&mut self.framed), cx).map_err(|e| error_of(&e))
+        self.open(TransportOp::Send)?;
+        Sink::<Bytes>::poll_flush(Pin::new(&mut self.framed), cx)
+            .map_err(|e| error_of(TransportOp::Send, &e))
     }
 
     fn poll_close(
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
     ) -> Poll<Result<(), RuntimeError>> {
-        Sink::<Bytes>::poll_close(Pin::new(&mut self.framed), cx).map_err(|e| error_of(&e))
+        Sink::<Bytes>::poll_close(Pin::new(&mut self.framed), cx)
+            .map_err(|e| error_of(TransportOp::Send, &e))
     }
 }
 

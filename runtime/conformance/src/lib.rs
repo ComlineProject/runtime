@@ -287,31 +287,9 @@ pub struct Support {
     pub support: BTreeMap<String, Claim>,
 }
 
-/// A proven claim, in `reports/<runtime>.json`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ProvenClaim {
-    #[serde(flatten)]
-    pub claim: Claim,
-    pub proven_by: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Report {
-    #[serde(rename = "$schema", default, skip_serializing_if = "Option::is_none")]
-    pub schema: Option<String>,
-    pub runtime: String,
-    pub support: BTreeMap<String, ProvenClaim>,
-}
-
-/// What running one case against a runtime gave.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Outcome {
-    Pass,
-    Fail(String),
-    /// The runtime has no implementation of something the case needs: a
-    /// envelope or format it doesn't ship.
-    NotImplemented(String),
-}
+/// What running one case against a runtime gave. `NotImplemented` is an
+/// envelope or format it doesn't ship.
+pub use langsframew_runner::Outcome;
 
 /// The JSON a vectors, features, support or report file holds, as written.
 pub fn render<T: Serialize>(value: &T) -> String {

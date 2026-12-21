@@ -1,80 +1,119 @@
 {
     "$schema": "specs/gen/features.schema.json",
+    "ladder": [
+        {
+            "id": "wire",
+            "levels": [
+                "passes",
+                "fuzzed"
+            ]
+        }
+    ],
     "features": [
         {
             "id": "name-hash",
             "title": "name hash",
-            "description": "FNV-1a 64 of a wire format or envelope name, as the handshake carries it"
+            "description": "FNV-1a 64 of a wire format or envelope name, as the handshake carries it",
+            "ladder": "wire",
+            "requires": "passes"
         },
         {
             "id": "handshake-1",
             "title": "handshake",
-            "description": "the fixed 31-byte frame each side sends first: magic, version, IR hash, wire format, envelope, capabilities"
+            "description": "the fixed 31-byte frame each side sends first: magic, version, IR hash, wire format, envelope, capabilities",
+            "ladder": "wire",
+            "requires": "passes"
         },
         {
             "id": "outcome",
             "title": "outcome",
-            "description": "a response's outcome: ok with a payload, an error ordinal with its body, or a provider fault"
+            "description": "a response's outcome: ok with a payload, an error ordinal with its body, or a provider fault",
+            "ladder": "wire",
+            "requires": "passes"
         },
         {
             "id": "envelope-call1",
             "title": "comline.call@1 envelope",
-            "description": "Comline's own binary envelope of requests and responses"
+            "description": "Comline's own binary envelope of requests and responses",
+            "ladder": "wire",
+            "requires": "passes"
         },
         {
             "id": "envelope-call2",
             "title": "comline.call@2 envelope",
-            "description": "the comline.call envelope with a request/reply kind and a protocol number, for calls in both directions and several protocols on one connection"
+            "description": "the comline.call envelope with a request/reply kind and a protocol number, for calls in both directions and several protocols on one connection",
+            "ladder": "wire",
+            "requires": "passes"
         },
         {
             "id": "envelope-call3",
             "title": "comline.call@3 envelope",
-            "description": "the comline.call envelope that addresses a call by its protocol's and function's wire numbers, both varints (calls = by_id); replies as comline.call@2"
+            "description": "the comline.call envelope that addresses a call by its protocol's and function's wire numbers, both varints (calls = by_id); replies as comline.call@2",
+            "ladder": "wire",
+            "requires": "passes"
         },
         {
             "id": "handshake-2",
             "title": "comline.handshake@2 handshake",
-            "description": "the compatibility-checking handshake: its hello, answer and verdict messages, and its negotiation steps under every parameter, with every refusal reason"
+            "description": "the compatibility-checking handshake: its hello, answer and verdict messages, and its negotiation steps under every parameter, with every refusal reason",
+            "ladder": "wire",
+            "requires": "passes"
         },
         {
             "id": "stream",
             "title": "stream framing",
-            "description": "frames on a byte stream (TCP, a pipe): each behind a u32 little-endian length prefix, refused over the limit, by default 16 MiB (16777216 bytes) in every runtime"
+            "description": "frames on a byte stream (TCP, a pipe): each behind a u32 little-endian length prefix, refused over the limit, by default 16 MiB (16777216 bytes) in every runtime",
+            "ladder": "wire",
+            "requires": "passes"
         },
         {
             "id": "envelope-jsonrpc",
             "title": "JSON-RPC envelope",
-            "description": "JSON-RPC 2.0 requests and responses, a fault as -32603"
+            "description": "JSON-RPC 2.0 requests and responses, a fault as -32603",
+            "ladder": "wire",
+            "requires": "passes"
         },
         {
             "id": "format-json",
             "title": "JSON wire format",
-            "description": "values as UTF-8 JSON: a struct as an object"
+            "description": "values as UTF-8 JSON: a struct as an object",
+            "ladder": "wire",
+            "requires": "passes"
         },
         {
             "id": "format-msgpack",
             "title": "MessagePack wire format",
-            "description": "values as MessagePack: a struct as an array"
+            "description": "values as MessagePack: a struct as an array",
+            "ladder": "wire",
+            "requires": "passes"
         },
         {
             "id": "format-packed",
             "title": "packed wire format",
-            "description": "values as comline.packed@1: fixed-width fields back to back, varint lengths, no tags"
+            "description": "values as comline.packed@1: fixed-width fields back to back, varint lengths, no tags",
+            "ladder": "wire",
+            "requires": "passes"
         },
         {
             "id": "sizes-packed",
             "title": "packed sizes",
-            "description": "how many bytes each kind of value takes in comline.packed@1, each rule proven by values written to exactly its minimum and maximum"
+            "description": "how many bytes each kind of value takes in comline.packed@1, each rule proven by values written to exactly its minimum and maximum",
+            "ladder": "wire",
+            "requires": "passes"
         },
         {
             "id": "sizes-msgpack",
             "title": "MessagePack sizes",
-            "description": "how many bytes each kind of value takes in msgpack@1, each rule proven by values written to exactly its minimum and maximum"
+            "description": "how many bytes each kind of value takes in msgpack@1, each rule proven by values written to exactly its minimum and maximum",
+            "ladder": "wire",
+            "requires": "passes"
         },
         {
             "id": "sizes-json",
             "title": "JSON sizes",
-            "description": "how many bytes each kind of value takes in json@1, each rule proven by values written to exactly its minimum and maximum, or by a declared upper bound"
+            "description": "how many bytes each kind of value takes in json@1, each rule proven by values written to exactly its minimum and maximum, or by a declared upper bound",
+            "ladder": "wire",
+            "requires": "passes"
         }
     ]
 }

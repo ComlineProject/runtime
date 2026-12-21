@@ -10,7 +10,9 @@ use std::time::Duration;
 
 use comline_runtime::connection::{Answer, AsyncConnection, AsyncDispatch, AsyncPeer, OwnedOutcome};
 use comline_runtime::transport::{async_duplex, tokio as rt_tokio, AsyncInMemory};
-use comline_runtime::contract::{Call, Outcome, Kind, RuntimeError, WireFormat};
+use comline_runtime::contract::{
+    Call, HandshakeCause, Outcome, Kind, RuntimeError, TransportOp, WireFormat,
+};
 use comline_runtime::format::MsgPack;
 use serde::{Deserialize, Serialize};
 
@@ -185,7 +187,9 @@ async fn a_handler_calls_back_the_peer_that_called_it() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_accepting_side_calls_from_another_task_while_serving() {
     let (client, server, events) = pair(ChatDispatcher::default()).await;
-    let (chat, pusher) = (client.handle(), server.handle());
+    // The server's handle is weak: dropped when its pushes are done, it
+    // leaves the connection serving.
+    let (chat, pusher) = (client.handle(), server.weak_handle());
     tokio::spawn(client.run());
     tokio::spawn(server.run());
 
@@ -298,9 +302,120 @@ async fn calls_waiting_when_the_transport_closes_fail() {
     let run = tokio::spawn(client.run());
     let waiting = caller.call(CHAT, Call::new(1, "count"), &());
     drop(acceptor);
-    assert_eq!(waiting.await, Err(RuntimeError::Transport));
+    assert_eq!(waiting.await, Err(RuntimeError::closed(TransportOp::Recv)));
     run.await.unwrap().unwrap();
-    assert_eq!(caller.notify(CHAT, Call::new(1, "count"), &()), Err(RuntimeError::Transport));
+    assert_eq!(
+        caller.notify(CHAT, Call::new(1, "count"), &()),
+        Err(RuntimeError::closed(TransportOp::Send)),
+        "a call after it ends says why it ended",
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dropping_the_last_handle_ends_the_connection() {
+    let (client, server, _) = pair(ChatDispatcher::default()).await;
+    let chat = client.handle();
+    let copy = chat.clone();
+    let client = tokio::spawn(client.run());
+    let server = tokio::spawn(server.run());
+    chat.call(CHAT, Call::new(1, "count"), &()).await.unwrap();
+
+    drop(chat);
+    copy.call(CHAT, Call::new(1, "count"), &()).await.expect("a clone keeps it alive");
+    drop(copy);
+    let ended = tokio::time::timeout(Duration::from_secs(5), client).await.expect("still running");
+    assert_eq!(ended.unwrap(), Ok(()));
+    assert_eq!(server.await.unwrap(), Ok(()), "the peer sees it close");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_handle_dropped_before_run_sends_what_it_queued_then_ends() {
+    use futures_util::StreamExt;
+
+    // The far end reads raw frames, to see the close come after the ping.
+    let (near, mut far) = async_duplex();
+    let server = AsyncConnection::new_unverified(near, MsgPack);
+    let pusher = server.handle();
+    pusher.notify(EVENTS, Call::new(1, "ping"), &()).unwrap();
+    drop(pusher);
+
+    let ended = tokio::time::timeout(Duration::from_secs(5), server.run()).await.expect("still running");
+    assert_eq!(ended, Ok(()));
+    assert!(matches!(far.next().await, Some(Ok(_))), "the ping was sent");
+    assert!(far.next().await.is_none(), "then the transport closed");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_that_arrives_with_the_close_still_runs() {
+    // The server has sent its ping and closed before the client runs, so
+    // the client reads the ping and the close in one poll (#146).
+    let (client, server, events) = pair(ChatDispatcher::default()).await;
+    let pusher = server.handle();
+    pusher.notify(EVENTS, Call::new(1, "ping"), &()).unwrap();
+    drop(pusher);
+    assert_eq!(server.run().await, Ok(()));
+
+    let ended = tokio::time::timeout(Duration::from_secs(5), client.run()).await.expect("still running");
+    assert_eq!(ended, Ok(()));
+    assert_eq!(*events.seen.lock().unwrap(), ["ping"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_handler_calling_back_a_peer_that_left_ends() {
+    // `send` calls `Events::message` back; the client is gone by then, so
+    // that call fails instead of waiting for a reply that can't come.
+    let (client, server, _) = pair(ChatDispatcher::default()).await;
+    let chat = client.handle();
+    chat.notify(CHAT, Call::new(0, "send"), &text("bye")).unwrap();
+    drop(chat);
+    assert_eq!(client.run().await, Ok(()));
+
+    let ended = tokio::time::timeout(Duration::from_secs(5), server.run()).await.expect("the handler hung");
+    assert_eq!(ended, Ok(()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_weak_handle_neither_keeps_it_alive_nor_outlives_it() {
+    let (client, server, _) = pair(ChatDispatcher::default()).await;
+    let chat = client.handle();
+    let weak = chat.downgrade();
+    let client = tokio::spawn(client.run());
+    tokio::spawn(server.run());
+    weak.call(CHAT, Call::new(1, "count"), &()).await.expect("it calls while the connection runs");
+
+    drop(chat);
+    assert_eq!(client.await.unwrap(), Ok(()));
+    assert_eq!(
+        weak.notify(CHAT, Call::new(1, "count"), &()),
+        Err(RuntimeError::shut(TransportOp::Send)),
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_handle_awaits_how_the_connection_ended() {
+    let (client, server, _) = pair(ChatDispatcher::default()).await;
+    let chat = client.handle();
+    let weak = chat.downgrade();
+    let before = chat.closed();
+    tokio::spawn(client.run());
+    tokio::spawn(server.run());
+
+    drop(chat);
+    assert_eq!(tokio::time::timeout(Duration::from_secs(5), before).await, Ok(Ok(())));
+    assert_eq!(weak.closed().await, Ok(()), "once ended, at once");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_connection_dropped_unrun_ends_its_waiting_calls() {
+    let (dialler, _acceptor) = async_duplex();
+    let client = AsyncConnection::new_unverified(dialler, MsgPack);
+    let caller = client.handle();
+    let waiting = caller.call(CHAT, Call::new(1, "count"), &());
+    let closed = caller.closed();
+
+    drop(client);
+    assert_eq!(waiting.await, Err(RuntimeError::shut(TransportOp::Recv)));
+    assert_eq!(closed.await, Err(RuntimeError::shut(TransportOp::Recv)));
 }
 
 #[tokio::test]
@@ -310,8 +425,8 @@ async fn a_mismatched_handshake_refuses_the_connection() {
         AsyncConnection::connect(dialler, MsgPack, 1),
         AsyncConnection::accept(acceptor, MsgPack, 2),
     );
-    assert_eq!(client.err(), Some(RuntimeError::Handshake));
-    assert_eq!(server.err(), Some(RuntimeError::Handshake));
+    assert_eq!(client.err(), Some(RuntimeError::Handshake { cause: HandshakeCause::Schema }));
+    assert_eq!(server.err(), Some(RuntimeError::Handshake { cause: HandshakeCause::Schema }));
 }
 
 /// An async end and a blocking one share a wire: the blocking side's `Chat`

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::shape::{Shaped, StructShape};
 use super::BufWriter;
-use crate::contract::{BufMut, RuntimeError, WireFormat};
+use crate::contract::{BufMut, RuntimeError, SerializationCause, WireFormat};
 
 /// [`WireFormat`] over MessagePack (`rmp-serde`): compact, `serde`-native,
 /// borrows on decode. Structs encode positionally (array form) — the
@@ -26,7 +26,7 @@ impl WireFormat for MsgPack {
         let mut serializer = rmp_serde::Serializer::new(BufWriter(out));
         value
             .serialize(&mut serializer)
-            .map_err(|e| crate::bounds::error_of(&e))
+            .map_err(|e| encode_error_of(&e))
     }
 
     fn decode<'de, T: Deserialize<'de>>(&self, bytes: &'de [u8]) -> Result<T, RuntimeError> {
@@ -54,8 +54,40 @@ impl MsgPack {
         // A struct only by position, and a string never as `bin`
         // (runtime#74).
         seed.deserialize(Shaped { de: &mut de, shape: StructShape::Seq })
-            .map_err(|e| crate::bounds::error_of(&e))
+            .map_err(|e| decode_error_of(&e))
     }
+}
+
+/// The [`RuntimeError`] for an `rmp-serde` decode error: what its message
+/// names, else what its variant says.
+fn decode_error_of(error: &rmp_serde::decode::Error) -> RuntimeError {
+    use rmp_serde::decode::Error;
+    let otherwise = match error {
+        Error::InvalidMarkerRead(e) | Error::InvalidDataRead(e)
+            if e.kind() == std::io::ErrorKind::UnexpectedEof =>
+        {
+            SerializationCause::Truncated
+        }
+        Error::TypeMismatch(_) | Error::OutOfRange | Error::LengthMismatch(_) => {
+            SerializationCause::Type
+        }
+        Error::Utf8Error(_) => SerializationCause::Utf8,
+        Error::DepthLimitExceeded => SerializationCause::Malformed,
+        _ => SerializationCause::Other,
+    };
+    crate::bounds::error_of(error, |cause| RuntimeError::Decode { cause }, otherwise)
+}
+
+/// The [`RuntimeError`] for an `rmp-serde` encode error.
+fn encode_error_of(error: &rmp_serde::encode::Error) -> RuntimeError {
+    use rmp_serde::encode::Error;
+    let otherwise = match error {
+        Error::UnknownLength | Error::InvalidDataModel(_) | Error::DepthLimitExceeded => {
+            SerializationCause::Unsupported
+        }
+        _ => SerializationCause::Other,
+    };
+    crate::bounds::error_of(error, |cause| RuntimeError::Encode { cause }, otherwise)
 }
 
 #[cfg(test)]
@@ -107,10 +139,41 @@ mod tests {
         assert_eq!(back.s, "borrowed"); // `back.s` points into `buf`
     }
 
+    /// `serde`'s own words come through as the cause.
+    #[test]
+    fn a_failure_says_why() {
+        #[derive(Serialize)]
+        struct One {
+            a: u32,
+        }
+        #[derive(Deserialize, Debug)]
+        #[allow(dead_code)]
+        struct Two {
+            a: u32,
+            b: u32,
+        }
+        let mut buf = Vec::new();
+        MsgPack.encode(&One { a: 1 }, &mut buf).unwrap();
+        assert_eq!(
+            MsgPack.decode::<Two>(&buf).map(|_| ()),
+            Err(RuntimeError::Decode {
+                cause: SerializationCause::Type
+            })
+        );
+        let mut buf = Vec::new();
+        MsgPack.encode("a", &mut buf).unwrap();
+        assert_eq!(
+            MsgPack.decode::<u32>(&buf),
+            Err(RuntimeError::Decode {
+                cause: SerializationCause::Type
+            })
+        );
+    }
+
     #[test]
     fn garbage_is_a_serialization_error() {
         let err = MsgPack.decode::<Owned>(&[0xc1, 0x00, 0x13]).unwrap_err();
-        assert_eq!(err, RuntimeError::Serialization);
+        assert!(matches!(err, RuntimeError::Decode { .. }));
     }
 
     #[test]
@@ -204,10 +267,14 @@ mod tests {
         let garbage: &[u8] = &[0xc1, 0x00, 0x13];
         let truncated = &buf[..buf.len() - 1];
         let empty: &[u8] = &[];
-        for bad in [garbage, truncated, empty] {
+        let failed = |bad| same_both_ways(&MsgPack, bad).unwrap_err();
+        assert!(matches!(failed(garbage), RuntimeError::Decode { .. }));
+        for bad in [truncated, empty] {
             assert_eq!(
-                same_both_ways(&MsgPack, bad),
-                Err(RuntimeError::Serialization)
+                failed(bad),
+                RuntimeError::Decode {
+                    cause: SerializationCause::Truncated
+                }
             );
         }
     }
@@ -231,7 +298,9 @@ mod tests {
         assert_eq!(MsgPack.decode_seed(Width(4), &buf), Ok(300));
         assert_eq!(
             MsgPack.decode_seed(Width(1), &buf),
-            Err(RuntimeError::Serialization)
+            Err(RuntimeError::Decode {
+                cause: SerializationCause::Type
+            })
         );
         assert_eq!(MsgPack.decode_seed(Width(1), &[0x07]), Ok(7));
     }

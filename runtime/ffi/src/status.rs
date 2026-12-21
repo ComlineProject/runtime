@@ -63,22 +63,23 @@ pub const COMLINE_ERR_UNAVAILABLE: comline_status = 26;
 
 /// The status for an error the core returned. Only the sans-IO pieces run
 /// here (envelopes, `State`, `contract::stream`, the handshake frame), and
-/// they raise only these. `Transport`, `Serialization`, `Timeout`,
+/// they raise only these. `Transport`, `Encode`, `Decode`, `Timeout`,
 /// `UnknownCall`, `Remote` and `Provider` are raised by a host's transport,
 /// codec, clock or dispatch, never across this ABI, so one reaching here is
 /// a bug, handled as a panic is: the handle is poisoned.
 pub(crate) fn status_of(error: RuntimeError) -> comline_status {
     match error {
         RuntimeError::Envelope => COMLINE_ERR_ENVELOPE,
-        RuntimeError::Handshake => COMLINE_ERR_HANDSHAKE,
+        RuntimeError::Handshake { .. } => COMLINE_ERR_HANDSHAKE,
         RuntimeError::FrameTooLarge => COMLINE_ERR_FRAME_TOO_LARGE,
         RuntimeError::Busy => COMLINE_ERR_BUSY,
         RuntimeError::BufferTooSmall => COMLINE_BUFFER_TOO_SMALL,
         RuntimeError::PeerRefused => COMLINE_ERR_PEER_REFUSED,
         RuntimeError::Refused { .. } => COMLINE_ERR_REFUSED,
-        RuntimeError::Unavailable => COMLINE_ERR_UNAVAILABLE,
-        RuntimeError::Transport
-        | RuntimeError::Serialization
+        RuntimeError::Unavailable { .. } => COMLINE_ERR_UNAVAILABLE,
+        RuntimeError::Transport { .. }
+        | RuntimeError::Encode { .. }
+        | RuntimeError::Decode { .. }
         | RuntimeError::Timeout
         | RuntimeError::UnknownCall
         | RuntimeError::Remote { .. }

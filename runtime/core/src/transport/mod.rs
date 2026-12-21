@@ -6,6 +6,12 @@
 //! natively. A byte stream ([`Tcp`]) has no message boundaries, so it adds a
 //! `u32` length prefix per frame.
 //!
+//! **Each frame at most once.** A connection takes every request it
+//! receives as a new call, and doesn't check its request id against those
+//! it has seen. A transport over a medium that duplicates frames (UDP), or
+//! retransmits them, deduplicates below this trait. Losing a frame is
+//! allowed: the call it carried times out.
+//!
 //! **Frame limits.** A transport owns the limit on a frame's size
 //! ([`Transport::max_frame`]): by default
 //! [`DEFAULT_MAX_FRAME`] (16 MiB), the same in every Comline runtime, and
@@ -15,7 +21,8 @@
 //!   written: the transport keeps working.
 //! - Receiving one is [`RuntimeError::FrameTooLarge`] too, refused before
 //!   anything is allocated for it. A byte stream is out of step past it, so
-//!   the transport closes, and later calls return [`RuntimeError::Transport`].
+//!   the transport closes, and later calls return [`RuntimeError::Transport`]
+//!   with [`TransportCause::Shut`](crate::contract::TransportCause::Shut).
 //!
 //! **Handshake deadline.** A transport also says how long a connection's
 //! handshake may take on it ([`Transport::handshake_timeout`]): by default
@@ -34,16 +41,24 @@ use crate::contract::stream::DEFAULT_MAX_FRAME;
 use crate::contract::RuntimeError;
 
 /// A duplex frame channel. One end's `send` is the other end's `recv`.
+///
+/// It delivers each frame at most once: a frame received twice runs its
+/// request twice (see the [module docs](crate::transport)).
 pub trait Transport {
     /// Send one frame.
     fn send(&mut self, frame: &[u8]) -> Result<(), RuntimeError>;
 
     /// Receive the next frame into `buf` (the caller clears and reuses it).
-    /// `Err(RuntimeError::Transport)` once the peer is gone.
+    /// [`RuntimeError::closed`] once the peer is gone: what a serve loop
+    /// stops on ([`RuntimeError::is_closed`]). Another
+    /// [`Transport`](RuntimeError::Transport) cause is a failure.
     fn recv(&mut self, buf: &mut Vec<u8>) -> Result<(), RuntimeError>;
 
     /// Receive the next frame, waiting at most `timeout`. `Ok(true)` — a
     /// frame was read into `buf`; `Ok(false)` — the timeout elapsed first.
+    /// A timeout part-way through a frame keeps what was read, so the next
+    /// receive resumes it: the stream stays in step, and the connection
+    /// survives a timed-out call.
     ///
     /// The default **blocks**, ignoring `timeout` — a transport with no clock
     /// still works, it just can't honour a per-call deadline. `std` transports

@@ -12,7 +12,8 @@ use futures_util::StreamExt;
 use crate::connection::blocking::call_index;
 use crate::connection::{Event, Extensions, State};
 use crate::contract::{
-    ConnectionEnvelope, ConnectionId, Kind, Outcome, ProtocolNumber, RuntimeError, WireFormat,
+    ConnectionEnvelope, ConnectionId, Kind, Outcome, ProtocolNumber, RuntimeError, TransportCause,
+    TransportOp, WireFormat,
 };
 
 use crate::transport::AsyncTransport;
@@ -27,6 +28,9 @@ pub(super) struct Shared<W, F> {
     pub(super) id: ConnectionId,
     pub(super) calls: Mutex<Calls>,
     pub(super) commands: mpsc::UnboundedSender<Command>,
+    /// The handles that keep the connection alive, and the connection
+    /// itself until it runs: the last one gone ends it.
+    pub(super) handles: AtomicUsize,
     pub(super) extensions: Mutex<Extensions>,
     /// Calls to the peer that handlers are waiting on.
     pub(super) handlers_waiting: AtomicUsize,
@@ -44,7 +48,57 @@ impl<W, F> Shared<W, F> {
 pub(super) struct Calls {
     pub(super) state: State,
     pub(super) waiting: BTreeMap<u64, oneshot::Sender<OwnedOutcome>>,
-    pub(super) open: bool,
+    /// Why the connection ended, once it has.
+    pub(super) ended_by: Option<TransportCause>,
+    /// What `run` returned, once it has.
+    pub(super) outcome: Option<Result<(), RuntimeError>>,
+    /// Handles' [`closed`](AsyncHandle::closed) futures, waiting on it.
+    pub(super) closers: Vec<oneshot::Sender<Result<(), RuntimeError>>>,
+}
+
+impl Calls {
+    /// What a call gets once the connection has ended, or its driver is
+    /// gone without saying why.
+    pub(super) fn ended(&self, op: TransportOp) -> RuntimeError {
+        RuntimeError::Transport {
+            cause: self.ended_by.unwrap_or(TransportCause::Shut),
+            op,
+        }
+    }
+
+    /// The connection ended, with `outcome`: calls still waiting fail, and
+    /// every `closed` future resolves. Only the first end counts.
+    fn finish(&mut self, cause: TransportCause, outcome: Result<(), RuntimeError>) {
+        if self.outcome.is_some() {
+            return;
+        }
+        self.ended_by = Some(cause);
+        self.outcome = Some(outcome);
+        // Dropping the senders fails the calls still waiting.
+        self.waiting.clear();
+        for closer in self.closers.drain(..) {
+            let _ = closer.send(outcome);
+        }
+    }
+}
+
+/// Ends the connection for every handle: with what `run` returned, or,
+/// dropped before that (never run, or `run`'s future dropped), as shut.
+pub(super) struct End<W, F>(pub(super) Arc<Shared<W, F>>);
+
+impl<W, F> End<W, F> {
+    pub(super) fn finish(&self, cause: TransportCause, outcome: Result<(), RuntimeError>) {
+        self.0.calls.lock().unwrap().finish(cause, outcome);
+    }
+}
+
+impl<W, F> Drop for End<W, F> {
+    fn drop(&mut self) {
+        self.finish(
+            TransportCause::Shut,
+            Err(RuntimeError::shut(TransportOp::Recv)),
+        );
+    }
 }
 
 pub(super) enum Command {
@@ -108,6 +162,8 @@ pub(super) struct Driver<T, W, F> {
     pub(super) outbox: VecDeque<Vec<u8>>,
     pub(super) unflushed: bool,
     pub(super) closing: bool,
+    /// The peer closed: nothing more to read, but what it sent still runs.
+    pub(super) peer_gone: bool,
 }
 
 impl<T, W, F> Driver<T, W, F>
@@ -131,7 +187,7 @@ where
                 }
             }
 
-            if !self.closing {
+            if !self.closing && !self.peer_gone {
                 loop {
                     match Pin::new(&mut self.transport).poll_next(cx) {
                         Poll::Ready(Some(Ok(frame))) => {
@@ -139,8 +195,13 @@ where
                             self.receive(&frame)?;
                         }
                         Poll::Ready(Some(Err(error))) => return Poll::Ready(Err(error)),
-                        // The peer is gone.
-                        Poll::Ready(None) => return Poll::Ready(Ok(())),
+                        // The peer is gone, but the requests it sent, even
+                        // with the close, still run.
+                        Poll::Ready(None) => {
+                            progressed = true;
+                            self.peer_left();
+                            break;
+                        }
                         Poll::Pending => break,
                     }
                 }
@@ -159,17 +220,43 @@ where
                         return Pin::new(&mut self.transport).poll_close(cx).map(|_| Ok(()));
                     }
                 }
-                // A send that fails means the peer is gone, as a closed
-                // stream. A frame the transport refused is this side's.
-                Poll::Ready(Err(RuntimeError::Transport)) => return Poll::Ready(Ok(())),
+                // A send that finds the peer gone is a closed stream: what
+                // it can't take any more is dropped. A reset, or a frame
+                // the transport refused, is an error.
+                Poll::Ready(Err(error)) if error.is_closed() => {
+                    self.outbox.clear();
+                    self.unflushed = false;
+                    if !self.peer_gone {
+                        self.peer_left();
+                    }
+                }
                 Poll::Ready(Err(error)) => return Poll::Ready(Err(error)),
                 Poll::Pending => {}
+            }
+
+            if self.peer_gone
+                && self.queue.is_empty()
+                && self.running.is_empty()
+                && self.outbox.is_empty()
+                && !self.unflushed
+            {
+                return Poll::Ready(Ok(()));
             }
 
             if !progressed {
                 return Poll::Pending;
             }
         }
+    }
+
+    /// The peer closed. Calls to it fail, waiting or not, so a handler that
+    /// calls it back ends instead of waiting forever.
+    fn peer_left(&mut self) {
+        self.peer_gone = true;
+        let mut calls = self.shared.calls.lock().unwrap();
+        calls.ended_by = Some(TransportCause::Closed);
+        // Dropping the senders fails the calls still waiting.
+        calls.waiting.clear();
     }
 
     /// Route one received frame: a reply to its waiting call, a request to
@@ -248,6 +335,7 @@ where
                     let peer = AsyncHandle {
                         shared: Arc::clone(&shared),
                         from_handler: true,
+                        owns: false,
                     };
                     provider
                         .dispatch(Kind::Id(index), incoming.params, peer)

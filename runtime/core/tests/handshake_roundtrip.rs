@@ -9,8 +9,8 @@ use std::thread;
 
 use comline_runtime::client::Client;
 use comline_runtime::contract::{
-    Call1Envelope, Dispatch, Kind, Outcome, Reply, RuntimeError, WireFormat, HANDSHAKE_1,
-    HANDSHAKE_NONE,
+    Call1Envelope, Dispatch, HandshakeCause, Kind, Outcome, Reply, RuntimeError, WireFormat,
+    HANDSHAKE_1, HANDSHAKE_NONE,
 };
 use comline_runtime::format::MsgPack;
 use comline_runtime::handshake::{Facts, Handshake, Handshake1, NoHandshake};
@@ -108,9 +108,12 @@ fn a_schema_hash_mismatch_is_refused_before_any_call() {
         Err(e) => e,
         Ok(_) => panic!("connect should have refused the mismatched schema"),
     };
-    assert_eq!(err, RuntimeError::Handshake);
+    assert_eq!(err, RuntimeError::Handshake { cause: HandshakeCause::Schema });
 
-    assert_eq!(provider.join().unwrap(), RuntimeError::Handshake);
+    assert_eq!(
+        provider.join().unwrap(),
+        RuntimeError::Handshake { cause: HandshakeCause::Schema }
+    );
 }
 
 #[test]
@@ -193,7 +196,7 @@ impl Handshake for Hello {
         if answer == b"OK" {
             Ok(())
         } else {
-            Err(RuntimeError::Handshake)
+            Err(RuntimeError::Handshake { cause: HandshakeCause::Other })
         }
     }
 
@@ -206,7 +209,7 @@ impl Handshake for Hello {
         transport.recv(&mut hello)?;
         if hello != format!("HELLO {}", local.envelope).as_bytes() {
             transport.send(b"NO")?;
-            return Err(RuntimeError::Handshake);
+            return Err(RuntimeError::Handshake { cause: HandshakeCause::Other });
         }
         transport.send(b"OK")
     }

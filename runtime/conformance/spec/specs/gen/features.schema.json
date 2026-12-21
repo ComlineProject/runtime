@@ -1,7 +1,7 @@
 {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
-    "description": "`features.json`: the wire features, with stable ids.",
+    "description": "`features.json`: the wire features, with stable ids, and the evidence a\nclaim about each needs: a langsframew catalog\n(https://github.com/Kinflou/langsframew, docs/reference/DATA.md \"Catalogs\").",
     "additionalProperties": false,
     "properties": {
         "$schema": {
@@ -19,6 +19,12 @@
                     "id": {
                         "type": "string"
                     },
+                    "ladder": {
+                        "type": "string"
+                    },
+                    "requires": {
+                        "type": "string"
+                    },
                     "title": {
                         "type": "string"
                     }
@@ -26,12 +32,43 @@
                 "required": [
                     "description",
                     "id",
+                    "ladder",
+                    "requires",
                     "title"
+                ]
+            }
+        },
+        "ladder": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "levels": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "prefixItems": [
+                            {
+                                "type": "string"
+                            }
+                        ],
+                        "minItems": 1
+                    }
+                },
+                "required": [
+                    "id",
+                    "levels"
                 ]
             }
         }
     },
     "required": [
-        "features"
+        "features",
+        "ladder"
     ]
 }

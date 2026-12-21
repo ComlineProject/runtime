@@ -180,7 +180,10 @@ async fn send_async<T: AsyncTransport>(
 
 #[cfg(feature = "async")]
 async fn recv_async<T: AsyncTransport>(transport: &mut T) -> Result<Vec<u8>, RuntimeError> {
-    transport.next().await.ok_or(RuntimeError::Transport)?
+    transport
+        .next()
+        .await
+        .ok_or(RuntimeError::closed(crate::contract::TransportOp::Recv))?
 }
 
 #[cfg(feature = "async")]

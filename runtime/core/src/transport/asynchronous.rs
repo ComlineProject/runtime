@@ -5,10 +5,14 @@ use futures_channel::mpsc;
 use futures_util::{Sink, Stream, StreamExt};
 
 use crate::contract::stream::DEFAULT_MAX_FRAME;
-use crate::contract::RuntimeError;
+use crate::contract::{RuntimeError, TransportOp};
 
 /// An async frame channel: a [`Stream`] of received frames (ending, or
 /// yielding an error, once the peer is gone) and a [`Sink`] to send them.
+///
+/// Like a blocking [`Transport`](crate::transport::Transport), it delivers
+/// each frame at most once: a frame received twice runs its request twice
+/// (see the [module docs](crate::transport)).
 pub trait AsyncTransport:
     Stream<Item = Result<Vec<u8>, RuntimeError>>
     + Sink<Vec<u8>, Error = RuntimeError>
@@ -73,7 +77,7 @@ impl Stream for AsyncInMemory {
 
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         if self.closed {
-            return Poll::Ready(Some(Err(RuntimeError::Transport)));
+            return Poll::Ready(Some(Err(RuntimeError::shut(TransportOp::Recv))));
         }
         let max_frame = self.max_frame;
         match self.rx.poll_next_unpin(cx) {
@@ -95,14 +99,14 @@ impl Sink<Vec<u8>> for AsyncInMemory {
 
     fn start_send(self: Pin<&mut Self>, frame: Vec<u8>) -> Result<(), RuntimeError> {
         if self.closed {
-            return Err(RuntimeError::Transport);
+            return Err(RuntimeError::shut(TransportOp::Send));
         }
         if frame.len() > self.max_frame {
             return Err(RuntimeError::FrameTooLarge);
         }
         self.tx
             .unbounded_send(frame)
-            .map_err(|_| RuntimeError::Transport)
+            .map_err(|_| RuntimeError::closed(TransportOp::Send))
     }
 
     fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), RuntimeError>> {

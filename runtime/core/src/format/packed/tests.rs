@@ -164,28 +164,28 @@ fn encode_writes_into_a_fixed_buffer() {
 
 #[test]
 fn refuses_what_isnt_a_value() {
-    assert_eq!(reason::<bool>(&[2]), Error::BadTag);
-    assert_eq!(reason::<Option<u8>>(&[2, 0]), Error::BadTag);
+    assert_eq!(reason::<bool>(&[2]), Error::Malformed);
+    assert_eq!(reason::<Option<u8>>(&[2, 0]), Error::Malformed);
     assert_eq!(reason::<u32>(&[1, 2, 3]), Error::Truncated);
     assert_eq!(
         reason::<String>(&[0x80, 0x00]),
-        Error::BadVarint,
+        Error::Malformed,
         "overlong"
     );
     assert_eq!(reason::<String>(&[0x80]), Error::Truncated);
     assert_eq!(
         reason::<String>(&[0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x02]),
-        Error::BadVarint,
+        Error::Malformed,
         "past 64 bits"
     );
-    assert_eq!(reason::<String>(&[5, b'a', b'b']), Error::TooLong);
+    assert_eq!(reason::<String>(&[5, b'a', b'b']), Error::Truncated);
     assert_eq!(
         reason::<Vec<()>>(&[0xff, 0x01]),
-        Error::TooLong,
+        Error::Truncated,
         "a count, too"
     );
-    assert_eq!(reason::<String>(&[2, 0xc3, 0x28]), Error::BadUtf8);
-    assert_eq!(reason::<Class>(&[2]), Error::Custom, "no such variant");
+    assert_eq!(reason::<String>(&[2, 0xc3, 0x28]), Error::Utf8);
+    assert_eq!(reason::<Class>(&[2]), Error::Unknown, "no such variant");
 }
 
 #[test]
@@ -199,11 +199,45 @@ fn collected_strings_are_length_prefixed() {
     assert_eq!(encode(&Shown), [4, b'1', b'-', b'a', b'b']);
 }
 
+/// The reason survives as the error's cause, `serde`'s own messages
+/// included.
+#[test]
+fn a_failure_says_why() {
+    #[derive(Deserialize, Debug)]
+    #[allow(dead_code)]
+    enum Two {
+        A,
+        B,
+    }
+    let cause = |e: RuntimeError| match e {
+        RuntimeError::Decode { cause } => cause,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        cause(Packed.decode::<u32>(&[1, 0]).unwrap_err()),
+        SerializationCause::Truncated
+    );
+    assert_eq!(
+        cause(Packed.decode::<bool>(&[2]).unwrap_err()),
+        SerializationCause::Malformed
+    );
+    assert_eq!(
+        cause(Packed.decode::<String>(&[1, 0xff]).unwrap_err()),
+        SerializationCause::Utf8
+    );
+    assert_eq!(
+        cause(Packed.decode::<Two>(&[5]).unwrap_err()),
+        SerializationCause::Unknown
+    );
+}
+
 #[test]
 fn decode_refuses_trailing_bytes() {
     assert_eq!(
         Packed.decode::<u16>(&[1, 0, 0]),
-        Err(RuntimeError::Serialization)
+        Err(RuntimeError::Decode {
+            cause: SerializationCause::TrailingBytes
+        })
     );
     assert_eq!(Packed.decode::<u16>(&[1, 0]), Ok(1));
 }
@@ -218,7 +252,9 @@ fn refuses_what_it_cant_say() {
     let mut out = Vec::new();
     assert_eq!(
         Packed.encode(&Skips { a: None }, &mut out),
-        Err(RuntimeError::Serialization)
+        Err(RuntimeError::Encode {
+            cause: SerializationCause::Unsupported
+        })
     );
 
     struct Unsized;
@@ -230,7 +266,9 @@ fn refuses_what_it_cant_say() {
     }
     assert_eq!(
         Packed.encode(&Unsized, &mut out),
-        Err(RuntimeError::Serialization)
+        Err(RuntimeError::Encode {
+            cause: SerializationCause::Unsupported
+        })
     );
 
     #[derive(Deserialize, Debug)]
@@ -278,6 +316,8 @@ fn a_seed_decodes_with_the_type_known_at_runtime() {
     // As strict as `decode`: a byte left over is an error.
     assert_eq!(
         Packed.decode_seed(Widths(&[1, 4]), &[0x07, 0x2a, 0, 0, 0, 0]),
-        Err(RuntimeError::Serialization)
+        Err(RuntimeError::Decode {
+            cause: SerializationCause::TrailingBytes
+        })
     );
 }

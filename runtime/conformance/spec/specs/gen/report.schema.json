@@ -7,12 +7,25 @@
             "pattern": "^[a-z0-9.@_-]+/[a-z0-9.@_-]+$"
         },
         "ProvenClaim": {
-            "description": "A claim, with the cases that prove it.",
+            "description": "A claim, with the cases that prove it and how far that evidence got\n(`level`, of the catalog's ladder). Only a partial one lists failing cases.",
             "anyOf": [
                 {
                     "type": "object",
                     "additionalProperties": false,
                     "properties": {
+                        "failing": {
+                            "const": []
+                        },
+                        "level": {
+                            "anyOf": [
+                                {
+                                    "const": "passes"
+                                },
+                                {
+                                    "const": "fuzzed"
+                                }
+                            ]
+                        },
                         "note": {
                             "type": "string"
                         },
@@ -37,6 +50,7 @@
                         }
                     },
                     "required": [
+                        "failing",
                         "proven_by",
                         "state"
                     ]
@@ -56,6 +70,16 @@
                                 }
                             ],
                             "minItems": 1
+                        },
+                        "level": {
+                            "anyOf": [
+                                {
+                                    "const": "passes"
+                                },
+                                {
+                                    "const": "fuzzed"
+                                }
+                            ]
                         },
                         "note": {
                             "type": "string"
@@ -83,26 +107,56 @@
         }
     },
     "type": "object",
-    "description": "`reports/<runtime>.json`: a runtime's claims, with the cases proving each.",
+    "description": "`reports/<runtime>.json`: a runtime's claims, with the cases proving each:\na langsframew claims report (https://github.com/Kinflou/langsframew,\ndocs/reference/DATA.md \"conformance\"), one subject per runtime.",
     "additionalProperties": false,
     "properties": {
         "$schema": {
             "type": "string"
         },
-        "runtime": {
-            "type": "string",
-            "description": "Language runtime"
+        "commit": {
+            "type": "string"
         },
-        "support": {
-            "type": "object",
-            "description": "Supported features",
-            "additionalProperties": {
-                "$ref": "#/$defs/ProvenClaim"
+        "format": {
+            "const": 1
+        },
+        "run": {
+            "type": "string"
+        },
+        "subjects": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "axes": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "claims": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "$ref": "#/$defs/ProvenClaim"
+                        }
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "The runtime's language: `rust`, `typescript`"
+                    }
+                },
+                "required": [
+                    "claims",
+                    "name"
+                ]
             }
+        },
+        "toolchain": {
+            "type": "string"
         }
     },
     "required": [
-        "runtime",
-        "support"
+        "format",
+        "subjects"
     ]
 }

@@ -1,28 +1,38 @@
 package conformance
 
-// `reports/<runtime>.json`: a runtime's claims, with the cases proving each.
+// `reports/<runtime>.json`: a runtime's claims, with the cases proving each:
+// a langsframew claims report (https://github.com/Kinflou/langsframew,
+// docs/reference/DATA.md "conformance"), one subject per runtime.
 #Report: close({
-	$schema?: string
-
-	// Language runtime
-	runtime!: string
-
-	// Supported features
-	support!: [string]: #ProvenClaim
+	$schema?:   string
+	format!:    1
+	commit?:    string
+	run?:       string
+	toolchain?: string
+	subjects!: [...close({
+		// The runtime's language: `rust`, `typescript`
+		name!: string
+		axes?: [string]:   string
+		claims!: [string]: #ProvenClaim
+	})]
 })
 
-// A claim, with the cases that prove it.
+// A claim, with the cases that prove it and how far that evidence got
+// (`level`, of the catalog's ladder). Only a partial one lists failing cases.
 #ProvenClaim:
 	close({
 		state!:    "supported" | "unsupported"
+		level?:    "passes" | "fuzzed"
 		note?:     string
 		tracking?: string
 		proven_by!: [...#CaseId]
+		failing!: []
 	}) |
 	close({
 		state!:    "partial"
+		level?:    "passes" | "fuzzed"
 		note?:     string
 		tracking?: string
-		failing!: [#CaseId, ...#CaseId]
 		proven_by!: [...#CaseId]
+		failing!: [#CaseId, ...#CaseId]
 	})

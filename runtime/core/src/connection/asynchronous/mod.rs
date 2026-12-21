@@ -5,13 +5,13 @@ mod options;
 mod peer;
 
 pub use builder::AsyncConnectionBuilder;
-pub use handle::AsyncHandle;
+pub use handle::{AsyncHandle, WeakHandle};
 pub use options::ConnectionOptions;
 pub use peer::{Answer, AsyncDispatch, AsyncPeer, BoxFuture, OwnedOutcome, Timer};
 
 use std::collections::VecDeque;
 use std::future::poll_fn;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use alloc::collections::BTreeMap;
@@ -22,13 +22,14 @@ use crate::connection::extensions::next_connection_id;
 use crate::connection::{Extensions, State};
 use crate::contract::stream::DEFAULT_MAX_FRAME;
 use crate::contract::{
-    Call2Envelope, ConnectionEnvelope, ConnectionId, ProtocolNumber, RuntimeError, WireFormat,
+    Call2Envelope, ConnectionEnvelope, ConnectionId, ProtocolNumber, RuntimeError, TransportCause,
+    WireFormat,
 };
 use crate::handshake::v2::Negotiated;
 use crate::handshake::{AsyncHandshake, Handshake1};
 use crate::transport::AsyncTransport;
 
-use driver::{Calls, Command, Driver, Providers, Shared};
+use driver::{Calls, Command, Driver, End, Providers, Shared};
 
 /// One end of a connection, driven by a future: register what this side
 /// provides with [`provide`](Self::provide), take [`handle`](Self::handle)s
@@ -41,10 +42,19 @@ use driver::{Calls, Command, Driver, Providers, Shared};
 /// tokio::spawn(conn.run());
 /// EventsAsyncSender::new(&events).message("pushed").await?;
 /// ```
+///
+/// Once a handle has been taken, the connection ends when the last one is
+/// dropped: nothing on this side can call through it any more. A
+/// [`weak_handle`](Self::weak_handle) calls the peer without keeping it
+/// alive, for a side that serves until the peer leaves; one that never
+/// takes a handle does that too.
 pub struct AsyncConnection<T, W, F = Call2Envelope> {
     transport: T,
     shared: Arc<Shared<W, F>>,
+    end: End<W, F>,
     commands: mpsc::UnboundedReceiver<Command>,
+    /// A [`handle`](Self::handle) was taken, so the last one ends it.
+    handed_out: AtomicBool,
     providers: Providers<W, F>,
     limit: usize,
     /// What the connection's handshake agreed, when it negotiated protocol by
@@ -87,24 +97,31 @@ where
     /// envelope.
     pub fn with_envelope_unverified(transport: T, format: W, envelope: F) -> Self {
         let (commands_tx, commands) = mpsc::unbounded();
+        let shared = Arc::new(Shared {
+            format,
+            envelope,
+            id: next_connection_id(),
+            calls: Mutex::new(Calls {
+                state: State::unordered(),
+                waiting: BTreeMap::new(),
+                ended_by: None,
+                outcome: None,
+                closers: Vec::new(),
+            }),
+            commands: commands_tx,
+            // The connection's own, until it runs.
+            handles: AtomicUsize::new(1),
+            extensions: Mutex::new(Extensions::default()),
+            handlers_waiting: AtomicUsize::new(0),
+            timer: OnceLock::new(),
+            max_frame: AtomicUsize::new(DEFAULT_MAX_FRAME),
+        });
         Self {
             transport,
-            shared: Arc::new(Shared {
-                format,
-                envelope,
-                id: next_connection_id(),
-                calls: Mutex::new(Calls {
-                    state: State::unordered(),
-                    waiting: BTreeMap::new(),
-                    open: true,
-                }),
-                commands: commands_tx,
-                extensions: Mutex::new(Extensions::default()),
-                handlers_waiting: AtomicUsize::new(0),
-                timer: OnceLock::new(),
-                max_frame: AtomicUsize::new(DEFAULT_MAX_FRAME),
-            }),
+            end: End(Arc::clone(&shared)),
+            shared,
             commands,
+            handed_out: AtomicBool::new(false),
             providers: Vec::new(),
             limit: 1,
             agreed: None,
@@ -217,12 +234,28 @@ where
     }
 
     /// A handle to call the peer with, from any task. Calls made before
-    /// [`run`](Self::run) starts are sent once it does.
+    /// [`run`](Self::run) starts are sent once it does. It keeps the
+    /// connection alive: once every handle taken is gone, `run` sends
+    /// what's queued and ends.
     pub fn handle(&self) -> AsyncHandle<W, F> {
+        self.handed_out.store(true, Ordering::SeqCst);
+        self.shared.handles.fetch_add(1, Ordering::SeqCst);
         AsyncHandle {
             shared: Arc::clone(&self.shared),
             from_handler: false,
+            owns: true,
         }
+    }
+
+    /// A handle that calls the peer without keeping the connection alive,
+    /// as [`AsyncHandle::downgrade`]. `handle().downgrade()` before `run`
+    /// would take, then drop, a handle that does, ending it.
+    pub fn weak_handle(&self) -> WeakHandle<W, F> {
+        WeakHandle(AsyncHandle {
+            shared: Arc::clone(&self.shared),
+            from_handler: false,
+            owns: false,
+        })
     }
 
     /// This connection's id.
@@ -230,16 +263,35 @@ where
         self.shared.id
     }
 
-    /// Drive the connection until the transport closes or a handle
-    /// [`close`](AsyncHandle::close)s it, then `Ok(())`. Calls still waiting
-    /// then fail with [`RuntimeError::Transport`].
+    /// Drive the connection until the transport closes, a handle
+    /// [`close`](AsyncHandle::close)s it, or the last handle taken is
+    /// dropped, then `Ok(())`. Every handle's
+    /// [`closed`](AsyncHandle::closed) resolves with what it returns.
     ///
-    /// It ends with the error instead when the transport fails to receive
-    /// (a frame over its limit is [`RuntimeError::FrameTooLarge`]), or a
-    /// received frame is malformed ([`RuntimeError::Envelope`]) or the peer
-    /// says it couldn't read a request ([`RuntimeError::PeerRefused`]). A failed
-    /// send means the peer is gone, as a closed stream does.
+    /// It ends with the error instead when the transport fails to send or
+    /// receive (a frame over its limit is [`RuntimeError::FrameTooLarge`]),
+    /// a received frame is malformed ([`RuntimeError::Envelope`]), or the
+    /// peer says it couldn't read a request ([`RuntimeError::PeerRefused`]).
+    /// A send that finds the peer gone ([`RuntimeError::is_closed`]) ends it
+    /// as a closed stream does.
+    ///
+    /// When the peer closes, what it sent still runs, even a request that
+    /// arrived with the close: queued requests start, running handlers
+    /// finish, and their replies are sent if the peer still takes them.
+    /// Calls to the peer fail from then on, so a handler calling it back
+    /// doesn't wait forever.
+    ///
+    /// Calls still waiting, and any made after, then fail with
+    /// [`RuntimeError::Transport`], whose cause says why it ended:
+    /// [`Closed`](TransportCause::Closed) when the peer closed it, the
+    /// transport's own cause when it failed, and
+    /// [`Shut`](TransportCause::Shut) otherwise.
     pub async fn run(self) -> Result<(), RuntimeError> {
+        // The connection's own hold on itself goes: if every handle taken
+        // is already gone, it ends once what they queued is sent.
+        let unheld = self.shared.handles.fetch_sub(1, Ordering::SeqCst) == 1
+            && self.handed_out.load(Ordering::SeqCst);
+        let end = self.end;
         let mut driver = Driver {
             transport: self.transport,
             shared: self.shared,
@@ -250,13 +302,17 @@ where
             running: FuturesUnordered::new(),
             outbox: VecDeque::new(),
             unflushed: false,
-            closing: false,
+            closing: unheld,
+            peer_gone: false,
         };
         let ended = poll_fn(|cx| driver.poll(cx)).await;
-        let mut calls = driver.shared.calls.lock().unwrap();
-        calls.open = false;
-        // Dropping the senders fails the calls still waiting.
-        calls.waiting.clear();
+        let cause = match ended {
+            Ok(()) if driver.closing => TransportCause::Shut,
+            Ok(()) => TransportCause::Closed,
+            Err(RuntimeError::Transport { cause, .. }) => cause,
+            Err(_) => TransportCause::Shut,
+        };
+        end.finish(cause, ended);
         ended
     }
 }

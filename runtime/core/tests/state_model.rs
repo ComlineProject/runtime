@@ -35,7 +35,7 @@ use std::collections::BTreeSet;
 use comline_runtime::connection::{Event, State};
 use comline_runtime::contract::{
     BufMut, Call, Call2Envelope, ConnectionEnvelope, Frame, Outcome, ProtocolNumber, Request,
-    RequestCall, RuntimeError, SliceBuf, WireFormat,
+    RequestCall, RuntimeError, SerializationCause, SliceBuf, WireFormat,
 };
 use comline_runtime::envelope::JsonRpcEnvelope;
 use proptest::prelude::*;
@@ -60,7 +60,9 @@ impl WireFormat for Preencoded<'_> {
         Ok(())
     }
     fn decode<'de, T: Deserialize<'de>>(&self, _: &'de [u8]) -> Result<T, RuntimeError> {
-        Err(RuntimeError::Serialization)
+        Err(RuntimeError::Decode {
+            cause: SerializationCause::Other,
+        })
     }
 }
 
@@ -72,10 +74,14 @@ impl WireFormat for Failing {
         "failing"
     }
     fn encode<T: Serialize + ?Sized>(&self, _: &T, _: &mut dyn BufMut) -> Result<(), RuntimeError> {
-        Err(RuntimeError::Serialization)
+        Err(RuntimeError::Encode {
+            cause: SerializationCause::Other,
+        })
     }
     fn decode<'de, T: Deserialize<'de>>(&self, _: &'de [u8]) -> Result<T, RuntimeError> {
-        Err(RuntimeError::Serialization)
+        Err(RuntimeError::Decode {
+            cause: SerializationCause::Other,
+        })
     }
 }
 
@@ -298,7 +304,9 @@ impl Model {
             self.spent.insert(id);
         }
         if failing {
-            Err(RuntimeError::Serialization)
+            Err(RuntimeError::Encode {
+                cause: SerializationCause::Other,
+            })
         } else {
             Ok(id)
         }
@@ -734,7 +742,12 @@ mod rules {
                 true,
                 &mut out,
             );
-            assert_eq!(failed, Err(RuntimeError::Serialization));
+            assert_eq!(
+                failed,
+                Err(RuntimeError::Encode {
+                    cause: SerializationCause::Other
+                })
+            );
             assert!(!state.is_waiting());
             assert_eq!(call(&mut state, true), 1);
             assert_eq!(state.receive(&Call2Envelope, &reply(0)), Ok(Event::Stale));

@@ -1,10 +1,15 @@
-use crate::contract::{name_hash, BufMut, RuntimeError};
+use core::fmt;
 
-/// Every Comline handshake frame starts with these, `comline.handshake@2`'s too.
+use crate::contract::{name_hash, BufMut, HandshakeCause, RuntimeError};
+
+
+/// Every Comline handshake frame starts with these
 pub(crate) const MAGIC: [u8; 2] = *b"CO";
+
 const VERSION: u8 = 1;
+
 /// `[MAGIC:2][VERSION:1][ir_hash:u64 LE][wire_format:u64 LE][envelope:u64 LE][capabilities:u32 LE]`
-const LEN: usize = 2 + 1 + 8 + 8 + 8 + 4;
+const LEN: usize = size_of_val(&MAGIC) + size_of_val(&VERSION) + 8 + 8 + 8 + 4;
 
 /// The frame of the `comline.handshake@1` handshake ([`HANDSHAKE_1`](crate::contract::HANDSHAKE_1)): what each
 /// end declares when a connection opens — the schema fingerprint the generated
@@ -23,10 +28,13 @@ pub struct HandshakeFrame {
     /// Fingerprint of the frozen IR the two ends generated from. A generator
     /// emits this as a constant.
     pub ir_hash: u64,
+
     /// [`name_hash`] of the [`WireFormat::name`](crate::contract::WireFormat::name).
     pub wire_format: u64,
+    
     /// [`name_hash`] of the envelope name ([`ENVELOPE_CALL1`](crate::contract::ENVELOPE_CALL1), …).
     pub envelope: u64,
+    
     /// Transport capability bits (reliable / ordered / duplex / …). Advisory:
     /// a difference here is not a mismatch.
     pub capabilities: u32,
@@ -57,9 +65,11 @@ impl HandshakeFrame {
     /// (a peer that never sent a handshake, or a different protocol).
     pub fn decode(frame: &[u8]) -> Option<Self> {
         let frame: [u8; LEN] = frame.get(..LEN)?.try_into().ok()?;
+        
         if frame[0] != MAGIC[0] || frame[1] != MAGIC[1] || frame[2] != VERSION {
             return None;
         }
+
         Some(Self {
             ir_hash: u64::from_le_bytes(frame[3..11].try_into().unwrap()),
             wire_format: u64::from_le_bytes(frame[11..19].try_into().unwrap()),
@@ -68,42 +78,87 @@ impl HandshakeFrame {
         })
     }
 
-    /// Check a peer's declaration against ours. `Err(RuntimeError::Handshake)`
-    /// if `ir_hash`, `wire_format`, or `envelope` disagree; capability bits are
-    /// allowed to differ.
-    pub fn check(&self, peer: &HandshakeFrame) -> Result<(), RuntimeError> {
+    /// Check a peer's declaration against ours: [`HandshakeMismatch`] if
+    /// `ir_hash`, `wire_format`, or `envelope` disagree; capability bits are
+    /// allowed to differ. [`mismatch`](Self::mismatch) says which field.
+    ///
+    /// The error carries nothing so the result stays a byte: any payload
+    /// cost the agreeing path a store, and working out the field there cost
+    /// it 26–58% (runtime#173).
+    pub fn check(&self, peer: &HandshakeFrame) -> Result<(), HandshakeMismatch> {
         let agree = self.ir_hash == peer.ir_hash
             && self.wire_format == peer.wire_format
             && self.envelope == peer.envelope;
-        if agree {
-            Ok(())
+        
+        if agree { Ok(()) } else { Err(HandshakeMismatch) }
+    }
+
+    /// Which field disagrees with a peer's declaration, the first in the
+    /// order [`check`](Self::check) compares them, or `None` if they agree.
+    pub fn mismatch(&self, peer: &HandshakeFrame) -> Option<HandshakeCause> {
+        self.check(peer).err().map(|HandshakeMismatch| self.differing(peer))
+    }
+
+    /// The field that differs, once one does.
+    fn differing(&self, peer: &HandshakeFrame) -> HandshakeCause {
+        if self.ir_hash != peer.ir_hash {
+            HandshakeCause::Schema
+        } else if self.wire_format != peer.wire_format {
+            HandshakeCause::WireFormat
         } else {
-            Err(RuntimeError::Handshake)
+            HandshakeCause::Envelope
         }
     }
 
-    /// The sans-IO handshake step: parse the peer's frame from `peer` and
+    /// The sans-IO handshake step: parse the peer's frame from `bytes` and
     /// [`check`](Self::check) it against ours. Returns the peer's frame when
-    /// they agree; `Err(RuntimeError::Handshake)` if it doesn't parse, or
-    /// disagrees.
+    /// they agree; [`RuntimeError::Handshake`] if it doesn't parse
+    /// ([`HandshakeCause::Malformed`]), or disagrees
+    /// ([`HandshakeCause::Mismatch`]: [`mismatch`](Self::mismatch) says on
+    /// what). Naming the field here cost the agreeing path loads or a spill
+    /// of the frame however it was arranged (runtime#173).
     ///
     /// As [`decode`](Self::decode), bytes after the frame are ignored
     /// (runtime#33).
-    pub fn check_bytes(&self, peer: &[u8]) -> Result<HandshakeFrame, RuntimeError> {
-        let peer = Self::decode(peer).ok_or(RuntimeError::Handshake)?;
-        self.check(&peer)?;
-        Ok(peer)
+    pub fn check_bytes(&self, bytes: &[u8]) -> Result<HandshakeFrame, RuntimeError> {
+        let peer = Self::decode(bytes).ok_or(RuntimeError::Handshake {
+            cause: HandshakeCause::Malformed,
+        })?;
+        match self.check(&peer) {
+            Ok(()) => Ok(peer),
+            Err(HandshakeMismatch) => Err(RuntimeError::Handshake {
+                cause: HandshakeCause::Mismatch,
+            }),
+        }
     }
 }
+
+/// A peer's handshake frame disagrees with ours on schema hash, wire format
+/// or envelope: what [`HandshakeFrame::check`] says.
+/// [`HandshakeFrame::mismatch`] says on what.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HandshakeMismatch;
+
+impl fmt::Display for HandshakeMismatch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("the handshake frames disagree")
+    }
+}
+
+impl core::error::Error for HandshakeMismatch {}
+
 
 #[cfg(all(test, feature = "alloc"))]
 mod tests {
     use super::*;
-    use crate::contract::{ENVELOPE_CALL1, FORMAT_JSON, FORMAT_MSGPACK};
+    use crate::contract::{ENVELOPE_CALL1, ENVELOPE_CALL2, FORMAT_JSON, FORMAT_MSGPACK};
     use alloc::vec::Vec;
 
     fn sample() -> HandshakeFrame {
-        HandshakeFrame::new(0xdead_beef_0102_0304, FORMAT_MSGPACK, ENVELOPE_CALL1, 0b101)
+        HandshakeFrame::new(
+            0xdead_beef_0102_0304, FORMAT_MSGPACK,
+            ENVELOPE_CALL1, 0b101
+        )
     }
 
     #[test]
@@ -138,11 +193,23 @@ mod tests {
 
         let fmt_differ =
             HandshakeFrame::new(ours.ir_hash, FORMAT_JSON, ENVELOPE_CALL1, ours.capabilities);
-        assert_eq!(ours.check(&fmt_differ), Err(RuntimeError::Handshake));
+        assert_eq!(ours.check(&fmt_differ), Err(HandshakeMismatch));
+        assert_eq!(ours.mismatch(&fmt_differ), Some(HandshakeCause::WireFormat));
+
+        let envelope_differ =
+            HandshakeFrame::new(ours.ir_hash, FORMAT_MSGPACK, ENVELOPE_CALL2, ours.capabilities);
+        assert_eq!(ours.check(&envelope_differ), Err(HandshakeMismatch));
+        assert_eq!(ours.mismatch(&envelope_differ), Some(HandshakeCause::Envelope));
 
         let mut schema_differ = sample();
         schema_differ.ir_hash = 0;
-        assert_eq!(ours.check(&schema_differ), Err(RuntimeError::Handshake));
+        assert_eq!(ours.check(&schema_differ), Err(HandshakeMismatch));
+        assert_eq!(ours.mismatch(&schema_differ), Some(HandshakeCause::Schema));
+        assert_eq!(ours.mismatch(&caps_differ), None, "capability bits aren't a mismatch");
+    }
+
+    fn refused(cause: HandshakeCause) -> RuntimeError {
+        RuntimeError::Handshake { cause }
     }
 
     fn bytes(frame: &HandshakeFrame) -> Vec<u8> {
@@ -168,18 +235,16 @@ mod tests {
         schema_differ.ir_hash = 0;
         assert_eq!(
             ours.check_bytes(&bytes(&schema_differ)),
-            Err(RuntimeError::Handshake)
+            Err(refused(HandshakeCause::Mismatch))
         );
 
         let whole = bytes(&sample());
-        assert_eq!(ours.check_bytes(&[]), Err(RuntimeError::Handshake));
-        assert_eq!(
-            ours.check_bytes(&whole[..LEN - 1]),
-            Err(RuntimeError::Handshake)
-        );
+        let malformed = Err(refused(HandshakeCause::Malformed));
+        assert_eq!(ours.check_bytes(&[]), malformed);
+        assert_eq!(ours.check_bytes(&whole[..LEN - 1]), malformed);
         let mut bad_magic = whole.clone();
         bad_magic[0] = b'X';
-        assert_eq!(ours.check_bytes(&bad_magic), Err(RuntimeError::Handshake));
+        assert_eq!(ours.check_bytes(&bad_magic), malformed);
     }
 
     /// Pins current behaviour, pending runtime#33 (undecided): bytes after the

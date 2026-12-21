@@ -96,7 +96,8 @@ impl<'a> Facts<'a> {
 /// The consumer side [`initiate`](Self::initiate)s, the provider side
 /// [`respond`](Self::respond)s; for a symmetric handshake the two are the
 /// same. Either refuses the connection with `Err` (by convention
-/// [`RuntimeError::Handshake`]).
+/// [`RuntimeError::Handshake`] with
+/// [`HandshakeCause::Other`](crate::contract::HandshakeCause::Other)).
 pub trait Handshake {
     /// The handshake's versioned name: [`HANDSHAKE_1`](crate::contract::HANDSHAKE_1),
     /// [`HANDSHAKE_NONE`](crate::contract::HANDSHAKE_NONE), or a namespaced custom one (`com.acme.hello@1`).
@@ -164,7 +165,8 @@ pub(crate) fn respond<H: Handshake, T: Transport>(
 ///
 /// The consumer side [`initiate`](Self::initiate)s, the provider side
 /// [`respond`](Self::respond)s; either refuses the connection with `Err` (by
-/// convention [`RuntimeError::Handshake`]). Implement it with `async fn`s:
+/// convention [`RuntimeError::Handshake`] with
+/// [`HandshakeCause::Other`](crate::contract::HandshakeCause::Other)). Implement it with `async fn`s:
 ///
 /// ```ignore
 /// impl AsyncHandshake for Hello {

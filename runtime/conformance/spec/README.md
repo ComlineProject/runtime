@@ -7,7 +7,7 @@ names they share. A runtime, a third-party format, envelope or handshake, or a
 tool implements against this repository, and pins it like any other
 dependency. Comline's own runtimes do the same.
 
-Version: **0.17** ([`VERSION`](VERSION)). While Comline is in its early days
+Version: **0.19** ([`VERSION`](VERSION)). While Comline is in its early days
 (0.x), a minor version may change anything, and the change is named in the
 pull request that makes it and in [the changes](#changes) below.
 
@@ -236,6 +236,16 @@ What an implementation answers, and how its answers are judged:
 
 ### Changes
 
+- **0.19:** reports are [langsframew](https://github.com/Kinflou/langsframew)
+  claims reports: `{ format: 1, subjects: [{ name, claims }] }`, one subject
+  per runtime, each claim with a `level` and `failing` (empty unless
+  partial). `features.json` is a langsframew catalog: the `wire` ladder,
+  `passes` then `fuzzed`, and each feature's `requires` (`passes` for all of
+  them). See [Support, and its proof](#support-and-its-proof).
+- **0.18:** `reference::ambiguous` (core#179): a bare name two `*`s bring in
+  from different schemas is an error where it is used, as in Rust, and fine
+  where it isn't or where a declaration or a `use` of the name decides which.
+  Three new cases in the `references` group.
 - **0.17:** the envelope rename (core#341, the
   [Envelopes proposal](https://comlineproject.github.io/docs/proposals/envelopes/)),
   a full rename with no aliases kept for the old names:
@@ -527,10 +537,21 @@ vectors:
 
 A feature with no claim, or no cases, fails.
 
+A claim's `level` says how far its evidence got, on the ladder
+`features.json` declares, weakest first:
+
+- **passes:** every case of the feature passes. A supported claim that holds
+  is at least this.
+- **fuzzed:** it passes, and a fuzz target covering the feature ran clean.
+
+Each feature's `requires` is the level a claim needs to be proven: `passes`
+for every feature, for now.
+
 Each runtime keeps its claims (`support/<runtime>.json`) and the report the
 check writes (`reports/<runtime>.json`) in its own repository, in the formats
 [`specs/support.cue`](specs/support.cue) and [`specs/report.cue`](specs/report.cue)
-define. Rust's are in [`runtime/conformance`](https://github.com/ComlineProject/runtime/blob/main/runtime/conformance).
+define. A report is a [langsframew](https://github.com/Kinflou/langsframew)
+claims report, so an observatory reads it as it is. Rust's are in [`runtime/conformance`](https://github.com/ComlineProject/runtime/blob/main/runtime/conformance).
 
 
 ## Sizes

@@ -11,7 +11,7 @@ use std::time::Duration;
 use comline_runtime::connection::Connection;
 use comline_runtime::contract::stream::{DEFAULT_MAX_FRAME, PREFIX_CEILING};
 use comline_runtime::contract::{
-    Call, Dispatch, Kind, Outcome, Peer, Reply, RuntimeError, WireFormat,
+    Call, Dispatch, Kind, Outcome, Peer, Reply, RuntimeError, TransportOp, WireFormat,
 };
 use comline_runtime::format::MsgPack;
 use comline_runtime::transport::{duplex, Tcp, Transport};
@@ -121,7 +121,7 @@ fn a_lower_tcp_limit_holds_both_ways() {
     let mut default = Tcp::new(accepted);
     default.send(&[3; LOW + 1]).unwrap();
     assert_eq!(low.recv(&mut buf), Err(RuntimeError::FrameTooLarge));
-    assert_eq!(low.recv(&mut buf), Err(RuntimeError::Transport));
+    assert_eq!(low.recv(&mut buf), Err(RuntimeError::shut(TransportOp::Recv)));
 }
 
 #[test]
@@ -171,8 +171,8 @@ fn in_memory_holds_frames_to_its_limit() {
     b.send(&[2; LOW + 1]).unwrap();
     b.send(&[3; 1]).unwrap();
     assert_eq!(a.recv(&mut buf), Err(RuntimeError::FrameTooLarge));
-    assert_eq!(a.recv(&mut buf), Err(RuntimeError::Transport));
-    assert_eq!(a.send(&[4]), Err(RuntimeError::Transport));
+    assert_eq!(a.recv(&mut buf), Err(RuntimeError::shut(TransportOp::Recv)));
+    assert_eq!(a.send(&[4]), Err(RuntimeError::shut(TransportOp::Send)));
 }
 
 #[test]
@@ -360,7 +360,7 @@ mod tokio_tcp {
         );
         tcp.send(vec![0; LOW]).await.unwrap();
         assert_eq!(tcp.next().await, Some(Err(RuntimeError::FrameTooLarge)));
-        assert_eq!(tcp.next().await, Some(Err(RuntimeError::Transport)));
+        assert_eq!(tcp.next().await, Some(Err(RuntimeError::shut(TransportOp::Recv))));
         tokio::task::spawn_blocking(move || blocking.join().unwrap())
             .await
             .unwrap();

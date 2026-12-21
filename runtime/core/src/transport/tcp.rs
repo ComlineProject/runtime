@@ -1,9 +1,9 @@
-use std::io::{ErrorKind, Read, Write};
+use std::io::{self, ErrorKind, IoSlice, Read, Write};
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 
 use super::{Duration, Transport, Vec};
 use crate::contract::stream::{self, DEFAULT_MAX_FRAME, PREFIX_CEILING, PREFIX_LEN};
-use crate::contract::RuntimeError;
+use crate::contract::{RuntimeError, TransportCause, TransportOp};
 use crate::handshake::DEFAULT_HANDSHAKE_TIMEOUT;
 
 /// A [`Transport`] over a TCP byte stream. Each frame is `[len: u32 LE]
@@ -19,27 +19,47 @@ use crate::handshake::DEFAULT_HANDSHAKE_TIMEOUT;
 ///   [`RuntimeError::FrameTooLarge`] before allocating or reading the
 ///   body. The stream is out of step past that prefix, so the `Tcp`
 ///   shuts the socket down, and every later call returns
-///   [`RuntimeError::Transport`].
+///   [`RuntimeError::Transport`] with [`TransportCause::Shut`].
+///
+/// A [`recv_timeout`](Transport::recv_timeout) that times out part-way
+/// through a frame keeps what it read, and the next receive picks the
+/// frame up where it stopped: a timed-out call leaves the stream in step.
 ///
 /// A handshake over it has [`DEFAULT_HANDSHAKE_TIMEOUT`] in all
 /// ([`with_handshake_timeout`](Self::with_handshake_timeout) sets another,
 /// or none), after which it is [`RuntimeError::Timeout`]: a peer on the
 /// other end that never answers, one running no handshake or not speaking
 /// Comline at all, doesn't hang the connect.
+///
+/// It sets `TCP_NODELAY` on the stream, so a small frame goes out at once
+/// instead of waiting on the peer's acknowledgement of the last one;
+/// `stream().set_nodelay(false)` turns it back off. Each frame, prefix
+/// and all, is one write either way.
 pub struct Tcp {
     stream: TcpStream,
     len: [u8; PREFIX_LEN],
+    /// How much of the frame being received has been read, prefix
+    /// included: past [`PREFIX_LEN`], `partial` holds its body.
+    got: usize,
+    /// A frame's body, sized to its length, read up to `got` when a
+    /// timeout interrupted it.
+    partial: Vec<u8>,
     max_frame: usize,
     handshake_timeout: Option<Duration>,
     closed: bool,
 }
 
 impl Tcp {
-    /// Wrap an established stream (e.g. from `TcpListener::accept`).
+    /// Wrap an established stream (e.g. from `TcpListener::accept`), and
+    /// set `TCP_NODELAY` on it.
     pub fn new(stream: TcpStream) -> Self {
+        // Best-effort: a socket refusing it still works, only slower.
+        let _ = stream.set_nodelay(true);
         Self {
             stream,
             len: [0; PREFIX_LEN],
+            got: 0,
+            partial: Vec::new(),
             max_frame: DEFAULT_MAX_FRAME,
             handshake_timeout: Some(DEFAULT_HANDSHAKE_TIMEOUT),
             closed: false,
@@ -52,20 +72,29 @@ impl Tcp {
     pub fn connect(addr: impl ToSocketAddrs) -> Result<Self, RuntimeError> {
         TcpStream::connect(addr)
             .map(Self::new)
-            .map_err(|_| RuntimeError::Transport)
+            .map_err(|e| RuntimeError::io(TransportOp::Connect, &e))
     }
 
     /// Connect to `addr`, giving each address it resolves to at most
-    /// `timeout` to answer, and taking the first that does.
+    /// `timeout` to answer, and taking the first that does. When none
+    /// does, the error is the last address's.
     pub fn connect_timeout(
         addr: impl ToSocketAddrs,
         timeout: Duration,
     ) -> Result<Self, RuntimeError> {
-        addr.to_socket_addrs()
-            .map_err(|_| RuntimeError::Transport)?
-            .find_map(|addr| TcpStream::connect_timeout(&addr, timeout).ok())
-            .map(Self::new)
-            .ok_or(RuntimeError::Transport)
+        // An address that doesn't resolve, or resolves to nothing.
+        let mut error = RuntimeError::Transport {
+            cause: TransportCause::Refused,
+            op: TransportOp::Connect,
+        };
+        let addrs = addr.to_socket_addrs().map_err(|_| error)?;
+        for addr in addrs {
+            match TcpStream::connect_timeout(&addr, timeout) {
+                Ok(stream) => return Ok(Self::new(stream)),
+                Err(e) => error = RuntimeError::io(TransportOp::Connect, &e),
+            }
+        }
+        Err(error)
     }
 
     /// Hold frames to `max_frame` bytes instead of
@@ -109,9 +138,9 @@ impl Tcp {
         }
     }
 
-    fn open(&self) -> Result<(), RuntimeError> {
+    fn open(&self, op: TransportOp) -> Result<(), RuntimeError> {
         if self.closed {
-            Err(RuntimeError::Transport)
+            Err(RuntimeError::shut(op))
         } else {
             Ok(())
         }
@@ -120,42 +149,44 @@ impl Tcp {
 
 impl Transport for Tcp {
     fn send(&mut self, frame: &[u8]) -> Result<(), RuntimeError> {
-        self.open()?;
+        self.open(TransportOp::Send)?;
         let mut prefix = [0u8; PREFIX_LEN];
         stream::put_prefix(
             frame.len(),
             self.max_frame,
             &mut crate::contract::SliceBuf::new(&mut prefix),
         )?;
-        self.stream
-            .write_all(&prefix)
-            .and_then(|()| self.stream.write_all(frame))
-            .and_then(|()| self.stream.flush())
-            .map_err(|_| RuntimeError::Transport)
+        // One write, not two: a second small write waits on the first's
+        // acknowledgement under Nagle, which the peer delays.
+        write_all_vectored(
+            &mut self.stream,
+            &mut [IoSlice::new(&prefix), IoSlice::new(frame)],
+        )
+        .and_then(|()| self.stream.flush())
+        .map_err(|e| RuntimeError::io(TransportOp::Send, &e))
     }
 
     fn recv(&mut self, buf: &mut Vec<u8>) -> Result<(), RuntimeError> {
-        self.open()?;
-        self.stream
-            .read_exact(&mut self.len)
-            .map_err(|_| RuntimeError::Transport)?;
-        let len = self.frame_len()?;
-        buf.clear();
-        buf.resize(len, 0);
-        self.stream
-            .read_exact(buf)
-            .map_err(|_| RuntimeError::Transport)
+        self.open(TransportOp::Recv)?;
+        if self.recv_within(buf)? {
+            Ok(())
+        } else {
+            // Only a read timeout set on the stream itself gets here.
+            Err(RuntimeError::io(
+                TransportOp::Recv,
+                &io::Error::from(ErrorKind::TimedOut),
+            ))
+        }
     }
 
-    /// Best-effort: sets a read timeout for the length-prefix and body
-    /// reads, then clears it. A timeout part-way through a frame leaves the
-    /// stream desynced — treat a timed-out call as fatal to the connection
-    /// and drop the [`Tcp`].
+    /// Sets a read timeout for the length-prefix and body reads, then
+    /// clears it. A timeout part-way through a frame keeps what was read,
+    /// for the next receive to resume.
     fn recv_timeout(&mut self, buf: &mut Vec<u8>, timeout: Duration) -> Result<bool, RuntimeError> {
-        self.open()?;
+        self.open(TransportOp::Recv)?;
         self.stream
             .set_read_timeout(Some(timeout))
-            .map_err(|_| RuntimeError::Transport)?;
+            .map_err(|e| RuntimeError::io(TransportOp::Recv, &e))?;
         let outcome = self.recv_within(buf);
         let _ = self.stream.set_read_timeout(None);
         outcome
@@ -171,23 +202,64 @@ impl Transport for Tcp {
 }
 
 impl Tcp {
+    /// Read the rest of the frame being received into `buf`: `Ok(false)`
+    /// if the stream's read timeout passed first. `read_exact` won't do,
+    /// as it doesn't say how much it read before the timeout.
     fn recv_within(&mut self, buf: &mut Vec<u8>) -> Result<bool, RuntimeError> {
-        let timed_out =
-            |e: &std::io::Error| matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut);
-        if let Err(e) = self.stream.read_exact(&mut self.len) {
-            return if timed_out(&e) {
-                Ok(false)
-            } else {
-                Err(RuntimeError::Transport)
-            };
+        if self.got < PREFIX_LEN {
+            while self.got < PREFIX_LEN {
+                match read(&mut self.stream, &mut self.len[self.got..])? {
+                    Some(n) => self.got += n,
+                    None => return Ok(false),
+                }
+            }
+            let len = self.frame_len()?;
+            buf.clear();
+            buf.resize(len, 0);
+        } else {
+            // The body a timeout interrupted.
+            core::mem::swap(buf, &mut self.partial);
         }
-        let len = self.frame_len()?;
-        buf.clear();
-        buf.resize(len, 0);
-        match self.stream.read_exact(buf) {
-            Ok(()) => Ok(true),
-            Err(e) if timed_out(&e) => Ok(false),
-            Err(_) => Err(RuntimeError::Transport),
+        while self.got - PREFIX_LEN < buf.len() {
+            match read(&mut self.stream, &mut buf[self.got - PREFIX_LEN..])? {
+                Some(n) => self.got += n,
+                None => {
+                    core::mem::swap(buf, &mut self.partial);
+                    return Ok(false);
+                }
+            }
+        }
+        self.got = 0;
+        Ok(true)
+    }
+}
+
+/// One read into `into`: how many bytes, or `None` when the read timeout
+/// passed. The stream ending is [`RuntimeError::closed`].
+fn read(stream: &mut TcpStream, into: &mut [u8]) -> Result<Option<usize>, RuntimeError> {
+    loop {
+        match stream.read(into) {
+            Ok(0) => return Err(RuntimeError::closed(TransportOp::Recv)),
+            Ok(n) => return Ok(Some(n)),
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                return Ok(None)
+            }
+            Err(e) => return Err(RuntimeError::io(TransportOp::Recv, &e)),
         }
     }
+}
+
+/// `Write::write_all_vectored`, which isn't stable yet.
+fn write_all_vectored(stream: &mut TcpStream, mut bufs: &mut [IoSlice<'_>]) -> io::Result<()> {
+    IoSlice::advance_slices(&mut bufs, 0);
+    while !bufs.is_empty() {
+        match stream.write_vectored(bufs) {
+            Ok(0) => return Err(ErrorKind::WriteZero.into()),
+            Ok(n) => IoSlice::advance_slices(&mut bufs, n),
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
 }
