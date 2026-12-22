@@ -86,7 +86,7 @@ cargo +nightly fuzz run --fuzz-dir runtime/fuzz ffi_vs_core
 ## What crossing costs
 
 `runtime/ffi/bench` counts instructions (Callgrind, through
-`iai-callgrind`) of `feed`, `encode_request` and `encode_reply` per envelope
+Gungraun) of `feed`, `encode_request` and `encode_reply` per envelope
 (`comline.call@2`, `jsonrpc@1`), in message and stream mode, at the runtime
 benches' payload sizes, and of `name_hash`, `handshake_encode` and
 `handshake_check`. Each is measured twice: through its `extern "C"`
@@ -97,7 +97,7 @@ in a crossing-cost table. The benches are a package of their own so the ABI
 is built as a host links it, without this crate's `test-hooks`.
 
 ```sh
-cargo bench -p comline-runtime-ffi-bench   # needs Valgrind and iai-callgrind-runner
+cargo bench -p comline-runtime-ffi-bench   # needs Valgrind and gungraun-runner
 ```
 
 ## `comline.handshake@2`

@@ -3,14 +3,14 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Instruction-count benchmarks of the runtime, by Callgrind through
-//! `iai-callgrind`: the work `runtime/conformance/spec/benches/` defines, so every
+//! Gungraun: the work `runtime/conformance/spec/benches/` defines, so every
 //! language measures the same thing.
 //!
 //! Run them with `cargo bench -p comline-runtime`. They need Valgrind and
-//! `iai-callgrind-runner` at the same version as the `iai-callgrind`
-//! dev-dependency. CI fails a pull request when one grows by more than 1%,
-//! unless it accepts the cost in `accepted-regressions.yaml`; see
-//! `CONTRIBUTING.md` at the repository's root.
+//! `gungraun-runner` at the same version as the `gungraun` dev-dependency. CI
+//! fails a pull request when one grows by more than 1%, unless it accepts the
+//! cost in `accepted-regressions.yaml`; see `CONTRIBUTING.md` at the
+//! repository's root.
 //!
 //! Each benchmark's inputs (values, buffers, encoded bytes) are built by a
 //! setup function, which isn't measured, and handed back in the result, so
@@ -19,7 +19,7 @@
 
 use std::hint::black_box;
 
-use iai_callgrind::{library_benchmark, library_benchmark_group, main};
+use gungraun::{library_benchmark, library_benchmark_group, main};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
@@ -150,13 +150,14 @@ shape_benches!(encode_large_array, decode_large_array, Vec<Sample>);
 shape_benches!(encode_enum_heavy, decode_enum_heavy, Job);
 
 library_benchmark_group!(
-    name = formats;
-    benchmarks =
+    name = formats,
+    benchmarks = [
         encode_small_scalar, decode_small_scalar,
         encode_string_heavy, decode_string_heavy,
         encode_nested, decode_nested,
         encode_large_array, decode_large_array,
-        encode_enum_heavy, decode_enum_heavy
+        encode_enum_heavy, decode_enum_heavy,
+    ]
 );
 
 // ── envelope encode and decode, per envelope, per payload size ────────────────
@@ -325,12 +326,13 @@ fn decode_jsonrpc1(frame: Vec<u8>) -> Vec<u8> {
 }
 
 library_benchmark_group!(
-    name = envelopes;
-    benchmarks =
+    name = envelopes,
+    benchmarks = [
         encode_call1, decode_call1,
         encode_call2, decode_call2,
         encode_call3, decode_call3,
-        encode_jsonrpc1, decode_jsonrpc1
+        encode_jsonrpc1, decode_jsonrpc1,
+    ]
 );
 
 // ── the handshake ───────────────────────────────────────────────────────────
@@ -383,8 +385,8 @@ fn handshake_check(pair: (HandshakeFrame, HandshakeFrame)) {
 }
 
 library_benchmark_group!(
-    name = handshake;
-    benchmarks = handshake_encode, handshake_decode, handshake_check
+    name = handshake,
+    benchmarks = [handshake_encode, handshake_decode, handshake_check]
 );
 
 // ── the comline.handshake@2 handshake ─────────────────────────────────────────────────
@@ -436,8 +438,8 @@ fn handshake2_answer(input: (V2, Vec<u8>)) -> (V2, Vec<u8>) {
 }
 
 library_benchmark_group!(
-    name = handshake2;
-    benchmarks = handshake2_encode, handshake2_decode, handshake2_answer
+    name = handshake2,
+    benchmarks = [handshake2_encode, handshake2_decode, handshake2_answer]
 );
 
 // ── the connection step ─────────────────────────────────────────────────────
@@ -509,14 +511,8 @@ fn connection_step(step: Step) -> Step {
 }
 
 library_benchmark_group!(
-    name = connection;
-    benchmarks = connection_step
+    name = connection,
+    benchmarks = [connection_step]
 );
 
-main!(
-    library_benchmark_groups = formats,
-    envelopes,
-    handshake,
-    handshake2,
-    connection
-);
+main!(library_benchmark_groups = [formats, envelopes, handshake, handshake2, connection]);
