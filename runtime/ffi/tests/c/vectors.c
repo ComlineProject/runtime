@@ -9,11 +9,13 @@
  * format and what each op does; each `case_*` below follows the function of
  * the same name in `tests/vectors.rs`.
  *
- *     vectors <dir>
+ *     vectors <dir> [<results>]
  *
  * reads `<dir>/<feature>.txt` for every feature, prints each file's count,
  * and exits non-zero on any mismatch, on a malformed line, or when a file
- * holds a number of cases other than its header's. Plain C11, no POSIX. */
+ * holds a number of cases other than its header's. `<results>`, when given, is
+ * written with what each case came to, in `examples/claims.rs`' format. Plain
+ * C11, no POSIX. */
 
 #include <stdint.h>
 #include <stddef.h>
@@ -97,7 +99,7 @@ _Static_assert(COMLINE_HANDSHAKE_LEN == 31, "the comline.handshake@1 frame");
 static const char *const FILES[] = {
     "name-hash",         "handshake-1",         "handshake-2",
     "outcome",          "envelope-call1",  "envelope-call2",
-    "envelope-call3", "envelope-jsonrpc",
+    "envelope-call3", "envelope-jsonrpc", "stream",
 };
 #define NFILES (sizeof FILES / sizeof FILES[0])
 
@@ -107,7 +109,8 @@ static const char *const FILES[] = {
 
 /* How a case went through the ABI, as `tests/vectors.rs` counts it. 0 is
  * a failure. */
-enum ran { FAILED = 0, FULL, ID_PATCHED, REJECTED_AS_OTHER_KIND, NOT_MAPPED };
+enum ran { FAILED = 0, FULL, ID_PATCHED, REJECTED_AS_OTHER_KIND, READ_ONLY, NOT_MAPPED };
+#define NRAN (NOT_MAPPED + 1)
 
 /* The case being replayed, for messages. */
 static const char *case_id = "";
@@ -214,14 +217,16 @@ static int span_is(const bytes *input, comline_span span, const uint8_t *want, s
 
 /* ── the ABI, wrapped as tests/common/mod.rs wraps it ──────────────────── */
 
-/* A connection's setup: `Setup::plain` is no handshake, message mode, room
- * for 16 waiting calls. */
+/* A connection's setup: `Setup::plain` is no handshake, message mode, the
+ * default frame limit, room for 16 waiting calls. */
 typedef struct {
     const char *envelope;
     const char *wire_format;
     uint64_t ir_hash;
+    uint64_t max_frame;
     uint32_t capabilities;
     uint8_t handshake;
+    uint8_t stream;
 } setup;
 
 static setup plain(const char *envelope) {
@@ -229,8 +234,10 @@ static setup plain(const char *envelope) {
     s.envelope = envelope;
     s.wire_format = "json@1";
     s.ir_hash = 0x0102030405060708u;
+    s.max_frame = 0;
     s.capabilities = 0;
     s.handshake = COMLINE_HANDSHAKE_NONE;
+    s.stream = 0;
     return s;
 }
 
@@ -243,11 +250,11 @@ static comline_status conn_new(const setup *s, comline_connection **out) {
     cfg.wire_format_len = strlen(s->wire_format);
     cfg.envelope = (const uint8_t *)s->envelope;
     cfg.envelope_len = strlen(s->envelope);
-    cfg.max_frame = 0;
+    cfg.max_frame = s->max_frame;
     cfg.capabilities = s->capabilities;
     cfg.max_waiting = 16;
     cfg.handshake = s->handshake;
-    cfg.stream = 0;
+    cfg.stream = s->stream;
     cfg.unordered = 0;
     *out = NULL;
     comline_status status = comline_connection_new(&cfg, out);
@@ -637,8 +644,9 @@ static enum ran case_request(const line *l) {
         bytes_free(&frame);
         return r;
     }
-    int patched = strcmp(l->how, "patched") == 0;
-    CHECK(l->n == 10 && (patched || strcmp(l->how, "exact") == 0));
+    /* `accept` is a frame a connection reads and needn't write. */
+    int patched = strcmp(l->how, "patched") == 0, accept = strcmp(l->how, "accept") == 0;
+    CHECK(l->n == 10 && (patched || accept || strcmp(l->how, "exact") == 0));
     const char *envelope = l->f[0];
     int is_call = strcmp(envelope, "comline.call@2") == 0 || strcmp(envelope, "comline.call@3") == 0;
     CHECK(is_call || strcmp(envelope, "jsonrpc@1") == 0);
@@ -658,23 +666,26 @@ static enum ran case_request(const line *l) {
 
     /* Encode, at the vector's id when the connection can be driven to it,
      * else at 0, for which the export's bytes are. */
-    if (conn_new(&s, &conn) != COMLINE_OK) goto out;
-    if (!spend_ids(conn, drive)) goto out;
-    request(conn, (uint16_t)protocol, (uint16_t)call_id, method.p, method.n, !one_way, params.p,
-            params.n, OUT_CAP, &e);
-    if (e.status != COMLINE_OK) {
-        fprintf(stderr, "%s: encode gave %d\n", case_id, (int)e.status);
-        goto out;
-    }
-    if (!one_way && e.request_id != drive) {
-        fprintf(stderr, "%s: encoded as request %llu\n", case_id, (unsigned long long)e.request_id);
-        goto out;
-    }
-    if (!same(e.out, e.written, &want)) goto out;
-    /* A one-way call doesn't wait, and a call that expects a reply does. */
-    if (is_waiting(conn) != !one_way) {
-        fprintf(stderr, "%s: waiting is %d\n", case_id, is_waiting(conn));
-        goto out;
+    if (!accept) {
+        if (conn_new(&s, &conn) != COMLINE_OK) goto out;
+        if (!spend_ids(conn, drive)) goto out;
+        request(conn, (uint16_t)protocol, (uint16_t)call_id, method.p, method.n, !one_way,
+                params.p, params.n, OUT_CAP, &e);
+        if (e.status != COMLINE_OK) {
+            fprintf(stderr, "%s: encode gave %d\n", case_id, (int)e.status);
+            goto out;
+        }
+        if (!one_way && e.request_id != drive) {
+            fprintf(stderr, "%s: encoded as request %llu\n", case_id,
+                    (unsigned long long)e.request_id);
+            goto out;
+        }
+        if (!same(e.out, e.written, &want)) goto out;
+        /* A one-way call doesn't wait, and a call that expects a reply does. */
+        if (is_waiting(conn) != !one_way) {
+            fprintf(stderr, "%s: waiting is %d\n", case_id, is_waiting(conn));
+            goto out;
+        }
     }
 
     /* Decode, on a fresh connection. */
@@ -731,7 +742,8 @@ static enum ran case_response(const line *l) {
         bytes_free(&frame);
         return r;
     }
-    CHECK(l->n == 8 && strcmp(l->how, "exact") == 0);
+    int accept = strcmp(l->how, "accept") == 0;
+    CHECK(l->n == 8 && (accept || strcmp(l->how, "exact") == 0));
     const char *envelope = l->f[0];
     CHECK(supports(envelope));
     FIELD_U64(protocol, 1, UINT16_MAX);
@@ -748,14 +760,16 @@ static enum ran case_response(const line *l) {
     setup s = plain(envelope);
 
     /* Encode: a reply carries the peer's request id, so nothing to drive. */
-    if (conn_new(&s, &conn) != COMLINE_OK) goto out;
-    reply(conn, (uint16_t)protocol, request_id, (uint8_t)outcome, (uint16_t)error_id, &body,
-          OUT_CAP, &e);
-    if (e.status != COMLINE_OK) {
-        fprintf(stderr, "%s: encode gave %d\n", case_id, (int)e.status);
-        goto out;
+    if (!accept) {
+        if (conn_new(&s, &conn) != COMLINE_OK) goto out;
+        reply(conn, (uint16_t)protocol, request_id, (uint8_t)outcome, (uint16_t)error_id, &body,
+              OUT_CAP, &e);
+        if (e.status != COMLINE_OK) {
+            fprintf(stderr, "%s: encode gave %d\n", case_id, (int)e.status);
+            goto out;
+        }
+        if (!same(e.out, e.written, &want)) goto out;
     }
-    if (!same(e.out, e.written, &want)) goto out;
 
     /* Decode, on a connection waiting on the vector's request id. */
     if (conn_new(&s, &caller) != COMLINE_OK) goto out;
@@ -785,6 +799,29 @@ out:
     bytes_free(&input);
     bytes_free(&want);
     return r;
+}
+
+/* A peer saying it couldn't read a request has its own status, and nothing
+ * else has it. */
+static enum ran case_peer_refusal(const line *l) {
+    int reject = strcmp(l->how, "reject") == 0;
+    CHECK(l->n == 2 && (reject || strcmp(l->how, "exact") == 0) && supports(l->f[0]));
+    FIELD_BYTES(frame, 1);
+    setup s = plain(l->f[0]);
+    comline_connection *conn;
+    fed f = {0, 0, {0}};
+    comline_status made = conn_new(&s, &conn);
+    if (made == COMLINE_OK) f = feed(conn, &frame);
+    comline_connection_free(conn);
+    size_t whole = frame.n;
+    bytes_free(&frame);
+    CHECK(made == COMLINE_OK);
+    if (reject) {
+        CHECK(f.status != COMLINE_ERR_PEER_REFUSED);
+    } else {
+        CHECK(f.status == COMLINE_ERR_PEER_REFUSED && f.consumed == whole);
+    }
+    return FULL;
 }
 
 /* A `comline.handshake@2` connection with `hello` as its facts; on `comline.call@3`. */
@@ -980,6 +1017,204 @@ out:
     return r;
 }
 
+/* A stream-mode connection with `max` as its frame limit. */
+static comline_status stream_conn(uint64_t max, comline_connection **out) {
+    setup s = plain("comline.call@2");
+    s.stream = 1;
+    s.max_frame = max;
+    return conn_new(&s, out);
+}
+
+/* A limit over the ABI's ceiling: the config is refused. */
+static enum ran case_over_ceiling(const line *l) {
+    CHECK(l->n == 1 && strcmp(l->how, "refused") == 0);
+    FIELD_U64(max, 0, UINT64_MAX);
+    comline_connection *conn;
+    comline_status status = stream_conn(max, &conn);
+    comline_connection_free(conn);
+    CHECK(status == COMLINE_ERR_INVALID_ARGUMENT);
+    return NOT_MAPPED;
+}
+
+/* What's left of `input` from `at` on. */
+static bytes from(const bytes *input, size_t at) {
+    bytes rest = {input->p + at, input->n - at};
+    return rest;
+}
+
+/* A prefix over the limit: refused, nothing consumed, and the stream, which
+ * can't be read past it, closed. */
+static int is_too_large(comline_connection *conn, const bytes *input) {
+    fed f = feed(conn, input), again = feed(conn, input);
+    if (f.status == COMLINE_ERR_FRAME_TOO_LARGE && f.consumed == 0 &&
+        again.status == COMLINE_ERR_STATE)
+        return 1;
+    fprintf(stderr, "%s: feed gave %d, consumed %zu, then %d\n", case_id, (int)f.status,
+            f.consumed, (int)again.status);
+    return 0;
+}
+
+/* Bytes with no whole frame at their start: `needed` in all, prefix included,
+ * or 0 while the prefix isn't complete. */
+static int needs(comline_connection *conn, const bytes *input, uint64_t needed) {
+    fed f = feed(conn, input);
+    if (f.status == COMLINE_NEED_MORE && f.consumed == 0 && f.ev.frame.len == needed) return 1;
+    fprintf(stderr, "%s: feed gave %d, consumed %zu, needs %u, expected %llu\n", case_id,
+            (int)f.status, f.consumed, f.ev.frame.len, (unsigned long long)needed);
+    return 0;
+}
+
+/* A request around `body_len` zero bytes, in `*out` (to free) with `cap`
+ * bytes of room. */
+static comline_status write_zeros(comline_connection *conn, size_t body_len, size_t cap,
+                                  uint8_t **out, size_t *written) {
+    static const uint8_t no_name[] = "";
+    uint64_t request_id = 0;
+    uint8_t *body = calloc(body_len ? body_len : 1, 1);
+    *out = malloc(cap);
+    *written = SIZE_MAX;
+    comline_status status = -1;
+    if (body && *out)
+        status = comline_connection_encode_request(conn, 0, 0, no_name, 0, 1, body, body_len, *out,
+                                                   cap, written, &request_id);
+    free(body);
+    return status;
+}
+
+static enum ran case_stream_prefix(const line *l) {
+    int reject = strcmp(l->how, "reject") == 0;
+    CHECK(l->n == 4 && (reject || strcmp(l->how, "exact") == 0));
+    int writes = strcmp(l->f[2], "-") != 0;
+    FIELD_U64(max, 0, COMLINE_MAX_FRAME_CEILING);
+    FIELD_U64(len, 1, UINT32_MAX);
+    uint64_t body_len = 0;
+    CHECK(!writes || parse_u64(l->f[2], UINT32_MAX, &body_len));
+    FIELD_BYTES(prefix, 3);
+    enum ran r = FAILED;
+    comline_connection *conn = NULL, *writer = NULL, *peer = NULL;
+    uint8_t *out_buf = NULL;
+    size_t written = 0, whole = COMLINE_PREFIX_LEN + (size_t)len;
+
+    /* Read. */
+    if (stream_conn(max, &conn) != COMLINE_OK) goto out;
+    if (reject) {
+        if (!is_too_large(conn, &prefix)) goto out;
+    } else if (len == 0) {
+        /* The whole of an empty frame, which is no envelope's. */
+        fed f = feed(conn, &prefix);
+        if (f.status != COMLINE_ERR_ENVELOPE || f.consumed != COMLINE_PREFIX_LEN) {
+            fprintf(stderr, "%s: feed gave %d, consumed %zu\n", case_id, (int)f.status, f.consumed);
+            goto out;
+        }
+    } else if (!needs(conn, &prefix, whole)) {
+        goto out;
+    }
+    if (!writes) {
+        r = READ_ONLY;
+        goto out;
+    }
+
+    /* Write, on a connection of its own: a refused prefix closed that one. */
+    if (stream_conn(max, &writer) != COMLINE_OK) goto out;
+    comline_status status = write_zeros(writer, (size_t)body_len,
+                                        reject ? (size_t)body_len + 64 : whole, &out_buf, &written);
+    if (reject) {
+        if (status != COMLINE_ERR_FRAME_TOO_LARGE) {
+            fprintf(stderr, "%s: encode gave %d\n", case_id, (int)status);
+            goto out;
+        }
+        r = FULL;
+        goto out;
+    }
+    if (status != COMLINE_OK || written != whole) {
+        fprintf(stderr, "%s: encode gave %d, %zu bytes\n", case_id, (int)status, written);
+        goto out;
+    }
+    if (!same(out_buf, COMLINE_PREFIX_LEN, &prefix)) goto out;
+    /* Its peer reads it whole. */
+    if (stream_conn(max, &peer) != COMLINE_OK) goto out;
+    bytes sent = {out_buf, written};
+    fed f = feed(peer, &sent);
+    if (f.status != COMLINE_OK || f.ev.kind != COMLINE_EVENT_REQUEST || f.consumed != whole ||
+        f.ev.frame.offset != COMLINE_PREFIX_LEN || f.ev.frame.len != len) {
+        fprintf(stderr, "%s: its peer's feed gave %d, kind %u, consumed %zu, frame %u+%u\n",
+                case_id, (int)f.status, f.ev.kind, f.consumed, f.ev.frame.offset, f.ev.frame.len);
+        goto out;
+    }
+    r = FULL;
+out:
+    comline_connection_free(conn);
+    comline_connection_free(writer);
+    comline_connection_free(peer);
+    free(out_buf);
+    bytes_free(&prefix);
+    return r;
+}
+
+/* The next frame of `input`, from `*at`, which moves past it, into `*frame`.
+ * It's no envelope's, so it's refused, and the stream goes on after it. */
+static int next_frame(comline_connection *conn, const bytes *input, size_t *at, bytes *frame) {
+    bytes rest = from(input, *at);
+    fed f = feed(conn, &rest);
+    if ((f.status != COMLINE_OK && f.status != COMLINE_ERR_ENVELOPE) ||
+        f.consumed < COMLINE_PREFIX_LEN || f.consumed > rest.n) {
+        fprintf(stderr, "%s: feed gave %d, consumed %zu of %zu\n", case_id, (int)f.status,
+                f.consumed, rest.n);
+        return 0;
+    }
+    *frame = from(input, *at + COMLINE_PREFIX_LEN);
+    frame->n = f.consumed - COMLINE_PREFIX_LEN;
+    *at += f.consumed;
+    return 1;
+}
+
+static enum ran case_stream_split(const line *l) {
+    if (strcmp(l->how, "reject") == 0) {
+        CHECK(l->n == 3);
+        FIELD_U64(max, 0, COMLINE_MAX_FRAME_CEILING);
+        FIELD_U64(count, 1, MAX_FIELDS);
+        FIELD_BYTES(input, 2);
+        comline_connection *conn = NULL;
+        size_t at = 0;
+        bytes frame;
+        int ok = stream_conn(max, &conn) == COMLINE_OK;
+        /* Whole frames, then one over the limit. */
+        for (uint64_t i = 0; ok && i < count; i++) ok = next_frame(conn, &input, &at, &frame);
+        if (ok) {
+            bytes rest = from(&input, at);
+            ok = is_too_large(conn, &rest);
+        }
+        comline_connection_free(conn);
+        bytes_free(&input);
+        return ok ? FULL : FAILED;
+    }
+    CHECK(l->n >= 5 && strcmp(l->how, "exact") == 0);
+    FIELD_U64(max, 0, COMLINE_MAX_FRAME_CEILING);
+    FIELD_U64(needed, 1, UINT32_MAX);
+    FIELD_U64(count, 4, MAX_FIELDS);
+    CHECK(l->n == 5 + count);
+    FIELD_BYTES(want_rest, 2);
+    FIELD_BYTES(input, 3);
+    comline_connection *conn = NULL;
+    size_t at = 0;
+    int ok = stream_conn(max, &conn) == COMLINE_OK;
+    for (uint64_t i = 0; ok && i < count; i++) {
+        bytes got, want = {NULL, 0};
+        ok = parse_bytes(l->f[5 + i], &want) && next_frame(conn, &input, &at, &got) &&
+             same(got.p, got.n, &want);
+        bytes_free(&want);
+    }
+    if (ok) {
+        bytes rest = from(&input, at);
+        ok = same(rest.p, rest.n, &want_rest) && needs(conn, &rest, needed);
+    }
+    comline_connection_free(conn);
+    bytes_free(&want_rest);
+    bytes_free(&input);
+    /* The frames are no envelope's, so no connection writes them. */
+    return ok ? READ_ONLY : FAILED;
+}
+
 /* `comline.call@1`: no ABI operation does it, and the ABI refuses it. */
 static enum ran case_unmapped(const line *l) {
     CHECK(l->n == 1 && strcmp(l->how, "refused") == 0);
@@ -1017,7 +1252,11 @@ static int read_line(FILE *file, char *buf, size_t cap) {
     return 1;
 }
 
-static unsigned long counts[5];
+static unsigned long counts[NRAN];
+
+/* Where each case's result goes, when it's asked for, and how many have. */
+static FILE *results;
+static unsigned long recorded;
 
 /* Replay one file; the number of failures, or one for a malformed file. */
 static unsigned replay_file(const char *dir, const char *feature) {
@@ -1032,9 +1271,9 @@ static unsigned replay_file(const char *dir, const char *feature) {
     char *header[MAX_FIELDS];
     uint64_t expected = 0;
     if (!read_line(file, buf, sizeof buf) || split(buf, header, MAX_FIELDS) != 4 ||
-        strcmp(header[0], "comline-ffi-vectors") != 0 || strcmp(header[1], "2") != 0 ||
+        strcmp(header[0], "comline-ffi-vectors") != 0 || strcmp(header[1], "3") != 0 ||
         strcmp(header[2], feature) != 0 || !parse_u64(header[3], 1u << 20, &expected)) {
-        fprintf(stderr, "%s: not a version 2 export of %s\n", path, feature);
+        fprintf(stderr, "%s: not a version 3 export of %s\n", path, feature);
         fclose(file);
         return 1;
     }
@@ -1061,8 +1300,17 @@ static unsigned replay_file(const char *dir, const char *feature) {
         else if (strcmp(op, "outcome") == 0) r = case_outcome(&l);
         else if (strcmp(op, "request") == 0) r = case_request(&l);
         else if (strcmp(op, "response") == 0) r = case_response(&l);
+        else if (strcmp(op, "peer_refusal") == 0) r = case_peer_refusal(&l);
+        else if (strcmp(op, "stream_prefix") == 0) r = case_stream_prefix(&l);
+        else if (strcmp(op, "stream_split") == 0) r = case_stream_split(&l);
         else if (strcmp(op, "unmapped") == 0) r = case_unmapped(&l);
+        else if (strcmp(op, "over_ceiling") == 0) r = case_over_ceiling(&l);
         else fprintf(stderr, "%s: no op %s\n", case_id, op);
+        if (results) {
+            fprintf(results, "%s %s\n", case_id,
+                    r == FAILED ? "failed" : r == NOT_MAPPED ? "unmapped" : "passed");
+            recorded++;
+        }
         if (r == FAILED) failures++;
         else {
             passed++;
@@ -1084,8 +1332,8 @@ static unsigned replay_file(const char *dir, const char *feature) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 2) {
-        fprintf(stderr, "usage: %s <dir with export_vectors' files>\n", argv[0]);
+    if (argc != 2 && argc != 3) {
+        fprintf(stderr, "usage: %s <dir with export_vectors' files> [<results>]\n", argv[0]);
         return 2;
     }
     case_id = "abi";
@@ -1095,13 +1343,31 @@ int main(int argc, char **argv) {
                 version & 0xffff, COMLINE_ABI_MAJOR, COMLINE_ABI_MINOR);
         return 1;
     }
+    if (argc == 3) {
+        results = fopen(argv[2], "wb");
+        if (!results) {
+            fprintf(stderr, "%s: can't write\n", argv[2]);
+            return 1;
+        }
+        fprintf(results, "comline-ffi-results 1\n");
+    }
     unsigned failures = 0;
     for (size_t i = 0; i < NFILES; i++) failures += replay_file(argv[1], FILES[i]);
-    unsigned long total = counts[FULL] + counts[ID_PATCHED] + counts[REJECTED_AS_OTHER_KIND] +
-                          counts[NOT_MAPPED];
-    printf("%lu cases: %lu full, %lu id-patched, %lu rejected as the other kind, %lu not mapped\n",
+    unsigned long total = 0;
+    for (size_t i = FULL; i < NRAN; i++) total += counts[i];
+    printf("%lu cases: %lu full, %lu id-patched, %lu rejected as the other kind, %lu read only, "
+           "%lu not mapped\n",
            total, counts[FULL], counts[ID_PATCHED], counts[REJECTED_AS_OTHER_KIND],
-           counts[NOT_MAPPED]);
+           counts[READ_ONLY], counts[NOT_MAPPED]);
+    if (results) {
+        /* The last line: without it, the run stopped short. */
+        fprintf(results, "end %lu\n", recorded);
+        int bad = ferror(results);
+        if (fclose(results) != 0 || bad) {
+            fprintf(stderr, "%s: can't write\n", argv[2]);
+            return 1;
+        }
+    }
     if (failures) {
         fprintf(stderr, "%u failures\n", failures);
         return 1;

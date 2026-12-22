@@ -4,9 +4,12 @@
 # specification vets everything else in its own CI; `vendor-spec.sh --check`
 # keeps spec/ identical to it.
 #
+#   check.sh [<report>...]   # and these claims reports, such as the C ABI's
+#
 # `cue` runs inside spec/, which is the specs' CUE module (its cue.mod/):
 # outside it, their imports don't resolve.
 set -eu
+from=$PWD
 cd "$(dirname "$0")/spec"
 
 failed=0
@@ -40,5 +43,14 @@ vet Support ../support/*.json
 # The generated schemas say the same as the specs.
 through specs/gen/report.schema.json ../reports/rust.json
 through specs/gen/support.schema.json ../support/*.json
+
+for report in "$@"; do
+    case $report in
+    /*) ;;
+    *) report=$from/$report ;;
+    esac
+    vet Report "$report"
+    through specs/gen/report.schema.json "$report"
+done
 
 exit $failed

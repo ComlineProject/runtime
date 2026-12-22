@@ -1,7 +1,7 @@
 name: Reports
 
 # Observatory reports: sizes, coverage and compile time of the runtime, and
-# its conformance claims.
+# its conformance claims and the C ABI's.
 # Each job writes one JSON report and uploads it; the `publish` job commits
 # them all to the `reports` branch, only from `main` or a manual run. On a
 # pull request it runs only when this workflow changes (everything but the
@@ -103,9 +103,55 @@ jobs:
           path: reports/rust.compile.json
           if-no-files-found: error
 
+  # The C ABI's conformance claims, from what the C harness (against the
+  # staticlib and the cdylib) and the Node harness (wasm32) found
+  # (runtime/ffi/README.md). A mismatch doesn't stop this job: the report
+  # names the failing cases, and build_test.yml's `ffi` job is the one that
+  # fails. A harness that didn't finish does stop it, as its results aren't
+  # whole. They're written outside target/, which is restored from a cache, so
+  # they can only be this run's.
+  c_abi:
+    name: C ABI claims
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Build
+        run: |
+          cargo build --locked -p comline-runtime-ffi --release
+          cargo build --locked -p comline-runtime-ffi --profile wasm --target wasm32-unknown-unknown
+          cargo run --locked -p comline-runtime-ffi --example export_vectors -- target/ffi-vectors
+      - name: C harness
+        continue-on-error: true
+        run: make -k -C runtime/ffi/tests/c static dynamic CC=gcc RESULTS="$RUNNER_TEMP/ffi-results"
+      - name: Node harness
+        continue-on-error: true
+        run: COMLINE_RESULTS="$RUNNER_TEMP/ffi-results/node.txt" node --test runtime/ffi/js/test/vectors.test.mjs
+      - name: Claims report
+        run: |
+          cargo run --locked -p comline-runtime-ffi --example claims -- reports/c-abi.claims.json "$GITHUB_SHA" \
+            x86_64-linux="$RUNNER_TEMP/ffi-results/c-static.txt" \
+            x86_64-linux="$RUNNER_TEMP/ffi-results/c-dynamic.txt" \
+            wasm32="$RUNNER_TEMP/ffi-results/node.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report-c-abi
+          path: reports/c-abi.claims.json
+          if-no-files-found: error
+
   publish:
     name: publish
-    needs: [size, coverage, compile]
+    needs: [size, coverage, compile, c_abi]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -134,5 +180,5 @@ jobs:
           runtime/conformance/reports/rust.json > reports/rust.claims.json
       - uses: Kinflou/langsframew/.github/actions/publish-report@2637d7d2365be4631e1484ae30772f10634b81e9 # v0.7.0
         with:
-          reports: reports/rust.size.json reports/rust.coverage.json reports/rust.compile.json reports/rust.claims.json
+          reports: reports/rust.size.json reports/rust.coverage.json reports/rust.compile.json reports/rust.claims.json reports/c-abi.claims.json
           readme: .github/reports-branch.md

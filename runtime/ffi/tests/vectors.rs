@@ -3,9 +3,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The conformance vectors, replayed through the C ABI only: every case in
-//! `name-hash`, `handshake-1`, `handshake-2`, `outcome` and
-//! `envelope-{call1,call2,call3,jsonrpc}`, against the expectations `runtime/conformance` holds the Rust
-//! runtime to (exact bytes, `"expect": "reject"`, `"compare": "json"`).
+//! `name-hash`, `handshake-1`, `handshake-2`, `outcome`,
+//! `envelope-{call1,call2,call3,jsonrpc}` and `stream`, against the expectations
+//! `runtime/conformance` holds the Rust runtime to (exact bytes,
+//! `"expect": "reject"`, `"compare": "json"`).
 //!
 //! The ABI is a connection's, not the envelopes' one by one, so each op is
 //! mapped onto it:
@@ -40,12 +41,25 @@
 //! - `comline.call@1` is the lockstep envelope, and a connection always speaks
 //!   the connection envelopes, so none of its cases map onto the ABI. They
 //!   are listed, and the ABI is checked to refuse `comline.call@1`.
+//! - `stream_prefix` → a stream-mode connection with the case's limit. Fed the
+//!   prefix alone, it says how long the frame behind it is. A connection writes
+//!   only frames of its own, so the prefix is written on a request made to be the
+//!   case's length, and one shorter than a request's header is only read. A
+//!   rejection must be `COMLINE_ERR_FRAME_TOO_LARGE` both ways, and close it.
+//! - `stream_split` → `feed`, frame by frame, as a host does on what it has read
+//!   so far: what each call consumes is a frame of the case's, and what's left is
+//!   an incomplete one, with what the ABI says it still needs. The frames are no
+//!   envelope's, so they are only read.
+//! - A limit over `COMLINE_MAX_FRAME_CEILING` is one the ABI refuses, so
+//!   `stream/prefix-u32-max` doesn't map onto it, and it's checked to be refused.
 
 mod common;
 
 use std::collections::BTreeMap;
 
-use comline_runtime_conformance::{json_equal, Case, Compare, Expect, Framed, Input, Op};
+use comline_runtime_conformance::{
+    json_equal, Case, Compare, Expect, Framed, Input, Op, StreamSplit,
+};
 use comline_runtime_ffi::*;
 use common::cases::*;
 use common::*;
@@ -60,6 +74,9 @@ enum Ran {
     IdPatched,
     /// A rejection, which the connection read as the other kind of frame.
     RejectedAsOtherKind(&'static str),
+    /// Read, with every check there is on that side: the case's bytes aren't
+    /// ones a connection writes.
+    ReadOnly(&'static str),
     /// No ABI operation does it.
     NotMapped(&'static str),
 }
@@ -94,42 +111,60 @@ fn every_case_replays_through_the_abi() {
     }
     let count = |want: fn(&Ran) -> bool| ran.values().filter(|r| want(r)).count();
     eprintln!(
-        "{} cases: {} full, {} id-patched, {} rejected as the other kind, {} not mapped",
+        "{} cases: {} full, {} id-patched, {} rejected as the other kind, {} read only, {} not mapped",
         ran.len(),
         count(|r| *r == Ran::Full),
         count(|r| *r == Ran::IdPatched),
         count(|r| matches!(r, Ran::RejectedAsOtherKind(_))),
+        count(|r| matches!(r, Ran::ReadOnly(_))),
         count(|r| matches!(r, Ran::NotMapped(_))),
     );
-    let not_mapped: Vec<_> = ran
-        .iter()
-        .filter(|(_, how)| matches!(how, Ran::NotMapped(_)))
-        .map(|(id, _)| id.as_str())
-        .collect();
-    assert!(
-        not_mapped
-            .iter()
-            .all(|id| id.starts_with("envelope-call1/")),
-        "only comline.call@1 is outside the ABI: {not_mapped:?}"
-    );
+    let ids = |want: fn(&Ran) -> bool| -> Vec<&str> {
+        ran.iter()
+            .filter(|(_, how)| want(how))
+            .map(|(id, _)| id.as_str())
+            .collect()
+    };
+    let (call1, others): (Vec<_>, Vec<_>) = ids(|r| matches!(r, Ran::NotMapped(_)))
+        .into_iter()
+        .partition(|id| id.starts_with("envelope-call1/"));
     assert_eq!(
-        not_mapped.len(),
+        call1.len(),
         vectors("envelope-call1").cases.len(),
         "every comline.call@1 case is listed"
     );
-    let patched: Vec<_> = ran
-        .iter()
-        .filter(|(_, how)| **how == Ran::IdPatched)
-        .map(|(id, _)| id.as_str())
-        .collect();
     assert_eq!(
-        patched,
+        others,
+        ["stream/prefix-u32-max"],
+        "only comline.call@1 and a limit over the ABI's are outside it"
+    );
+    assert_eq!(
+        ids(|r| *r == Ran::IdPatched),
         [
             "envelope-call2/request-large-ids",
             "envelope-call3/request-large-ids",
             "envelope-jsonrpc/request-large-id"
         ]
     );
+    let (splits, prefixes): (Vec<_>, Vec<_>) = ids(|r| matches!(r, Ran::ReadOnly(_)))
+        .into_iter()
+        .partition(|id| id.starts_with("stream/split-"));
+    assert_eq!(
+        prefixes,
+        [
+            "stream/prefix-small",
+            "stream/prefix-small-max",
+            "stream/prefix-zero",
+            "stream/reject-prefix-u32-max-over-default-max",
+        ],
+        "every other prefix is written too"
+    );
+    let exact_splits = vectors("stream")
+        .cases
+        .iter()
+        .filter(|c| c.op() == Op::StreamSplit && c.expect == Expect::Exact)
+        .count();
+    assert_eq!(splits.len(), exact_splits, "{splits:?}");
 }
 
 #[test]
@@ -163,6 +198,8 @@ fn replay(case: &Case) -> Result<Ran, String> {
         (Op::PeerRefusal, Some(f @ ("comline.call@2" | "comline.call@3" | "jsonrpc@1"))) => {
             peer_refusal_case(case, leak(f))
         }
+        (Op::StreamPrefix, _) => stream_prefix_case(case),
+        (Op::StreamSplit, _) => stream_split_case(case),
         _ => Err(format!("no mapping for {:?} on {envelope:?}", case.op())),
     }
 }
@@ -658,4 +695,164 @@ fn response_case(case: &Case, envelope: &'static str) -> Result<Ran, String> {
     })?;
     check(caller.is_waiting() == Ok(false), || "still waiting".into())?;
     Ok(Ran::Full)
+}
+
+// ── stream ─────────────────────────────────────────────────────────────────
+
+const PREFIX: usize = COMLINE_PREFIX_LEN as usize;
+
+/// A stream-mode connection with `max` as its frame limit.
+fn stream_conn(max: u64) -> Result<Conn, comline_status> {
+    let mut setup = Setup::plain("comline.call@2");
+    setup.stream = true;
+    setup.max_frame = max;
+    Conn::new(&setup)
+}
+
+/// A limit the ABI doesn't take: the config is refused.
+fn limit_refused(max: u64) -> Result<Ran, String> {
+    let refused = stream_conn(max).err();
+    check(refused == Some(COMLINE_ERR_INVALID_ARGUMENT), || {
+        format!("a limit of {max} gave {refused:?}")
+    })?;
+    Ok(Ran::NotMapped(
+        "a connection's limit stops a prefix short of a u32's",
+    ))
+}
+
+/// A prefix over the limit: refused, nothing consumed, and the stream, which
+/// can't be read past it, closed.
+fn check_too_large(conn: &mut Conn, input: &[u8]) -> Result<(), String> {
+    let fed = conn.feed(input);
+    check(
+        fed.status == COMLINE_ERR_FRAME_TOO_LARGE && fed.consumed == 0,
+        || format!("feed gave {fed:?}"),
+    )?;
+    check(conn.feed(input).status == COMLINE_ERR_STATE, || {
+        "a prefix over the limit leaves the connection open".into()
+    })
+}
+
+/// Bytes with no whole frame at their start: `needed` in all, prefix included, or
+/// 0 while the prefix isn't complete.
+fn check_needs(conn: &mut Conn, input: &[u8], needed: u64) -> Result<(), String> {
+    let fed = conn.feed(input);
+    check(
+        fed.status == COMLINE_NEED_MORE
+            && fed.consumed == 0
+            && u64::from(fed.ev.frame.len) == needed,
+        || format!("feed gave {fed:?}, expected {needed} bytes needed"),
+    )
+}
+
+fn stream_prefix_case(case: &Case) -> Result<Ran, String> {
+    let Input::StreamPrefix(input) = &case.input else {
+        return Err("not a stream_prefix input".into());
+    };
+    let (len, max) = (input.len, input.max);
+    if !limit_fits(max) {
+        return limit_refused(max);
+    }
+    let prefix = &case.bytes.0;
+    let mut conn = stream_conn(max).map_err(|s| format!("new: {s}"))?;
+
+    if case.expect == Expect::Reject {
+        check_too_large(&mut conn, prefix)?;
+        // Writing one: the shortest frame there is, when this one is shorter.
+        let Some(body) = body_for(len.max(REQUEST_HEADER)) else {
+            return Ok(Ran::ReadOnly("no harness writes gigabytes"));
+        };
+        let mut conn = stream_conn(max).map_err(|s| format!("new: {s}"))?;
+        let body = vec![0; body as usize];
+        let encoded = conn.request(0, 0, b"", true, &body, body.len() + 64);
+        check(encoded.status == COMLINE_ERR_FRAME_TOO_LARGE, || {
+            format!("encode gave {}", encoded.status)
+        })?;
+        return Ok(Ran::Full);
+    }
+
+    if len == 0 {
+        // The whole of an empty frame, which is no envelope's.
+        let fed = conn.feed(prefix);
+        check(
+            fed.status == COMLINE_ERR_ENVELOPE && fed.consumed == PREFIX,
+            || format!("feed gave {fed:?}"),
+        )?;
+    } else {
+        check_needs(&mut conn, prefix, len + PREFIX as u64)?;
+    }
+
+    let Some(body) = body_for(len) else {
+        return Ok(Ran::ReadOnly("no frame a connection writes is this short"));
+    };
+    let body = vec![0; body as usize];
+    let whole = PREFIX + len as usize;
+    let encoded = conn.request(0, 0, b"", true, &body, whole);
+    check(
+        encoded.status == COMLINE_OK && encoded.written == whole,
+        || format!("encode gave {}, {} bytes", encoded.status, encoded.written),
+    )?;
+    let written = &encoded.bytes[..PREFIX];
+    check(written == prefix.as_slice(), || {
+        format!("writes the prefix {}", hex(written))
+    })?;
+    // Its peer reads it whole.
+    let mut peer = stream_conn(max).map_err(|s| format!("new: {s}"))?;
+    let fed = peer.feed(&encoded.bytes);
+    let frame = comline_span {
+        offset: PREFIX as u32,
+        len: len as u32,
+    };
+    check(
+        fed.status == COMLINE_OK
+            && fed.ev.kind == COMLINE_EVENT_REQUEST
+            && fed.consumed == whole
+            && fed.ev.frame == frame,
+        || format!("its peer's feed gave {fed:?}"),
+    )?;
+    Ok(Ran::Full)
+}
+
+fn stream_split_case(case: &Case) -> Result<Ran, String> {
+    let Input::StreamSplit(input) = &case.input else {
+        return Err("not a stream_split input".into());
+    };
+    if !limit_fits(input.max()) {
+        return limit_refused(input.max());
+    }
+    let mut conn = stream_conn(input.max()).map_err(|s| format!("new: {s}"))?;
+    let mut rest = case.bytes.0.as_slice();
+    // The next frame, split off `rest`. It's no envelope's, so it's refused, and
+    // the stream goes on after it.
+    let mut next = |rest: &mut &[u8]| -> Result<Vec<u8>, String> {
+        let fed = conn.feed(rest);
+        check(
+            matches!(fed.status, COMLINE_OK | COMLINE_ERR_ENVELOPE)
+                && (PREFIX..=rest.len()).contains(&fed.consumed),
+            || format!("feed gave {fed:?}"),
+        )?;
+        let (frame, after) = rest.split_at(fed.consumed);
+        *rest = after;
+        Ok(frame[PREFIX..].to_vec())
+    };
+
+    let StreamSplit::Frames(want) = input else {
+        // Whole frames, then one over the limit.
+        for _ in 0..frames_before_refusal(rest, input.max())? {
+            next(&mut rest)?;
+        }
+        check_too_large(&mut conn, rest)?;
+        return Ok(Ran::Full);
+    };
+    for frame in &want.frames {
+        let got = next(&mut rest)?;
+        check(got == frame.0, || {
+            format!("split off {}, expected {}", hex(&got), hex(&frame.0))
+        })?;
+    }
+    check(rest == want.rest.0.as_slice(), || {
+        format!("left {}, expected {}", hex(rest), hex(&want.rest.0))
+    })?;
+    check_needs(&mut conn, rest, want.needed)?;
+    Ok(Ran::ReadOnly("the frames are no envelope's"))
 }
