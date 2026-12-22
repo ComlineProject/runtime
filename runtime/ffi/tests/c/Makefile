@@ -4,7 +4,8 @@
 
 # The C harness: `vectors.c` against `comline.h`, linked with the staticlib,
 # then the cdylib, then the staticlib again under ASan and UBSan, each
-# replaying what `export_vectors` writes.
+# replaying what `export_vectors` writes, and writing what each case came to
+# under RESULTS, which `examples/claims.rs` reads.
 #
 #   make -C runtime/ffi/tests/c          # build the libraries, export, run all three
 #   make -C runtime/ffi/tests/c static   # one of them (also: dynamic, sanitize)
@@ -19,6 +20,7 @@ ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../../../..)
 TARGET_DIR ?= $(or $(CARGO_TARGET_DIR),$(ROOT)/target)
 LIB_DIR := $(TARGET_DIR)/release
 VECTORS ?= $(TARGET_DIR)/ffi-vectors
+RESULTS ?= $(TARGET_DIR)/ffi-results
 OUT := $(TARGET_DIR)/ffi-c
 CARGO ?= cargo
 
@@ -75,7 +77,7 @@ endif
 SRC := $(ROOT)/runtime/ffi/tests/c/vectors.c
 HEADER := $(ROOT)/runtime/ffi/include/comline.h
 
-.PHONY: all check static dynamic sanitize libs export clean
+.PHONY: all check static dynamic sanitize libs export results clean
 
 all: check
 check: $(CHECKS)
@@ -85,6 +87,9 @@ libs:
 
 export:
 	$(CARGO) run --manifest-path $(ROOT)/Cargo.toml -p comline-runtime-ffi --example export_vectors -- $(VECTORS)
+
+results:
+	@mkdir -p $(RESULTS)
 
 $(OUT)/vectors-static: $(SRC) $(HEADER) libs
 	@mkdir -p $(OUT)
@@ -99,19 +104,19 @@ $(OUT)/vectors-sanitize: $(SRC) $(HEADER) libs
 	@mkdir -p $(OUT)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SANITIZE) $(SRC) -o $@$(EXE) $(LIB_DIR)/$(STATICLIB) $(NATIVE_LIBS)
 
-static: $(OUT)/vectors-static export
+static: $(OUT)/vectors-static export results
 	@echo "== staticlib"
-	$(OUT)/vectors-static$(EXE) $(VECTORS)
+	$(OUT)/vectors-static$(EXE) $(VECTORS) $(RESULTS)/c-static.txt
 
-dynamic: $(OUT)/vectors-dynamic export
+dynamic: $(OUT)/vectors-dynamic export results
 	@echo "== cdylib"
 	@# It must be the cdylib that answers, not a copy linked in.
 	@$(DYNAMIC_CHECK) || { echo "vectors-dynamic doesn't load the cdylib"; exit 1; }
-	$(OUT)/vectors-dynamic$(EXE) $(VECTORS)
+	$(OUT)/vectors-dynamic$(EXE) $(VECTORS) $(RESULTS)/c-dynamic.txt
 
-sanitize: $(OUT)/vectors-sanitize export
+sanitize: $(OUT)/vectors-sanitize export results
 	@echo "== staticlib, ASan + UBSan"
-	$(ASAN_OPTIONS_RUN) $(OUT)/vectors-sanitize$(EXE) $(VECTORS)
+	$(ASAN_OPTIONS_RUN) $(OUT)/vectors-sanitize$(EXE) $(VECTORS) $(RESULTS)/c-sanitize.txt
 
 clean:
-	rm -rf $(OUT)
+	rm -rf $(OUT) $(RESULTS)

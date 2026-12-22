@@ -21,12 +21,15 @@ pub use comline_runtime_conformance::hex;
 use comline_runtime_conformance::{
     encode_as, Framed, Input, NegotiateIn, NegotiateResult, Reply, RequestIn, Step, Vectors, Wire,
 };
-use comline_runtime_ffi::{COMLINE_OUTCOME_ERR, COMLINE_OUTCOME_FAULT, COMLINE_OUTCOME_OK};
+use comline_runtime_ffi::{
+    COMLINE_MAX_FRAME_CEILING, COMLINE_OUTCOME_ERR, COMLINE_OUTCOME_FAULT, COMLINE_OUTCOME_OK,
+};
 
 /// The files with cases on the ABI: every one a `comline_connection` or a
 /// free function can do, and `envelope-call1`, whose cases are listed to
-/// show the ABI refuses `comline.call@1`.
-pub const FILES: [&str; 8] = [
+/// show the ABI refuses `comline.call@1`. They are the features of the
+/// specification's `protocol-core` role, which `examples/claims.rs` checks.
+pub const FILES: [&str; 9] = [
     "name-hash",
     "handshake-1",
     "handshake-2",
@@ -35,6 +38,7 @@ pub const FILES: [&str; 8] = [
     "envelope-call2",
     "envelope-call3",
     "envelope-jsonrpc",
+    "stream",
 ];
 
 /// The largest request id a connection is driven to by spending ids.
@@ -43,6 +47,50 @@ pub const DRIVABLE: u64 = 1_000;
 /// A `comline.call@2` reply's header for protocol 0, request 0: what an
 /// outcome is the tail of.
 pub const REPLY_HEADER: [u8; 10] = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+/// A `comline.call@2` request's header for protocol 0, in bytes: the shortest
+/// frame the stream cases can have a connection write.
+pub const REQUEST_HEADER: u64 = 12;
+
+/// The longest frame a stream case has a connection write. The vectors' longest
+/// but one is a byte over 16 MiB; the longest is 4 GiB, which no harness should
+/// allocate.
+pub const WRITABLE: u64 = 32 * 1024 * 1024;
+
+/// The body that makes a connection's `comline.call@2` request (protocol 0,
+/// call 0) a frame of `len` bytes. `None` when it writes no such frame: one
+/// shorter than the header, or over [`WRITABLE`].
+pub fn body_for(len: u64) -> Option<u64> {
+    (REQUEST_HEADER..=WRITABLE)
+        .contains(&len)
+        .then(|| len - REQUEST_HEADER)
+}
+
+/// Whether a connection can be given `max` as its frame limit. The ABI's
+/// ceiling is a prefix short of a `u32`, so a span can hold a frame and its
+/// prefix; over it, `comline_connection_new` refuses the config. A `max` of 0
+/// would read as the default, and no vector has one.
+pub fn limit_fits(max: u64) -> bool {
+    assert_ne!(max, 0, "a limit of 0 is the ABI's default");
+    max <= COMLINE_MAX_FRAME_CEILING
+}
+
+/// How many whole frames a `stream_split` rejection starts with, before the
+/// prefix over `max` that it's about.
+pub fn frames_before_refusal(mut stream: &[u8], max: u64) -> Result<usize, String> {
+    let mut frames = 0;
+    while let Some((prefix, after)) = stream.split_first_chunk() {
+        let len = u64::from(u32::from_le_bytes(*prefix));
+        if len > max {
+            return Ok(frames);
+        }
+        stream = after
+            .get(len as usize..)
+            .ok_or("a rejection with an incomplete frame")?;
+        frames += 1;
+    }
+    Err("a rejection with no prefix over its limit".into())
+}
 
 /// The vectors, compiled in rather than read at run time, so the replay
 /// also runs under Miri's isolation (no file system).
@@ -55,7 +103,7 @@ pub fn vectors(feature: &str) -> Vectors {
             )
         };
     }
-    const FILES_TEXT: [(&str, &str); 8] = [
+    const FILES_TEXT: [(&str, &str); 9] = [
         file!("name-hash"),
         file!("handshake-1"),
         file!("handshake-2"),
@@ -64,6 +112,7 @@ pub fn vectors(feature: &str) -> Vectors {
         file!("envelope-call2"),
         file!("envelope-call3"),
         file!("envelope-jsonrpc"),
+        file!("stream"),
     ];
     let (_, text) = FILES_TEXT
         .iter()

@@ -13,8 +13,9 @@
 //!
 //! It writes one file per vector file, `<dir>/<feature>.txt`, for each of
 //! `name-hash`, `handshake-1`, `handshake-2`, `outcome`,
-//! `envelope-call1`, `envelope-call2`, `envelope-call3` and
-//! `envelope-jsonrpc`.
+//! `envelope-call1`, `envelope-call2`, `envelope-call3`,
+//! `envelope-jsonrpc` and `stream`. What a harness then writes of each case,
+//! `examples/claims.rs` reads back.
 //!
 //! # The format
 //!
@@ -23,10 +24,10 @@
 //! with `fgets` and splits it on spaces. The first line is the header:
 //!
 //! ```text
-//! comline-ffi-vectors 2 <feature> <count>
+//! comline-ffi-vectors 3 <feature> <count>
 //! ```
 //!
-//! `2` is the format's version, and `<count>` is the number of case lines
+//! `3` is the format's version, and `<count>` is the number of case lines
 //! that follow: every case in the vector file, one line each, in the file's
 //! order. A harness fails when it replays any other number.
 //!
@@ -47,15 +48,27 @@
 //! | `outcome ID exact OUTCOME ERROR_ID BODY FRAME ENCODED` | On `comline.call@2`, `encode_reply(0, 0, …)` gives `ENCODED`; a connection waiting on request 0 is fed `FRAME` and reads that reply. |
 //! | `outcome ID reject FRAME` | Fed `FRAME`, a connection waiting on request 0 gives `ERR_ENVELOPE`. |
 //! | `request ID exact\|patched ENVELOPE PROTOCOL CALL_ID METHOD ONE_WAY REQUEST_ID DRIVE PARAMS BYTES ENCODED` | A connection spends one-way ids up to `DRIVE`, then `encode_request` gives `ENCODED` (at id `DRIVE` unless one-way) and waits unless one-way; a fresh one fed `BYTES` reads the request, `REQUEST_ID`, `PARAMS` and the call. |
+//! | `request ID accept …` | As `exact`, on the reading side only: `BYTES` is a frame a connection needn't write. `ENCODED` is `-`. |
 //! | `request ID reject ENVELOPE BYTES` | `feed(BYTES)` is `ERR_ENVELOPE`, or an event that isn't a request. |
 //! | `response ID exact ENVELOPE PROTOCOL REQUEST_ID OUTCOME ERROR_ID BODY BYTES ENCODED` | `encode_reply` gives `ENCODED`; a connection that spent ids up to `REQUEST_ID` and called is fed `BYTES`, reads that reply, and waits no more. |
+//! | `response ID accept …` | As `exact`, on the reading side only, as a request's. |
 //! | `response ID reject ENVELOPE BYTES` | `feed(BYTES)` is `ERR_ENVELOPE`, or an event that is neither a reply nor stale. |
+//! | `peer_refusal ID exact ENVELOPE BYTES` | `feed(BYTES)` is `ERR_PEER_REFUSED` and consumes it all. |
+//! | `peer_refusal ID reject ENVELOPE BYTES` | `feed(BYTES)` is anything but `ERR_PEER_REFUSED`. |
+//! | `stream_prefix ID exact MAX LEN BODY BYTES` | On a stream-mode `comline.call@2` connection with `MAX` as its `max_frame`, `feed(BYTES)` is `NEED_MORE`, consumes nothing and needs `LEN + 4` bytes; for a `LEN` of 0, it is `ERR_ENVELOPE` and consumes the 4. Unless `BODY` is `-`, `encode_request(0, 0, "", …)` around `BODY` zero bytes, with `LEN + 4` bytes of room, fills it, starts with `BYTES`, and a fresh connection reads it whole as a request. |
+//! | `stream_prefix ID reject MAX LEN BODY BYTES` | `feed(BYTES)` is `ERR_FRAME_TOO_LARGE`, consumes nothing, and the next is `ERR_STATE`. Unless `BODY` is `-`, a fresh connection's `encode_request` around `BODY` zero bytes is `ERR_FRAME_TOO_LARGE`, with room to spare. |
+//! | `stream_split ID exact MAX NEEDED REST BYTES COUNT FRAME…` | On the same kind of connection, fed `BYTES` and then what each call leaves, `COUNT` calls each consume a prefix and `FRAME`, with `ERR_ENVELOPE` or `OK`; `REST` is left, and `feed(REST)` is `NEED_MORE` and needs `NEEDED` bytes. |
+//! | `stream_split ID reject MAX COUNT BYTES` | `COUNT` calls each consume a frame; the next is `ERR_FRAME_TOO_LARGE`, as a rejected prefix. |
 //! | `unmapped ID refused ENVELOPE` | No ABI operation does it (`comline.call@1`): `comline_supports(ENVELOPE)` is 0 and `comline_connection_new` is `ERR_UNKNOWN_ENVELOPE`. |
+//! | `over_ceiling ID refused MAX` | The case's limit is over `COMLINE_MAX_FRAME_CEILING`: `comline_connection_new` with it is `ERR_INVALID_ARGUMENT`. |
 //!
 //! `OUTCOME` is a `COMLINE_OUTCOME_*` value; `ONE_WAY` is 0 or 1;
-//! `PARAMS` and `BODY` are the host codec's bytes (params are pre-encoded
-//! here with the `json@1` codec, the host's side of the boundary, so neither
-//! harness needs one).
+//! `PARAMS` and an outcome's `BODY` are the host codec's bytes (params are
+//! pre-encoded here with the `json@1` codec, the host's side of the boundary,
+//! so neither harness needs one). A stream case's `BODY` is a number of bytes:
+//! what makes the request's frame `LEN` bytes or, for a rejection, the shortest
+//! a connection writes of at least `LEN`; `-` when it writes none, or it would
+//! be gigabytes.
 //!
 //! # What `ENCODED` is
 //!
@@ -91,7 +104,9 @@ use comline_runtime::contract::{
     ConnectionEnvelope, Call2Envelope, Call3Envelope, Outcome, HandshakeFrame,
 };
 use comline_runtime::envelope::JsonRpcEnvelope;
-use comline_runtime_conformance::{json_equal, Case, Compare, Expect, Framed, Input, Op};
+use comline_runtime_conformance::{
+    json_equal, Case, Compare, Expect, Framed, Input, Op, StreamSplit,
+};
 use comline_runtime_ffi::{COMLINE_OUTCOME_ERR, COMLINE_OUTCOME_FAULT, COMLINE_OUTCOME_OK};
 
 use cases::*;
@@ -101,7 +116,7 @@ use cases::*;
 const MAX_LINE: usize = 4096;
 
 /// The format's version, in the header.
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 
 fn main() {
     let dir = std::env::args()
@@ -110,18 +125,10 @@ fn main() {
     let dir = Path::new(&dir);
     std::fs::create_dir_all(dir).unwrap_or_else(|e| fail(&format!("{}: {e}", dir.display())));
     for feature in FILES {
-        let vectors = vectors(feature);
-        // `"expect": "accept"` and `peer_refusal` have no line: `tests/vectors.rs`
-        // feeds the ABI those frames, a harness's lines always encode, and it
-        // has no refusal to tell apart from `ERR_ENVELOPE` but this status.
-        let cases: Vec<&Case> = vectors
-            .cases
-            .iter()
-            .filter(|case| case.expect != Expect::Accept && case.op() != Op::PeerRefusal)
-            .collect();
+        let cases = vectors(feature).cases;
         let count = cases.len();
         let mut text = format!("comline-ffi-vectors {VERSION} {feature} {count}\n");
-        for case in cases {
+        for case in &cases {
             let line = line(case).unwrap_or_else(|why| fail(&format!("{}: {why}", case.id)));
             assert!(line.len() < MAX_LINE, "{}: a line over {MAX_LINE}", case.id);
             text.push_str(&line);
@@ -270,6 +277,57 @@ fn line(case: &Case) -> Result<String, String> {
                 n.outcome,
             )
         }
+        (Input::PeerRefusal(_), Some(f @ ("comline.call@2" | "comline.call@3" | "jsonrpc@1"))) => {
+            let how = if reject { "reject" } else { "exact" };
+            write!(out, "peer_refusal {id} {how} {f} {}", bytes(&case.bytes.0))
+        }
+        (Input::StreamPrefix(i), _) if !limit_fits(i.max) => {
+            write!(out, "over_ceiling {id} refused {}", i.max)
+        }
+        (Input::StreamPrefix(i), _) => {
+            let (how, frame) = if reject {
+                ("reject", i.len.max(REQUEST_HEADER))
+            } else {
+                exact_only(case)?;
+                ("exact", i.len)
+            };
+            write!(
+                out,
+                "stream_prefix {id} {how} {} {} {} {}",
+                i.max,
+                i.len,
+                body_for(frame).map_or("-".into(), |body| body.to_string()),
+                bytes(&case.bytes.0),
+            )
+        }
+        (Input::StreamSplit(i), _) if !limit_fits(i.max()) => {
+            write!(out, "over_ceiling {id} refused {}", i.max())
+        }
+        (Input::StreamSplit(StreamSplit::Limit { max }), _) => {
+            let count = frames_before_refusal(&case.bytes.0, *max)?;
+            write!(
+                out,
+                "stream_split {id} reject {max} {count} {}",
+                bytes(&case.bytes.0)
+            )
+        }
+        (Input::StreamSplit(StreamSplit::Frames(i)), _) => {
+            exact_only(case)?;
+            write!(
+                out,
+                "stream_split {id} exact {} {} {} {} {}",
+                i.max,
+                i.needed,
+                bytes(&i.rest.0),
+                bytes(&case.bytes.0),
+                i.frames.len(),
+            )
+            .and_then(|()| {
+                i.frames
+                    .iter()
+                    .try_for_each(|f| write!(out, " {}", bytes(&f.0)))
+            })
+        }
         (
             Input::Request(_) | Input::Response(_),
             Some(f @ ("comline.call@2" | "comline.call@3" | "jsonrpc@1")),
@@ -291,6 +349,18 @@ fn line(case: &Case) -> Result<String, String> {
             let method = i.method.as_str();
             let one_way = i.one_way;
             let params = params_of(i)?;
+            if case.expect == Expect::Accept {
+                write!(
+                    out,
+                    "request {id} accept {f} {protocol} {call_id} {} {} {request_id} 0 {} {} -",
+                    bytes(method.as_bytes()),
+                    u8::from(one_way),
+                    bytes(&params),
+                    bytes(&case.bytes.0),
+                )
+                .map_err(|e| e.to_string())?;
+                return Ok(out);
+            }
             let patched = request_id > DRIVABLE;
             let drive = if patched || one_way { 0 } else { request_id };
             let encoded = if case.compare == Compare::Bytes && !patched {
@@ -330,6 +400,16 @@ fn line(case: &Case) -> Result<String, String> {
             let (outcome, error_id, body) = reply_of(&i.reply);
             if request_id > DRIVABLE {
                 return Err("a reply id too large to wait on".into());
+            }
+            if case.expect == Expect::Accept {
+                write!(
+                    out,
+                    "response {id} accept {f} {protocol} {request_id} {outcome} {error_id} {} {} -",
+                    bytes(&body),
+                    bytes(&case.bytes.0),
+                )
+                .map_err(|e| e.to_string())?;
+                return Ok(out);
             }
             let encoded = if case.compare == Compare::Bytes {
                 case.bytes.0.clone()

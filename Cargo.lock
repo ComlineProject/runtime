@@ -175,6 +175,7 @@ dependencies = [
  "comline-runtime",
  "comline-runtime-conformance",
  "comline-runtime-ffi",
+ "langsframew-runner",
  "proptest",
  "serde_json",
 ]
@@ -385,8 +386,8 @@ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
 name = "langsframew-runner"
-version = "0.7.0"
-source = "git+https://github.com/Kinflou/langsframew?tag=v0.7.0#2637d7d2365be4631e1484ae30772f10634b81e9"
+version = "0.9.0"
+source = "git+https://github.com/Kinflou/langsframew?tag=v0.9.0#1518de4ed420fac11fea1f69489dd41d6b6f067a"
 dependencies = [
  "serde",
  "serde_json",

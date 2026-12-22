@@ -143,6 +143,10 @@
                     "name": {
                         "type": "string",
                         "description": "The runtime's language: `rust`, `typescript`"
+                    },
+                    "role": {
+                        "type": "string",
+                        "description": "The catalog's role it fills (`features.json`), when it answers for\npart of the wire only."
                     }
                 },
                 "required": [

@@ -22,6 +22,15 @@ package conformance
 		// The ids it had before a rename.
 		replaces?: [string, ...string]
 	})]
+	// The features a kind of implementation answers for: a claims report's
+	// subject names the one it fills, and the others don't apply to it.
+	role?: [...close({
+		id!:          string
+		title!:       string
+		description!: string
+		features!: [string, ...string]
+		replaces?: [string, ...string]
+	})]
 })
 
 #Level: string | close({

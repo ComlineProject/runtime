@@ -22,6 +22,12 @@ latest verification reports of `main`, which the docs
   on every push to `main`. Format: langsframew's claims report. Its versions
   before 2026-12-21 were backfilled once from that file's history on `main`,
   converted from the runtime shape langsframew no longer reads.
+- `c-abi.claims.json`: the C ABI's conformance claims against the features of
+  the specification's `protocol-core` role, native (`x86_64-linux`) and
+  `wasm32`: what its C and Node harnesses found, replaying the vectors
+  through it on that commit (`runtime/ffi/README.md` on `main`), from
+  `.github/workflows/reports.yml` on every push to `main`. Format:
+  langsframew's claims report.
 
 Each report names the `main` commit it measured. Every publish is one commit
 here, so `git log -- rust.bench.json` is the series. The publishing step is langsframew's

@@ -21,11 +21,14 @@
 // they default to `ffi-vectors` and the `wasm` profile's wasm32 build under
 // `CARGO_TARGET_DIR` (or the repository's `target`). Each file fails on any
 // mismatch, a malformed line, or a number of cases other than its header's.
+//
+// `COMLINE_RESULTS`, when set, is a file to write what each case came to in, in
+// `examples/claims.rs`' format. A case passed when it did under every loader.
 
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -36,6 +39,7 @@ import {
   EventFlag,
   EventKind,
   Handshake,
+  PREFIX_LEN,
   Side,
   Status,
 } from "../comline.mjs";
@@ -46,6 +50,7 @@ const VECTORS = process.env.COMLINE_VECTORS || join(TARGET, "ffi-vectors");
 const WASM =
   process.env.COMLINE_WASM ||
   join(TARGET, "wasm32-unknown-unknown", "wasm", "comline_runtime_ffi.wasm");
+const RESULTS = process.env.COMLINE_RESULTS;
 
 const FILES = [
   "name-hash",
@@ -56,12 +61,14 @@ const FILES = [
   "envelope-call2",
   "envelope-call3",
   "envelope-jsonrpc",
+  "stream",
 ];
 
 /** How a case went through the ABI, as `tests/vectors.rs` counts it. */
 const FULL = "full";
 const ID_PATCHED = "id-patched";
 const OTHER_KIND = "rejected as the other kind";
+const READ_ONLY = "read only";
 const NOT_MAPPED = "not mapped";
 
 const bytes = readFileSync(WASM);
@@ -391,8 +398,9 @@ function caseRequest(how, f) {
     check(f.length === 2 && comline.supports(f[0]), "malformed");
     return rejectFrame(f[0], bytesField(f[1]), true);
   }
-  const patched = how === "patched";
-  check((patched || how === "exact") && f.length === 10, "malformed");
+  // `accept` is a frame a connection reads and needn't write.
+  const [patched, accept] = [how === "patched", how === "accept"];
+  check((patched || accept || how === "exact") && f.length === 10, "malformed");
   const envelope = f[0];
   const isCall = envelope === "comline.call@2" || envelope === "comline.call@3";
   check(isCall || envelope === "jsonrpc@1", `envelope ${envelope}`);
@@ -408,7 +416,7 @@ function caseRequest(how, f) {
 
   // Encode, at the vector's id when the connection can be driven to it,
   // else at 0, for which the export's bytes are.
-  withConn(plain(envelope), (conn) => {
+  if (!accept) withConn(plain(envelope), (conn) => {
     spendIds(conn, drive);
     // `null` params are left out, which `encodeBound` can't see from a length:
     // it's exact when told there are none.
@@ -431,7 +439,7 @@ function caseRequest(how, f) {
   });
 
   // The same encode into a caller's array: the same bytes, the same id.
-  withConn(plain(envelope), (conn) => {
+  if (!accept) withConn(plain(envelope), (conn) => {
     spendIds(conn, drive);
     const into = intoEncode(want.length, (dest) =>
       conn.encodeRequestInto(dest, protocol, callId, method, !oneWay, params),
@@ -484,7 +492,8 @@ function caseResponse(how, f) {
     check(f.length === 2 && comline.supports(f[0]), "malformed");
     return rejectFrame(f[0], bytesField(f[1]), false);
   }
-  check(how === "exact" && f.length === 8, "malformed");
+  const accept = how === "accept";
+  check((accept || how === "exact") && f.length === 8, "malformed");
   const envelope = f[0];
   check(comline.supports(envelope), `envelope ${envelope}`);
   const protocol = numField(f[1], 0xffff);
@@ -497,7 +506,7 @@ function caseResponse(how, f) {
   const want = bytesField(f[7]);
 
   // Encode: a reply carries the peer's request id, so nothing to drive.
-  withConn(plain(envelope), (conn) => {
+  if (!accept) withConn(plain(envelope), (conn) => {
     const reply = { envelope, kind: "reply", outcome, bodyLen: body.length };
     const encoded = sizedEncode(
       encodeBound({ ...reply, protocol, requestId, errorId }),
@@ -523,6 +532,23 @@ function caseResponse(how, f) {
     const waiting = caller.isWaiting();
     check(waiting.status === Status.OK && waiting.waiting === false, "still waiting");
   });
+  return FULL;
+}
+
+/** A peer saying it couldn't read a request has its own status, and nothing
+ * else has it. */
+function casePeerRefusal(how, f) {
+  check((how === "exact" || how === "reject") && f.length === 2, "malformed");
+  check(comline.supports(f[0]), `envelope ${f[0]}`);
+  const frame = bytesField(f[1]);
+  const fed = withConn(plain(f[0]), (conn) => conn.feed(frame));
+  const refusal = fed.status === Status.ERR_PEER_REFUSED;
+  if (how === "reject") check(!refusal, "read as a refusal");
+  else {
+    check(refusal && fed.consumed === frame.length, () => {
+      return `feed gave ${JSON.stringify(fed, big)}`;
+    });
+  }
   return FULL;
 }
 
@@ -625,6 +651,127 @@ function caseHandshake2Negotiate(how, f) {
   return FULL;
 }
 
+/** Stream mode, with `max` as the frame limit. */
+const streaming = (max) => ({ ...plain("comline.call@2"), stream: true, maxFrame: max });
+
+/** A limit over the ABI's ceiling: the config is refused. */
+function caseOverCeiling(how, f) {
+  check(how === "refused" && f.length === 1, "malformed");
+  const { status, connection } = comline.connectionNew(streaming(u64Field(f[0])));
+  connection?.free();
+  check(status === Status.ERR_INVALID_ARGUMENT && connection === null, `new gave ${status}`);
+  return NOT_MAPPED;
+}
+
+/** A prefix over the limit: refused, nothing consumed, and the stream, which
+ * can't be read past it, closed. */
+function checkTooLarge(conn, input) {
+  const fed = conn.feed(input);
+  check(fed.status === Status.ERR_FRAME_TOO_LARGE && fed.consumed === 0, () => {
+    return `feed gave ${JSON.stringify(fed, big)}`;
+  });
+  check(conn.feed(input).status === Status.ERR_STATE, "a prefix over the limit leaves it open");
+}
+
+/** Bytes with no whole frame at their start: `needed` in all, prefix
+ * included, or 0 while the prefix isn't complete. */
+function checkNeeds(conn, input, needed) {
+  const fed = conn.feed(input);
+  check(
+    fed.status === Status.NEED_MORE && fed.consumed === 0 && fed.event.frame.len === needed,
+    () => `feed gave ${JSON.stringify(fed, big)}, expected ${needed} bytes needed`,
+  );
+}
+
+function caseStreamPrefix(how, f) {
+  const reject = how === "reject";
+  check((reject || how === "exact") && f.length === 4, "malformed");
+  const setup = streaming(u64Field(f[0]));
+  const len = numField(f[1], 0xffff_ffff);
+  const prefix = bytesField(f[3]);
+  const whole = PREFIX_LEN + len;
+
+  // Read.
+  withConn(setup, (conn) => {
+    if (reject) checkTooLarge(conn, prefix);
+    else if (len === 0) {
+      // The whole of an empty frame, which is no envelope's.
+      const fed = conn.feed(prefix);
+      check(fed.status === Status.ERR_ENVELOPE && fed.consumed === PREFIX_LEN, () => {
+        return `feed gave ${JSON.stringify(fed, big)}`;
+      });
+    } else checkNeeds(conn, prefix, whole);
+  });
+  if (f[2] === "-") return READ_ONLY;
+
+  // Write, on a connection of its own: a refused prefix closed that one.
+  const body = new Uint8Array(numField(f[2], 0xffff_ffff));
+  const room = reject ? body.length + 64 : whole;
+  const sent = withConn(setup, (conn) => conn.encodeRequest(0, 0, "", true, body, room));
+  if (reject) {
+    check(sent.status === Status.ERR_FRAME_TOO_LARGE, `encode gave ${sent.status}`);
+    return FULL;
+  }
+  check(sent.status === Status.OK && sent.written === whole, () => {
+    return `encode gave ${sent.status}, ${sent.written} bytes`;
+  });
+  sameBytes(sent.bytes.subarray(0, PREFIX_LEN), prefix, "prefix");
+  // Its peer reads it whole.
+  const fed = withConn(setup, (peer) => peer.feed(sent.bytes));
+  check(
+    fed.status === Status.OK &&
+      fed.event.kind === EventKind.REQUEST &&
+      fed.consumed === whole &&
+      fed.event.frame.offset === PREFIX_LEN &&
+      fed.event.frame.len === len,
+    () => `its peer's feed gave ${JSON.stringify(fed, big)}`,
+  );
+  return FULL;
+}
+
+/** The next frame of `rest` and what's left after it. The frame is no
+ * envelope's, so it's refused, and the stream goes on after it. */
+function nextFrame(conn, rest) {
+  const { status, consumed } = conn.feed(rest);
+  check(
+    (status === Status.OK || status === Status.ERR_ENVELOPE) &&
+      consumed >= PREFIX_LEN &&
+      consumed <= rest.length,
+    () => `feed gave ${status}, consumed ${consumed} of ${rest.length}`,
+  );
+  return [rest.subarray(PREFIX_LEN, consumed), rest.subarray(consumed)];
+}
+
+function caseStreamSplit(how, f) {
+  const setup = streaming(u64Field(f[0]));
+  if (how === "reject") {
+    check(f.length === 3, "malformed");
+    // Whole frames, then one over the limit.
+    withConn(setup, (conn) => {
+      let rest = bytesField(f[2]);
+      for (let left = numField(f[1], 16); left > 0; left--) [, rest] = nextFrame(conn, rest);
+      checkTooLarge(conn, rest);
+    });
+    return FULL;
+  }
+  check(how === "exact" && f.length >= 5, "malformed");
+  const needed = numField(f[1], 0xffff_ffff);
+  const frames = f.slice(5);
+  check(frames.length === numField(f[4], 16), "malformed");
+  withConn(setup, (conn) => {
+    let rest = bytesField(f[3]);
+    for (const want of frames) {
+      let frame;
+      [frame, rest] = nextFrame(conn, rest);
+      sameBytes(frame, bytesField(want), "frame");
+    }
+    sameBytes(rest, bytesField(f[2]), "rest");
+    checkNeeds(conn, rest, needed);
+  });
+  // The frames are no envelope's, so no connection writes them.
+  return READ_ONLY;
+}
+
 /** `comline.call@1`: no ABI operation does it, and the ABI refuses it. */
 function caseUnmapped(how, f) {
   check(how === "refused" && f.length === 1, "malformed");
@@ -644,8 +791,38 @@ const OPS = {
   outcome: caseOutcome,
   request: caseRequest,
   response: caseResponse,
+  peer_refusal: casePeerRefusal,
+  stream_prefix: caseStreamPrefix,
+  stream_split: caseStreamSplit,
   unmapped: caseUnmapped,
+  over_ceiling: caseOverCeiling,
 };
+
+// ── the results ────────────────────────────────────────────────────────────
+
+/** What each case came to, a word per loader that ran it. */
+const results = new Map();
+
+function record(id, result) {
+  results.set(id, [...(results.get(id) ?? []), result]);
+}
+
+/** A case's one result: the loaders', when every one ran it and they agree,
+ * and `failed` otherwise. */
+function overall(ran) {
+  const agreed = ran.length === Object.keys(LOADERS).length && ran.every((r) => r === ran[0]);
+  return agreed ? ran[0] : "failed";
+}
+
+if (RESULTS) {
+  // Nothing of an earlier run is left, should this one not finish.
+  rmSync(RESULTS, { force: true });
+  after(() => {
+    const lines = [...results].map(([id, ran]) => `${id} ${overall(ran)}\n`);
+    mkdirSync(dirname(RESULTS), { recursive: true });
+    writeFileSync(RESULTS, `comline-ffi-results 1\n${lines.join("")}end ${lines.length}\n`);
+  });
+}
 
 // ── the replay ─────────────────────────────────────────────────────────────
 
@@ -659,10 +836,10 @@ function replay(feature, counts) {
   assert.ok(
     head.length === 4 &&
       head[0] === "comline-ffi-vectors" &&
-      head[1] === "2" &&
+      head[1] === "3" &&
       head[2] === feature &&
       /^[0-9]+$/.test(head[3]),
-    `${path}: not a version 2 export of ${feature}`,
+    `${path}: not a version 3 export of ${feature}`,
   );
   const expected = Number(head[3]);
   const failures = [];
@@ -671,10 +848,13 @@ function replay(feature, counts) {
     const [op, id, how, ...fields] = line.split(" ");
     try {
       assert.ok(how !== undefined && OPS[op], `malformed line: ${line.slice(0, 60)}`);
-      counts[OPS[op](how, fields)]++;
+      const ran = OPS[op](how, fields);
+      counts[ran]++;
       passed++;
+      record(id, ran === NOT_MAPPED ? "unmapped" : "passed");
     } catch (e) {
       failures.push(`${id}: ${e.message}`);
+      record(id, "failed");
     }
   }
   if (lines.length !== expected) {
@@ -686,7 +866,9 @@ function replay(feature, counts) {
 
 for (const [loader, load] of Object.entries(LOADERS)) {
   describe(loader, () => {
-    const counts = { [FULL]: 0, [ID_PATCHED]: 0, [OTHER_KIND]: 0, [NOT_MAPPED]: 0 };
+    const counts = {
+      [FULL]: 0, [ID_PATCHED]: 0, [OTHER_KIND]: 0, [READ_ONLY]: 0, [NOT_MAPPED]: 0,
+    };
     let instance;
     before(async () => {
       instance = await load();
@@ -701,7 +883,8 @@ for (const [loader, load] of Object.entries(LOADERS)) {
       const total = Object.values(counts).reduce((a, b) => a + b, 0);
       console.log(
         `${loader}: ${total} cases: ${counts[FULL]} full, ${counts[ID_PATCHED]} id-patched, ` +
-          `${counts[OTHER_KIND]} rejected as the other kind, ${counts[NOT_MAPPED]} not mapped`,
+          `${counts[OTHER_KIND]} rejected as the other kind, ${counts[READ_ONLY]} read only, ` +
+          `${counts[NOT_MAPPED]} not mapped`,
       );
     });
   });

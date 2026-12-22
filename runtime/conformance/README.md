@@ -27,7 +27,8 @@ too, from a dev-dependency (`runtime/core/tests/catalog.rs`).
 
 What stays here is the Rust runtime's own: [`support/rust.json`](support/rust.json)
 and [`reports/rust.json`](reports/rust.json). [`check.sh`](check.sh) vets them
-against the vendored specs.
+against the vendored specs, and any claims report it's given, such as
+[the C ABI's](../ffi/README.md#proving-the-boundary).
 
 ## Where the vectors come from
 
