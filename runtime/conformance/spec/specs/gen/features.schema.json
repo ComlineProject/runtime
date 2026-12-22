@@ -117,6 +117,55 @@
         },
         "project": {
             "const": "comline"
+        },
+        "role": {
+            "type": "array",
+            "description": "The features a kind of implementation answers for: a claims report's\nsubject names the one it fills, and the others don't apply to it.",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "description": {
+                        "type": "string"
+                    },
+                    "features": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "prefixItems": [
+                            {
+                                "type": "string"
+                            }
+                        ],
+                        "minItems": 1
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "replaces": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "prefixItems": [
+                            {
+                                "type": "string"
+                            }
+                        ],
+                        "minItems": 1
+                    },
+                    "title": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "description",
+                    "features",
+                    "id",
+                    "title"
+                ]
+            }
         }
     },
     "required": [

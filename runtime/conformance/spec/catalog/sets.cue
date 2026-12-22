@@ -31,6 +31,7 @@ catalog: {
 	"wire":       wire
 	"features":   features
 	"codegen":    codegen
+	"roles":      roles
 	"sets":       sets
 }
 
@@ -43,6 +44,10 @@ features_json: {
 	"features": [for id, f in features {
 		"id": id, title: f.title, description: f.description, "ladder": "wire", requires: f.requires
 		if f.replaces != _|_ {replaces: f.replaces}
+	}]
+	role: [for id, r in roles {
+		"id": id, title: r.title, description: r.description, "features": r.features
+		if r.replaces != _|_ {replaces: r.replaces}
 	}]
 }
 

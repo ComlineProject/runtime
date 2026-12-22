@@ -158,6 +158,22 @@ import "list"
 	replaces?: [string, ...string]
 })
 
+// The id of a wire feature that exists.
+#FeatureRef: or([for id, _ in features {id}])
+
+// A kind of implementation, and the wire features it answers for: an
+// observatory reads the others as not applicable to it, rather than missing.
+#Role: close({
+	#Lifecycle
+	title!:       string
+	description!: string
+	// Each once.
+	features!: [#FeatureRef, ...#FeatureRef]
+	// The ids it had before. Reports keep naming the role they were made
+	// with, so a renamed role lists its old id, and a role reports name stays.
+	replaces?: [string, ...string]
+})
+
 // What a generator does with a language feature: a row of `codegen.json`.
 #CodegenFeature: close({
 	#Lifecycle
@@ -195,6 +211,10 @@ facts: {[=~#SnakeId]: #Fact, [!~#SnakeId]: _|_}
 wire: {[=~#WireId]: #WireEntry, [!~#WireId]: _|_}
 features: {[=~#FeatureId]: #Feature, [!~#FeatureId]: _|_}
 codegen: {[=~#FeatureId]: #CodegenFeature, [!~#FeatureId]: _|_}
+roles: {[=~#FeatureId]: #Role, [!~#FeatureId]: _|_}
+
+// A role names each of its features once.
+_role_features_are_unique: {for id, r in roles {(id): list.UniqueItems() & r.features}}
 
 // Size rules are a format's.
 _sizes_are_a_formats: [for id, e in wire if e.sizes != _|_ if e.kind != "format" {id}] & []

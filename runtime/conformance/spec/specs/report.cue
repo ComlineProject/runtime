@@ -13,6 +13,9 @@ package conformance
 		// The runtime's language: `rust`, `typescript`
 		name!: string
 		axes?: [string]:   string
+		// The catalog's role it fills (`features.json`), when it answers for
+		// part of the wire only.
+		role?: string
 		claims!: [string]: #ProvenClaim
 	})]
 })

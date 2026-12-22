@@ -13,6 +13,7 @@ Sets of names are queries over the entries, so they can't drift from them.
 | Size rules of the formats | `comline.packed@1`'s `sizes`, ... | [`wire.cue`](wire.cue), [`schema.cue`](schema.cue) |
 | Wire features | `name-hash`, `envelope-call3`, `sizes-packed`, ... | [`features.cue`](features.cue) |
 | Generator features | `structs`, `unions`, `envelope-call3`, ... | [`codegen.cue`](codegen.cue) |
+| Roles: the wire features a kind of implementation answers for | `protocol-core` | [`roles.cue`](roles.cue) |
 | Sets | `formats`, `envelope_facts`, `aliases`, ... | [`sets.cue`](sets.cue) |
 
 What an entry may say, and the rules across entries, are in
@@ -42,6 +43,12 @@ What an entry may say, and the rules across entries, are in
   gives up (`bounded_size`) can also be acknowledged on a function, an
   argument, a field or the type itself, and must include `type`. The schema
   checks both, and `sets.scopes` lists the vocabulary.
+- A role's `features` are wire features that exist. It says what a kind of
+  implementation answers for, not what one supports: `protocol-core` has
+  `envelope-call1`, which the C ABI refuses and so claims as unsupported. A
+  report's subject names its role, and features outside it don't apply to it.
+  A renamed role lists its old id in `replaces`, since reports already
+  published name it.
 - `since` is the spec version that introduced an entry, where the changelog
   names one.
 
@@ -126,7 +133,7 @@ notation, which the witnesses keep to).
 
 - [`specs/profile.cue`](../specs/profile.cue) takes each kind's facts and
   their values from here, so a profile is held to the catalog's domains.
-- [`features.json`](../features.json) is generated from `features` and `ladder`: each feature's `requires` (default `passes`) is the level of `ladder` a claim about it needs.
+- [`features.json`](../features.json) is generated from `features` and `ladder`: each feature's `requires` (default `passes`) is the level of `ladder` a claim about it needs. `roles` are its `role`.
 - [`gen/catalog.json`](gen/catalog.json) is the whole catalog as JSON, for
   readers without CUE: the Observatory, the docs, generators in other
   languages.
