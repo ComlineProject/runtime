@@ -6,7 +6,9 @@ latest verification reports of `main`, which the docs
 
 - `rust.bench.json`: instruction counts of the runtime's and the C ABI's
   benches, from `.github/workflows/bench.yml` on every push to `main`.
-  Format: `runtime/conformance/spec/benches/README.md` on `main`.
+  The ids are the ones in `runtime/conformance/spec/benches/README.md` on
+  `main`. Format: langsframew's bench report; the versions before it are in
+  that README's own format.
 - `rust.fuzz.json`: the nightly fuzz run, from `.github/workflows/fuzz.yml`.
   Format: `runtime/fuzz/README.md` on `main`.
 - `rust.size.json`, `rust.coverage.json`, `rust.compile.json`: the C ABI

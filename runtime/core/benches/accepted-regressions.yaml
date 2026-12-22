@@ -1,20 +1,22 @@
 # $schema: https://kinflou.github.io/langsframew/schema/bench-ledger.json
 #
-# Accepted instruction-count regressions: the ledger.
+# The ledger: the benchmarks' limits, and the regressions pull requests
+# accepted.
 #
 # CI's gate (.github/workflows/bench.yml) fails a pull request when any
-# benchmark's instruction count grows by more than 1% over its base. This one
-# ledger covers every bench target (`TARGETS` in
-# .github/scripts/bench-report.py): the runtime's benchmarks by their shared
-# ids (`handshake/check`), every other target's by ids qualified with its
-# name (`ffi/abi/name-hash`, from runtime/ffi/bench). The job summary names
-# each one. No standard is lowered to let a change through; but a fix can
-# cost instructions, and when that cost is the price of being right, a pull
-# request accepts it here, in the diff, where it's reviewed, by appending to
-# `accepted` (the end of this file):
+# benchmark's instruction count grows over its base by more than its limit in
+# `limits` (below). The limits are the base's: one a pull request changes
+# holds from the next pull request. This one ledger covers every bench target:
+# the runtime's benchmarks by their shared ids (`handshake/check`), and the C
+# ABI's by ids under `ffi/` (`ffi/abi/name-hash`, from runtime/ffi/bench). The
+# job summary names each one. No standard is lowered to let a change through;
+# but a fix can cost instructions, and when that cost is the price of being
+# right, a pull request accepts it here, in the diff, where it's reviewed, by
+# appending to `accepted` (the end of this file):
 #
 #   - pr: 123                                 # the pull request that pays it
 #     bench: "handshake/check"                # one benchmark id, exactly
+#     metric: "instructions"                  # the metric that grew
 #     max_percent: 2.37                       # the most it may grow, in %
 #     reason: "check the peer's ids in constant time (#120)"
 #
@@ -22,9 +24,10 @@
 #   that pull request's number. Once merged it's history: later pull requests
 #   compare against a base that already includes the cost, and the entry
 #   loosens nothing for them.
-# - It covers one benchmark, up to `max_percent`. Any other benchmark, or a
-#   bigger growth, still fails. The gate's job summary prints the entry to
-#   paste, with the measured growth rounded up.
+# - It covers one benchmark's metric, up to `max_percent`, which is above the
+#   limit. Any other benchmark, or a bigger growth, still fails. The gate's
+#   job summary prints the entry to paste, with the measured growth rounded
+#   up.
 # - An entry for a benchmark that didn't grow beyond the limit fails the gate:
 #   the ledger records only costs that were paid.
 # - Append only. Changing or removing an existing entry fails the gate.
@@ -48,8 +51,15 @@
 # The job summary lists each accepted regression with its base and head
 # counts, and each removal or rename; each entry is annotated on the pull
 # request's diff. The observatory reads this file too (langsframew's bench
-# ledger), to tell accepted steps from unexplained ones.
+# ledger): the limits mark its charts' steps, and the entries tell accepted
+# steps from unexplained ones.
 
+
+# Measured when the gate was set up: the same commit, benched twice, differs
+# by 0 instructions on every benchmark. 1% is above that, and catches a few
+# instructions on the smallest benchmarks.
+limits:
+  instructions: 1
 
 removed:
   - pr: 135
@@ -428,25 +438,31 @@ removed:
 accepted:
   - pr: 76
     bench: "framing/decode/jsonrpc@1/16"
+    metric: "instructions"
     max_percent: 1.1
     reason: "refuse frames that aren't JSON-RPC 2.0: check the version, the params and an error's message (#75)"
   - pr: 78
     bench: "format/decode/small-scalar/packed@1"
+    metric: "instructions"
     max_percent: 3.27
     reason: "packed@1 reports a bound failure as RuntimeError::BoundExceeded, telling its error apart from other malformed input: a few instructions on the smallest message (core#98)"
   - pr: 78
     bench: "format/encode/small-scalar/packed@1"
+    metric: "instructions"
     max_percent: 3.67
     reason: "packed@1 reports a bound failure as RuntimeError::BoundExceeded, telling its error apart from other malformed input: a few instructions on the smallest message (core#98)"
   - pr: 135
     bench: "ffi/core/name-hash"
+    metric: "instructions"
     max_percent: 55.11
     reason: "hashing the longer wire name comline.packed@1 (was packed@1), done once per connection: core#341's rename"
   - pr: 135
     bench: "ffi/core/handshake-encode"
+    metric: "instructions"
     max_percent: 11.92
     reason: "hashing the longer wire names comline.packed@1 and comline.call@2 (were packed@1 and datagram@2) into the frame, once per connection: core#341's rename"
   - pr: 135
     bench: "ffi/abi/handshake-encode"
+    metric: "instructions"
     max_percent: 4.99
     reason: "hashing the longer wire names comline.packed@1 and comline.call@2 (were packed@1 and datagram@2) into the frame, once per connection: core#341's rename"

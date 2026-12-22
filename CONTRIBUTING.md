@@ -10,20 +10,23 @@ measuring the work [`runtime/conformance/spec/benches`](runtime/conformance/spec
 defines. The C ABI's are in [`runtime/ffi/bench`](runtime/ffi/bench): each
 call through its `extern "C"` function, and the same work on the core
 directly, so the crossing's cost is measured. They count instructions with
-Callgrind, through `iai-callgrind`; run them with
+Callgrind, through Gungraun; run them with
 `cargo bench -p comline-runtime` and `cargo bench -p comline-runtime-ffi-bench`
-(they need Valgrind, and `iai-callgrind-runner` at the version the
-dev-dependency pins).
+(they need Valgrind, and `gungraun-runner` at the version the dev-dependency
+pins).
 
 On every pull request, CI ([`bench.yml`](.github/workflows/bench.yml)) runs
-every bench target (`TARGETS` in
-[`bench-report.py`](.github/scripts/bench-report.py)) on the base and on the
-head, and **fails if any benchmark's instruction count grows by more than
-1%**. The job summary has the full comparison, and a table of what each C
-ABI call costs over the core. A benchmark is named by its id, unique across
-targets: the runtime's are the shared definitions' (`handshake/check`), and
-every other target's start with its name (`ffi/abi/feed/comline.call@2/stream/16`).
-A target the base doesn't have yet is recorded only.
+every bench target (`BENCH_TARGETS` in it) on the base and on the head, and
+**fails if any benchmark's instruction count grows by more than 1%**, the
+limit the ledger below names. The job summary has the full comparison, and a
+table of what each C ABI call costs over the core. A target the base doesn't
+have yet is recorded only.
+
+A benchmark is named by its id, unique across targets: the runtime's are the
+shared definitions' (`handshake/check`), and the C ABI's start with `ffi/`
+(`ffi/abi/feed/comline.call@2/stream/16`).
+[`bench-ids.py`](.github/scripts/bench-ids.py) makes them from the benches'
+Rust names, so a new format or envelope needs its name there.
 
 ### When a fix costs instructions
 
@@ -37,12 +40,13 @@ the file (one ledger for every target):
 ```yaml
   - pr: 123
     bench: "handshake/check"
+    metric: "instructions"
     max_percent: 2.37
     reason: "check the peer's ids in constant time (#120)"
 ```
 
-- `pr` is this pull request's number, and `bench` the benchmark's id, as the
-  job summary names it.
+- `pr` is this pull request's number, and `bench` and `metric` the benchmark's
+  id and the metric that grew, as the job summary names them.
 - `max_percent` is the most it may grow. When the gate fails, the job summary
   prints the entry to paste, with the measured growth rounded up to 0.01%.
 - `reason` says why the cost is the price of the change; the review is where
