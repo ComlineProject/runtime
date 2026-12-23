@@ -32,7 +32,7 @@ jobs:
     name: ci
     permissions:
       contents: read
-    uses: ComlineProject/.github/.github/workflows/rust-ci.yml@807dd25bcbf848275f5f2bc5dcdd15070dcc321b # 2026-11-12
+    uses: ComlineProject/.github/.github/workflows/rust-ci.yml@782bd6404bb9053ac5c50bb84fdedd15852e2632 # 2026-12-24
     with:
       build-args: --locked
       test-args: --locked
@@ -151,7 +151,8 @@ jobs:
   # Linux's): the header, the libraries (`.dll`/`.lib` on Windows, `.dylib`
   # on macOS), the Rust replay, the C harness (clang on macOS and Windows;
   # no sanitizers on Windows) and the Node harness. Not in a container: the
-  # images are Linux.
+  # images are Linux. On a pull request, macos-15-intel stands in for macos-15,
+  # as in the shared workflow above, whose README says why.
   ffi_platforms:
     name: ffi (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -162,7 +163,7 @@ jobs:
         include:
           - os: windows-2025
             cc: clang
-          - os: macos-15
+          - os: ${{ github.event_name == 'pull_request' && 'macos-15-intel' || 'macos-15' }}
             cc: clang
           - os: ubuntu-24.04-arm
             cc: gcc
