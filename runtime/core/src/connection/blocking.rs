@@ -595,14 +595,22 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W,
     ) -> Result<(), RuntimeError> {
         let mut body = core::mem::take(&mut self.body);
         body.clear();
+        // What the request is for: what it resolved to here, or, when this
+        // side doesn't provide it, the numbers in its frame.
         let target = providers.find(protocol, request.call);
+        let protocol = target.map(|(number, ..)| number).or(protocol);
+        let call = match (target, request.call) {
+            (Some((.., index)), _) => Some(index),
+            (None, RequestCall::Id(id)) => Some(id),
+            (None, RequestCall::Name(_)) => None,
+        };
         observe::emit(
             &mut self.observer,
             self.id,
             Observation::RequestReceived {
                 request_id: request.request_id,
-                protocol: target.map(|(number, ..)| number),
-                call: target.map(|(.., index)| index),
+                protocol,
+                call,
             },
         );
         let (outcome, recovery) = {
@@ -640,11 +648,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W,
                 outcome: if one_way { OutcomeKind::None } else { outcome },
             },
         );
-        let protocol = target
-            .map(|(number, ..)| number)
-            .or(protocol)
-            .unwrap_or_default();
-
+        let protocol = protocol.unwrap_or_default();
         let outcome = match outcome {
             _ if one_way => None,
             OutcomeKind::None => None,

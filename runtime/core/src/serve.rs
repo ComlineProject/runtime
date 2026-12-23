@@ -17,8 +17,10 @@ use crate::transport::Transport;
 /// the [`Envelope`]; defaults to the `comline.call` envelope.
 ///
 /// An [`Observer`] watches it when one is set ([`observed`](Self::observed)).
-/// Each transport it serves with a handshake ([`serve_with`](Self::serve_with))
-/// is a connection of its own, with its own [`id`](Self::id).
+/// Each transport given to [`serve`](Self::serve), [`serve_with`](Self::serve_with)
+/// or [`serve_unverified`](Self::serve_unverified) is a connection of its own,
+/// with its own [`id`](Self::id); [`serve_one`](Self::serve_one) goes on under
+/// the current one.
 pub struct Server<D, W, F = Call1Envelope, O = ()> {
     dispatch: D,
     format: W,
@@ -245,6 +247,12 @@ impl<D: Dispatch, W: WireFormat, F: Envelope, O: Observer> Server<D, W, F, O> {
         &mut self,
         transport: &mut T,
     ) -> Result<(), RuntimeError> {
+        self.id = next_connection_id();
+        self.serve_calls(transport)
+    }
+
+    /// Serve calls until the transport closes, under the current id.
+    fn serve_calls<T: Transport>(&mut self, transport: &mut T) -> Result<(), RuntimeError> {
         while self.serve_one(transport)? {}
         Ok(())
     }
@@ -279,6 +287,6 @@ impl<D: Dispatch, W: WireFormat, F: Envelope, O: Observer> Server<D, W, F, O> {
         self.id = next_connection_id();
         let local = Facts::new(ir_hash, self.format.name(), self.envelope.name());
         handshake::respond(handshake, transport, &local)?;
-        self.serve_unverified(transport)
+        self.serve_calls(transport)
     }
 }

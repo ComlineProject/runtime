@@ -93,7 +93,8 @@ pub trait Transport {
     }
 
     /// The operating system's error number behind this transport's last
-    /// failure, if it has one. A driver reads it right after a failure, for
+    /// failure, if that one had any: a peer that closed cleanly leaves
+    /// `None`. A driver reads it right after a failure, for
     /// an [`Observer`](crate::observe::Observer): it's the observation's
     /// detail, not a way to ask why a connection ended.
     ///

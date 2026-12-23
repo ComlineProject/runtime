@@ -47,7 +47,8 @@ pub struct Tcp {
     max_frame: usize,
     handshake_timeout: Option<Duration>,
     closed: bool,
-    /// The last I/O failure's raw OS error ([`Transport::os_error`]).
+    /// The last operation's raw OS error, if it failed with one
+    /// ([`Transport::os_error`]).
     os_error: Option<i32>,
 }
 
@@ -141,7 +142,10 @@ impl Tcp {
         }
     }
 
-    fn open(&self, op: TransportOp) -> Result<(), RuntimeError> {
+    /// Start `op`, unless this transport is closed. An OS error kept from an
+    /// earlier one isn't this one's.
+    fn open(&mut self, op: TransportOp) -> Result<(), RuntimeError> {
+        self.os_error = None;
         if self.closed {
             Err(RuntimeError::shut(op))
         } else {

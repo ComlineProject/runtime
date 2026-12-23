@@ -10,7 +10,7 @@ use comline_runtime::client::Client;
 use comline_runtime::connection::Connection;
 use comline_runtime::contract::{
     Call, Call1Envelope, Call2Envelope, ConnectionEnvelope, ConnectionId, Dispatch, HandshakeCause,
-    Kind, Outcome, OutcomeKind, Peer, Reply, RuntimeError, WireFormat,
+    Kind, Outcome, OutcomeKind, Peer, Reply, RuntimeError, TransportCause, TransportOp, WireFormat,
 };
 use comline_runtime::envelope::JsonRpcEnvelope;
 use comline_runtime::format::{Json, Packed};
@@ -484,7 +484,9 @@ fn the_server_reports_what_it_recovers_from() {
     assert_eq!(records.last(), Some(&Record::Closed));
 }
 
-/// The same on a connection, for a protocol it doesn't provide.
+/// The same on a connection, which names the protocol too: a request for one
+/// it doesn't provide is observed with the numbers it came with, or without
+/// any when it came by name.
 #[test]
 fn a_connection_reports_what_it_recovers_from() {
     let (dialler, acceptor) = duplex();
@@ -517,6 +519,26 @@ fn a_connection_reports_what_it_recovers_from() {
         ),
         "{records:#?}"
     );
+    assert!(records.contains(&Record::RequestReceived {
+        request_id: 0,
+        protocol: Some(7),
+        call: Some(3)
+    }));
+
+    let (dialler, acceptor) = duplex();
+    let server =
+        thread::spawn(move || record_echo_on_a_connection::<_, JsonRpcEnvelope>(acceptor, Json));
+    let mut conn = Connection::with_envelope_unverified(dialler, Json, JsonRpcEnvelope);
+    let (outcome, _) = conn.call(7, Call::new(3, "three"), &()).unwrap();
+    assert_eq!(outcome, Outcome::Fault);
+    drop(conn);
+    let records = server.join().unwrap();
+    assert!(records.contains(&Record::RequestReceived {
+        request_id: 0,
+        protocol: None,
+        call: None
+    }));
+    assert!(records.contains(&Record::Recovered(0, Recovery::UnknownCall)));
 }
 
 /// What the called side observed of a one-way call and a call with params
@@ -586,6 +608,49 @@ fn a_refused_one_way_call_is_observed_and_not_answered() {
     on_a_connection::<_, JsonRpcEnvelope>(Json);
 }
 
+/// Each transport a server serves is a connection of its own, with one id
+/// for all its calls.
+#[test]
+fn a_server_observes_each_transport_under_its_own_id() {
+    /// The connections observed, in order.
+    #[derive(Default)]
+    struct Ids(Vec<ConnectionId>);
+
+    impl Observer for Ids {
+        fn observe(&mut self, connection: ConnectionId, _: &Observation<'_>) {
+            if self.0.last() != Some(&connection) {
+                self.0.push(connection);
+            }
+        }
+    }
+
+    let mut server = Server::new(EchoDispatcher, Packed).observed(Ids::default());
+    let mut ids = Vec::new();
+    for handshake in [false, false, true] {
+        let (client_end, mut server_end) = duplex();
+        let client = thread::spawn(move || {
+            let mut client = if handshake {
+                Client::connect(client_end, Packed, IR_HASH).unwrap()
+            } else {
+                Client::new_unverified(client_end, Packed)
+            };
+            for n in 0..2 {
+                client.call(CALL_ECHO, &Number { n }).unwrap();
+            }
+        });
+        if handshake {
+            server.serve(&mut server_end, IR_HASH).unwrap();
+        } else {
+            server.serve_unverified(&mut server_end).unwrap();
+        }
+        client.join().unwrap();
+        ids.push(server.id());
+    }
+    assert_eq!(server.observer().0, ids);
+    ids.dedup();
+    assert_eq!(ids.len(), 3);
+}
+
 #[test]
 fn a_timed_out_call_is_a_failed_call() {
     let (client_end, _silent) = duplex();
@@ -622,6 +687,57 @@ fn a_closed_peer_is_observed_as_closed() {
     let mut conn = watched(end, Recording::<false>::default());
     assert!(!conn.serve_one().unwrap());
     assert_eq!(conn.observer().records, [Record::Closed]);
+}
+
+#[test]
+fn a_failed_transport_is_observed_with_its_os_error() {
+    /// A transport the peer reset, as Linux numbers it.
+    struct Reset;
+
+    const OS_ERROR: i32 = 104;
+
+    fn reset(op: TransportOp) -> RuntimeError {
+        RuntimeError::Transport {
+            cause: TransportCause::Reset,
+            op,
+        }
+    }
+
+    impl Transport for Reset {
+        fn send(&mut self, _: &[u8]) -> Result<(), RuntimeError> {
+            Err(reset(TransportOp::Send))
+        }
+
+        fn recv(&mut self, _: &mut Vec<u8>) -> Result<(), RuntimeError> {
+            Err(reset(TransportOp::Recv))
+        }
+
+        fn os_error(&self) -> Option<i32> {
+            Some(OS_ERROR)
+        }
+    }
+
+    let sending = reset(TransportOp::Send);
+    let failed_call = [
+        Record::TransportFailed(sending, Some(OS_ERROR)),
+        Record::CallFailed(Some(0), sending),
+    ];
+    let mut conn = watched(Reset, Recording::<false>::default());
+    let error = conn.call(ECHO, CALL_ECHO, &Number { n: 1 }).unwrap_err();
+    assert_eq!(error, sending);
+    assert!(conn.observer().records.ends_with(&failed_call));
+    let mut client = recorded_client(Reset);
+    let error = client.call(CALL_ECHO, &Number { n: 1 }).unwrap_err();
+    assert_eq!(error, sending);
+    assert!(client.observer().records.ends_with(&failed_call));
+
+    let receiving = reset(TransportOp::Recv);
+    let failed = Record::TransportFailed(receiving, Some(OS_ERROR));
+    assert_eq!(conn.serve_one(), Err(receiving));
+    assert_eq!(conn.observer().records.last(), Some(&failed));
+    let mut server = Server::new(EchoDispatcher, Packed).observed(Recording::<false>::default());
+    assert_eq!(server.serve_one(&mut Reset), Err(receiving));
+    assert_eq!(server.observer().records, [failed]);
 }
 
 #[test]

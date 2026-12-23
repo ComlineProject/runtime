@@ -117,8 +117,10 @@ pub enum Observation<'a> {
         request_id: Option<u64>,
         error: RuntimeError,
     },
-    /// The peer's request arrived. `protocol` and `call` are what it
-    /// resolved to on this side, `None` when this side doesn't provide it.
+    /// The peer's request arrived, for `call` of `protocol`, provided here or
+    /// not ([`Recovery::UnknownCall`] follows if not). `protocol` is `None` on
+    /// a driver whose envelope names none ([`Server`](crate::serve::Server)),
+    /// and both are for a call by a name this side doesn't have.
     RequestReceived {
         request_id: u64,
         protocol: Option<ProtocolNumber>,
