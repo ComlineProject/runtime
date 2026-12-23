@@ -8,6 +8,10 @@
 //! `rust_support_is_proven`: every claim in `support/rust.json` holds against
 //! the vectors, and `reports/rust.json` records which cases prove it.
 //!
+//! `CONFORMANCE_CLAIMS=<path> CONFORMANCE_TARGET=<target>` also has it write
+//! what the cases came to on this machine, as that target's claims report,
+//! failures included: CI runs it on each target, for the Observatory.
+//!
 //! `CONFORMANCE_BLESS=1 cargo test -p comline-runtime-conformance` rewrites
 //! the vectors and the report.
 
@@ -41,6 +45,14 @@ fn bless() -> bool {
 fn read<T: for<'de> serde::Deserialize<'de>>(path: &Path) -> T {
     let text = fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// Where to write what this run found, and the target it runs on
+/// (`CONFORMANCE_CLAIMS`, `CONFORMANCE_TARGET`).
+fn measured_report() -> Option<(PathBuf, String)> {
+    let path = std::env::var_os("CONFORMANCE_CLAIMS")?;
+    let target = std::env::var("CONFORMANCE_TARGET").expect("CONFORMANCE_TARGET names the target");
+    Some((path.into(), target))
 }
 
 /// Compares `wanted` with the file, or writes it when blessing.
@@ -102,6 +114,22 @@ fn vectors_are_current() {
     );
 }
 
+/// `claim` as this run found it: with every case that didn't pass (`not_passed`)
+/// as failing, whatever was expected of it.
+fn as_measured(claim: &claims::Claim, not_passed: Vec<String>) -> claims::Claim {
+    let mut claim = claim.clone();
+    if claim.state == claims::State::Unsupported {
+        return claim;
+    }
+    (claim.state, claim.level) = if not_passed.is_empty() {
+        (claims::State::Supported, Some("passes".into()))
+    } else {
+        (claims::State::Partial, None)
+    };
+    claim.failing = not_passed;
+    claim
+}
+
 #[test]
 fn rust_support_is_proven() {
     let features = features();
@@ -115,6 +143,11 @@ fn rust_support_is_proven() {
     }
 
     let mut subject = claims::Subject {
+        name: support.runtime.clone(),
+        ..Default::default()
+    };
+    let measuring = measured_report();
+    let mut measured = claims::Subject {
         name: support.runtime.clone(),
         ..Default::default()
     };
@@ -155,8 +188,13 @@ fn rust_support_is_proven() {
         }
 
         let mut proven_by = Vec::new();
+        let mut not_passed = Vec::new();
         for case in &vectors.cases {
-            match (claim.state, run(case)) {
+            let outcome = run(case);
+            if !matches!(outcome, Outcome::Pass) {
+                not_passed.push(case.id.clone());
+            }
+            match (claim.state, outcome) {
                 (State::Supported, Outcome::Pass) => proven_by.push(case.id.clone()),
                 (State::Supported, Outcome::Fail(why)) => {
                     problems.push(format!("{}: {why}", case.id))
@@ -215,7 +253,18 @@ fn rust_support_is_proven() {
         proven.tracking = claim.tracking.clone();
         proven.failing = claim.failing.clone();
         proven.proven_by = proven_by;
+        measured
+            .claims
+            .insert(feature.id.clone(), as_measured(&proven, not_passed));
         subject.claims.insert(feature.id.clone(), proven);
+    }
+
+    // Before the assertion below, so a target where a case fails is reported as such.
+    if let Some((path, target)) = measuring {
+        measured.axes = [("target".to_string(), target)].into();
+        let report = claims::report(None, None, None, None, &[measured], &BTreeMap::new());
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, render(&report)).unwrap();
     }
 
     let mut report = claims::report(None, None, None, None, &[subject], &BTreeMap::new());

@@ -2,11 +2,11 @@ name: Reports
 
 # Observatory reports: sizes, coverage and compile time of the runtime, and
 # its conformance claims and the C ABI's.
-# Each job writes one JSON report and uploads it; the `publish` job commits
-# them all to the `reports` branch, only from `main` or a manual run. On a
-# pull request it runs only when this workflow changes (everything but the
-# publish, so the change is proven before it merges); a push to the default
-# branch measures every change.
+# Each job writes one JSON report and uploads it; the `publish` and `publish
+# claims` jobs commit them to the `reports` branch, only from `main` or a
+# manual run. On a pull request it runs only when this workflow changes
+# (everything but the publishing, so the change is proven before it merges); a
+# push to the default branch measures every change.
 
 on:
   push:
@@ -149,6 +149,83 @@ jobs:
           path: reports/c-abi.claims.json
           if-no-files-found: error
 
+  # The runtime's conformance claims, measured on each target by the test that
+  # holds reports/rust.json to the vectors. As with the C ABI's, a mismatch
+  # doesn't stop the job: the report names the failing cases, and
+  # build_test.yml, which runs the same test on these platforms, is what fails.
+  # A run that ended early wrote no report, which does stop it.
+  claims:
+    name: claims (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-linux, os: ubuntu-24.04 }
+          - { target: aarch64-linux, os: ubuntu-24.04-arm }
+          - { target: aarch64-macos, os: macos-15 }
+          - { target: x86_64-windows, os: windows-2025 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Conformance
+        continue-on-error: true
+        env:
+          CONFORMANCE_TARGET: ${{ matrix.target }}
+        run: |
+          CONFORMANCE_CLAIMS="$GITHUB_WORKSPACE/claims/$CONFORMANCE_TARGET.json" \
+            cargo test --locked -p comline-runtime-conformance --test conformance rust_support_is_proven
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: claims-${{ matrix.target }}
+          path: claims/${{ matrix.target }}.json
+          if-no-files-found: error
+
+  # The claims of every target as one report. Apart from the `publish` job, so
+  # a platform without a runner holds back only these; and all of them or none,
+  # so a version never lacks a target.
+  publish_claims:
+    name: publish claims
+    needs: claims
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          # This job pushes to the reports branch with the checkout's token.
+          persist-credentials: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: claims-*
+          path: claims
+          merge-multiple: true
+      - name: Claims report
+        run: |
+          mkdir -p reports
+          jq -s --arg commit "$GITHUB_SHA" '{ format: 1, commit: $commit, subjects: map(.subjects[]) }' \
+            claims/*.json > reports/rust.claims.json
+          test "$(jq '.subjects | length' reports/rust.claims.json)" = 4
+      - uses: Kinflou/langsframew/.github/actions/publish-report@2637d7d2365be4631e1484ae30772f10634b81e9 # v0.7.0
+        with:
+          reports: reports/rust.claims.json
+          readme: .github/reports-branch.md
+
   publish:
     name: publish
     needs: [size, coverage, compile, c_abi]
@@ -171,14 +248,7 @@ jobs:
           pattern: report-*
           path: reports
           merge-multiple: true
-      # The conformance claims report, runtime/conformance/reports/rust.json,
-      # which build_test.yml's conformance check holds to this commit, named
-      # with the commit it measured, as publishing requires.
-      - name: Claims report
-        run: >-
-          jq --arg commit "$GITHUB_SHA" '.commit = $commit | del(.["$schema"])'
-          runtime/conformance/reports/rust.json > reports/rust.claims.json
       - uses: Kinflou/langsframew/.github/actions/publish-report@2637d7d2365be4631e1484ae30772f10634b81e9 # v0.7.0
         with:
-          reports: reports/rust.size.json reports/rust.coverage.json reports/rust.compile.json reports/rust.claims.json reports/c-abi.claims.json
+          reports: reports/rust.size.json reports/rust.coverage.json reports/rust.compile.json reports/c-abi.claims.json
           readme: .github/reports-branch.md
