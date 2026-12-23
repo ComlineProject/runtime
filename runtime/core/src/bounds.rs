@@ -462,7 +462,9 @@ where
         check_items(hint, self.max).map_err(|_| over())?;
         // The hint is the input's claim: it only sizes the first allocation,
         // as `serde`'s own `Vec` does.
-        let mut items = C::with_capacity(hint.min(4096));
+        // Where `usize` is 16 bits, that many could be more than there can be.
+        let most = if usize::BITS >= u32::BITS { 4096 } else { 0 };
+        let mut items = C::with_capacity(hint.min(most));
         let mut count: u32 = 0;
         loop {
             if count == self.max {
