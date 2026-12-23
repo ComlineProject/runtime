@@ -23,16 +23,16 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # The workspace's toolchain matrix (stable, beta, nightly on ubuntu-24.04),
-  # stable on the other platforms, and stable on the ubuntu-26.04 canary
-  # (which may fail without failing the run): the org's reusable workflow.
+  # The workspace on stable: on ubuntu-24.04, on the other platforms, and on
+  # the ubuntu-26.04 canary (which may fail without failing the run): the org's
+  # reusable workflow. toolchains.yml tests beta and nightly.
   # `--locked` on every build and test also checks Cargo.lock matches the
   # manifests, which a separate `cargo metadata --locked` step used to.
   ci:
     name: ci
     permissions:
       contents: read
-    uses: ComlineProject/.github/.github/workflows/rust-ci.yml@782bd6404bb9053ac5c50bb84fdedd15852e2632 # 2026-12-24
+    uses: ComlineProject/.github/.github/workflows/rust-ci.yml@d32bdfb31c54b085eb9257e0613e566248472f0e # 2026-12-24
     with:
       build-args: --locked
       test-args: --locked
