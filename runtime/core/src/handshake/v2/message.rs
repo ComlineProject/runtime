@@ -261,8 +261,8 @@ impl Message {
 ///
 /// An item may take more memory than bytes in the message, so where `usize` is
 /// 16 bits a peer's count, though within the message, can ask for more than an
-/// allocation may be. Elsewhere that takes a message of hundreds of megabytes,
-/// and the check would cost every handshake.
+/// allocation may be. Elsewhere that takes a message well over the default frame
+/// limit, and the check would cost every handshake.
 #[inline(always)]
 fn room<T>(n: usize) -> Option<Vec<T>> {
     if usize::BITS >= u32::BITS {
