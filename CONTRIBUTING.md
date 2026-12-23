@@ -5,9 +5,10 @@ go to `main` from a branch.
 
 ## Benchmarks and the instruction-count gate
 
-The runtime's benchmarks are in [`runtime/core/benches`](runtime/core/benches),
-measuring the work [`runtime/conformance/spec/benches`](runtime/conformance/spec/benches/README.md)
-defines. The C ABI's are in [`runtime/ffi/bench`](runtime/ffi/bench): each
+The runtime's benchmarks are in [`runtime/core/benches`](runtime/core/benches):
+`runtime.rs` measures the work [`runtime/conformance/spec/benches`](runtime/conformance/spec/benches/README.md)
+defines, and `drivers.rs` this runtime's own blocking `Client`, `Server` and
+`Connection`. The C ABI's are in [`runtime/ffi/bench`](runtime/ffi/bench): each
 call through its `extern "C"` function, and the same work on the core
 directly, so the crossing's cost is measured. They count instructions with
 Callgrind, through Gungraun; run them with
@@ -23,7 +24,8 @@ table of what each C ABI call costs over the core. A target the base doesn't
 have yet is recorded only.
 
 A benchmark is named by its id, unique across targets: the runtime's are the
-shared definitions' (`handshake/check`), and the C ABI's start with `ffi/`
+shared definitions' (`handshake/check`), the drivers' start with `drivers/`
+(`drivers/client-call`), and the C ABI's with `ffi/`
 (`ffi/abi/feed/comline.call@2/stream/16`).
 [`bench-ids.py`](.github/scripts/bench-ids.py) makes them from the benches'
 Rust names, so a new format or envelope needs its name there.

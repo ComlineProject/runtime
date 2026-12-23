@@ -2,9 +2,10 @@ name: Benchmarks
 
 # The instruction-count benches: the runtime's
 # (runtime/core/benches/runtime.rs), which do the work the shared definitions
-# state, and the C ABI's (runtime/ffi/bench/benches/ffi.rs), each call beside
-# the same work on the core directly. Gungraun counts the instructions, which
-# are deterministic, so a fine limit holds without flaking.
+# state, its blocking drivers' (runtime/core/benches/drivers.rs), and the C
+# ABI's (runtime/ffi/bench/benches/ffi.rs), each call beside the same work on
+# the core directly. Gungraun counts the instructions, which are
+# deterministic, so a fine limit holds without flaking.
 #
 # - `gate`, on a pull request, benches the base and then the head in the same
 #   job, on the same machine. It fails when a benchmark grew beyond its limit,
@@ -52,6 +53,7 @@ env:
   # The bench targets, `<package> <bench>` per line.
   BENCH_TARGETS: |
     comline-runtime runtime
+    comline-runtime drivers
     comline-runtime-ffi-bench ffi
 
 jobs:

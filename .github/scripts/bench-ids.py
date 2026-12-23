@@ -8,12 +8,14 @@ spell: bench.yml's `rewrite-ids`.
 
 langsframew names a benchmark `<group>/<function>/<case>`. The runtime's
 (runtime/core/benches/runtime.rs) get the shared definitions' ids, from
-runtime/conformance/spec/benches/README.md, and the C ABI's
-(runtime/ffi/bench/benches/ffi.rs) the same style under `ffi/`:
+runtime/conformance/spec/benches/README.md, and the blocking drivers'
+(runtime/core/benches/drivers.rs) and the C ABI's
+(runtime/ffi/bench/benches/ffi.rs) the same style under `drivers/` and `ffi/`:
 
     formats/encode_small_scalar/json    format/encode/small-scalar/json@1
     envelopes/decode_call2/256          envelope/decode/comline.call@2/256
     handshake/handshake_check/frame     handshake/check
+    drivers/client_call/call            drivers/client-call
     abi/abi_feed_jsonrpc1/stream_b16    ffi/abi/feed/jsonrpc@1/stream/16
     core/core_name_hash/name            ffi/core/name-hash
 
@@ -45,6 +47,8 @@ def bench_id(name):
             return f"envelope/{op}/{ENVELOPES[rest]}/{case[0]}"
         case "handshake" | "handshake2" | "connection":
             return f"{group}/{rest}"
+        case "drivers":
+            return f"{group}/{function.replace('_', '-')}"
         case "abi" | "core":
             call, _, envelope = rest.rpartition("_")
             if envelope in ENVELOPES:
