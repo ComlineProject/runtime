@@ -1,7 +1,10 @@
 name: Cargo Build & Test
 
+# A branch is tested by its pull request, a draft included. Without the filter,
+# each push to one ran everything twice.
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
