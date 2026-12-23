@@ -66,7 +66,8 @@ comline-catalog = { path = "../conformance/spec/rust" }
 tokio = { version = "1.47.0", features = ["macros", "rt-multi-thread", "time", "net"] }
 # Model test of `connection::State` (`tests/state_model.rs`).
 proptest = "1.5"
-# Instruction-count benches (`benches/runtime.rs` and `benches/drivers.rs`).
+# Instruction-count benches (`benches/runtime.rs`, `drivers.rs` and
+# `observers.rs`).
 # The `gungraun-runner` binary that runs them must be this exact version too:
 #   cargo install gungraun-runner --version 0.20.2 --locked
 gungraun = "=0.20.2"
@@ -78,4 +79,8 @@ harness = false
 
 [[bench]]
 name = "drivers"
+harness = false
+
+[[bench]]
+name = "observers"
 harness = false

@@ -2,7 +2,8 @@ name: Benchmarks
 
 # The instruction-count benches: the runtime's
 # (runtime/core/benches/runtime.rs), which do the work the shared definitions
-# state, its blocking drivers' (runtime/core/benches/drivers.rs), and the C
+# state, its blocking drivers' (runtime/core/benches/drivers.rs), the same
+# with each kind of observer (runtime/core/benches/observers.rs), and the C
 # ABI's (runtime/ffi/bench/benches/ffi.rs), each call beside the same work on
 # the core directly. Gungraun counts the instructions, which are
 # deterministic, so a fine limit holds without flaking.
@@ -54,6 +55,7 @@ env:
   BENCH_TARGETS: |
     comline-runtime runtime
     comline-runtime drivers
+    comline-runtime observers
     comline-runtime-ffi-bench ffi
 
 jobs:
