@@ -10,8 +10,12 @@
 //!
 //! See README.md for the request and reply shapes.
 
-use std::collections::BTreeSet;
-use std::sync::Mutex;
+#[cfg(not(feature = "std"))]
+use alloc::{
+    format,
+    string::{String, ToString},
+    vec::Vec,
+};
 
 use serde::Deserialize;
 use serde_json::{json, Map, Value as Json};
@@ -22,7 +26,7 @@ use comline_runtime::contract::{
     RuntimeError, SerializationCause, WireFormat, ENVELOPE_CALL2, ENVELOPE_JSONRPC,
 };
 use comline_runtime::envelope::JsonRpcEnvelope;
-use comline_runtime_conformance::{decimal, Hex, Reply};
+use comline_runtime_conformance::{decimal, intern_name, Hex, Reply};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -99,7 +103,7 @@ fn run<F: ConnectionEnvelope>(ordered: bool, events: &[EventIn]) -> Vec<Json> {
         .iter()
         .map(|event| match event {
             EventIn::Call(c) => {
-                let call = Call::new(c.call_id, intern(&c.method));
+                let call = Call::new(c.call_id, intern_name(&c.method));
                 match state.encode_request(
                     &envelope,
                     c.protocol,
@@ -223,20 +227,5 @@ impl WireFormat for Preencoded<'_> {
         Err(RuntimeError::Decode {
             cause: SerializationCause::Other,
         })
-    }
-}
-
-/// A method name as the `&'static str` a [`Call`] holds. Leaks one string
-/// per distinct name over the process's life.
-fn intern(name: &str) -> &'static str {
-    static NAMES: Mutex<BTreeSet<&'static str>> = Mutex::new(BTreeSet::new());
-    let mut names = NAMES.lock().unwrap_or_else(|e| e.into_inner());
-    match names.get(name) {
-        Some(&interned) => interned,
-        None => {
-            let interned: &'static str = Box::leak(name.into());
-            names.insert(interned);
-            interned
-        }
     }
 }

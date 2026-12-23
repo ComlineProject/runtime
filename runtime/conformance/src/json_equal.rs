@@ -4,6 +4,9 @@
 
 //! Comparing JSON texts as values, keeping numbers exact.
 
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+
 /// Whether two JSON texts are the same JSON value, for a case that compares
 /// as JSON whose bytes aren't the reference's own spelling: whitespace and
 /// member order don't matter, strings compare by the text they hold, and
@@ -33,7 +36,7 @@ enum Exact {
     Number(bool, String, i64),
     String(String),
     Array(Vec<Exact>),
-    Object(std::collections::BTreeMap<String, Exact>),
+    Object(alloc::collections::BTreeMap<String, Exact>),
 }
 
 /// Parses JSON text already known to be valid; `None` on a number whose
@@ -94,7 +97,7 @@ fn exact_value(text: &[u8], at: &mut usize) -> Option<Exact> {
         }
         b'{' => {
             *at += 1;
-            let mut members = std::collections::BTreeMap::new();
+            let mut members = alloc::collections::BTreeMap::new();
             loop {
                 exact_skip(text, at);
                 match text[*at] {
@@ -123,7 +126,7 @@ fn exact_value(text: &[u8], at: &mut usize) -> Option<Exact> {
             ) {
                 *at += 1;
             }
-            exact_number(std::str::from_utf8(&text[start..*at]).ok()?)?
+            exact_number(core::str::from_utf8(&text[start..*at]).ok()?)?
         }
     };
     Some(value)

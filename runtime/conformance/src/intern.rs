@@ -10,16 +10,19 @@
 //! leaked once and reused: memory grows with the number of distinct names
 //! seen, not with the number of values encoded or decoded.
 
-use std::collections::{HashMap, HashSet};
-use std::sync::{Mutex, OnceLock};
+use alloc::collections::{BTreeMap, BTreeSet};
+#[cfg(feature = "std")]
+use std::sync::Mutex;
+
+#[cfg(not(feature = "std"))]
+use self::one_thread::Mutex;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
 
 /// `name` as a `&'static str`, leaked the first time it's seen.
 pub fn name(name: &str) -> &'static str {
-    static NAMES: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
-    let mut names = NAMES
-        .get_or_init(Default::default)
-        .lock()
-        .expect("unpoisoned");
+    static NAMES: Mutex<BTreeSet<&'static str>> = Mutex::new(BTreeSet::new());
+    let mut names = NAMES.lock().expect("unpoisoned");
     if let Some(&known) = names.get(name) {
         return known;
     }
@@ -31,19 +34,40 @@ pub fn name(name: &str) -> &'static str {
 /// `names` as a `&'static [&'static str]`, for a struct's fields or an enum's
 /// variants, leaked the first time that list is seen.
 pub fn list<'a>(names: impl IntoIterator<Item = &'a str>) -> &'static [&'static str] {
-    static LISTS: OnceLock<Mutex<HashMap<Vec<&'static str>, &'static [&'static str]>>> =
-        OnceLock::new();
+    static LISTS: Mutex<BTreeMap<Vec<&'static str>, &'static [&'static str]>> =
+        Mutex::new(BTreeMap::new());
     let key: Vec<&'static str> = names.into_iter().map(name).collect();
-    let mut lists = LISTS
-        .get_or_init(Default::default)
-        .lock()
-        .expect("unpoisoned");
+    let mut lists = LISTS.lock().expect("unpoisoned");
     if let Some(&known) = lists.get(&key) {
         return known;
     }
     let leaked: &'static [&'static str] = Box::leak(key.clone().into_boxed_slice());
     lists.insert(key, leaked);
     leaked
+}
+
+/// `std`'s `Mutex`, where there is one thread and no interrupt handler that
+/// comes here.
+#[cfg(not(feature = "std"))]
+mod one_thread {
+    use core::cell::{BorrowMutError, RefCell, RefMut};
+
+    pub struct Mutex<T>(RefCell<T>);
+
+    // SAFETY: the crate builds without `std` only for `target_os = "none"`
+    // (lib.rs), where its one user, `comline-reference`, runs one core with
+    // its interrupts off.
+    unsafe impl<T: Send> Sync for Mutex<T> {}
+
+    impl<T> Mutex<T> {
+        pub const fn new(value: T) -> Self {
+            Mutex(RefCell::new(value))
+        }
+
+        pub fn lock(&self) -> Result<RefMut<'_, T>, BorrowMutError> {
+            self.0.try_borrow_mut()
+        }
+    }
 }
 
 #[cfg(test)]
