@@ -151,9 +151,17 @@ jobs:
 
   # The runtime's conformance claims, measured on each target by the test that
   # holds reports/rust.json to the vectors. As with the C ABI's, a mismatch
-  # doesn't stop the job: the report names the failing cases, and
-  # build_test.yml, which runs the same test on these platforms, is what fails.
-  # A run that ended early wrote no report, which does stop it.
+  # doesn't stop the job: the report names the failing cases. For the first
+  # four, build_test.yml runs the same test and is what fails; the others are
+  # report-only. A run that ended early wrote no report, which does stop it.
+  #
+  # The others are each here for what no other target covers, and run on
+  # x86_64: under QEMU's user mode, or as they are (i586), or in wasmtime.
+  # - s390x: big-endian, 64-bit
+  # - powerpc: big-endian and 32-bit, no 64-bit atomics
+  # - armv5te: no 64-bit atomics, floats in software
+  # - i586: floats on the x87
+  # - wasm32-wasip1: 32-bit, no threads, a panic aborts
   claims:
     name: claims (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
@@ -161,11 +169,39 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # `triple`: cross-compiled, with `packages`' linker `cc`, and run by `runner`.
         include:
           - { target: x86_64-linux, os: ubuntu-24.04 }
           - { target: aarch64-linux, os: ubuntu-24.04-arm }
           - { target: aarch64-macos, os: macos-15 }
           - { target: x86_64-windows, os: windows-2025 }
+          - target: s390x-linux
+            os: ubuntu-24.04
+            triple: s390x-unknown-linux-gnu
+            packages: qemu-user gcc-s390x-linux-gnu libc6-dev-s390x-cross
+            cc: s390x-linux-gnu-gcc
+            runner: qemu-s390x -L /usr/s390x-linux-gnu
+          - target: powerpc-linux
+            os: ubuntu-24.04
+            triple: powerpc-unknown-linux-gnu
+            packages: qemu-user gcc-powerpc-linux-gnu libc6-dev-powerpc-cross
+            cc: powerpc-linux-gnu-gcc
+            runner: qemu-ppc -L /usr/powerpc-linux-gnu
+          - target: armv5te-linux
+            os: ubuntu-24.04
+            triple: armv5te-unknown-linux-gnueabi
+            packages: qemu-user gcc-arm-linux-gnueabi libc6-dev-armel-cross
+            cc: arm-linux-gnueabi-gcc
+            runner: qemu-arm -L /usr/arm-linux-gnueabi
+          - target: i586-linux
+            os: ubuntu-24.04
+            triple: i586-unknown-linux-gnu
+            packages: gcc-multilib
+            cc: gcc
+          - target: wasm32-wasip1
+            os: ubuntu-24.04
+            triple: wasm32-wasip1
+            runner: wasmtime run --dir=/ --env CONFORMANCE_CLAIMS --env CONFORMANCE_TARGET
     defaults:
       run:
         shell: bash
@@ -177,6 +213,40 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.target }}
+      - name: Wasmtime
+        if: matrix.target == 'wasm32-wasip1'
+        env:
+          VERSION: v52.0.1
+          SHA256: d9ba28a44c5eef07c6ca9290264433087895a601aef48ba7ea37d92922fdca9b
+        run: |
+          name="wasmtime-$VERSION-x86_64-linux"
+          curl -fsSL -o "$RUNNER_TEMP/$name.tar.xz" \
+            "https://github.com/bytecodealliance/wasmtime/releases/download/$VERSION/$name.tar.xz"
+          echo "$SHA256  $RUNNER_TEMP/$name.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/$name.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+      - name: Cross toolchain
+        if: matrix.triple
+        env:
+          TRIPLE: ${{ matrix.triple }}
+          PACKAGES: ${{ matrix.packages }}
+          LINKER: ${{ matrix.cc }}
+          RUNNER: ${{ matrix.runner }}
+        run: |
+          rustup target add "$TRIPLE"
+          if [ -n "$PACKAGES" ]; then
+            sudo apt-get update -q
+            # shellcheck disable=SC2086 # packages are space-separated on purpose
+            sudo apt-get install -y -q --no-install-recommends $PACKAGES
+          fi
+          var="CARGO_TARGET_$(tr 'a-z-' 'A-Z_' <<<"$TRIPLE")"
+          {
+            echo "CARGO_BUILD_TARGET=$TRIPLE"
+            if [ -n "$LINKER" ]; then echo "${var}_LINKER=$LINKER"; fi
+            if [ -n "$RUNNER" ]; then echo "${var}_RUNNER=$RUNNER"; fi
+          } >> "$GITHUB_ENV"
       - name: Conformance
         continue-on-error: true
         env:
@@ -220,7 +290,7 @@ jobs:
           mkdir -p reports
           jq -s --arg commit "$GITHUB_SHA" '{ format: 1, commit: $commit, subjects: map(.subjects[]) }' \
             claims/*.json > reports/rust.claims.json
-          test "$(jq '.subjects | length' reports/rust.claims.json)" = 4
+          test "$(jq '.subjects | length' reports/rust.claims.json)" = 9
       - uses: Kinflou/langsframew/.github/actions/publish-report@2637d7d2365be4631e1484ae30772f10634b81e9 # v0.7.0
         with:
           reports: reports/rust.claims.json
