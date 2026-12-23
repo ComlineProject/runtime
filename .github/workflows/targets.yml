@@ -11,7 +11,10 @@ on:
     paths:
       - '.github/workflows/targets.yml'
       - 'runtime/core/Cargo.toml'
+      - 'runtime/core/src/bounds.rs'
       - 'runtime/core/src/connection/extensions.rs'
+      - 'runtime/core/src/contract/stream.rs'
+      - 'runtime/core/src/handshake/v2/message.rs'
   workflow_dispatch:
 
 permissions:
@@ -64,3 +67,28 @@ jobs:
       - name: std
         if: matrix.std
         run: cargo build --locked -p comline-runtime --target "$TARGET"
+
+  # A 16-bit `usize`. AVR has no prebuilt `core`, so this builds it, which only
+  # nightly does.
+  avr:
+    name: avr-none
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      RUSTUP_TOOLCHAIN: nightly-2026-08-26
+      RUSTFLAGS: -C target-cpu=atmega2560
+    steps:
+      - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rust-src
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: avr-none
+      - name: No features
+        run: cargo build --locked -p comline-runtime --target avr-none -Z build-std=core --no-default-features
+      - name: alloc
+        run: cargo build --locked -p comline-runtime --target avr-none -Z build-std=core,alloc --no-default-features --features alloc

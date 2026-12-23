@@ -257,6 +257,15 @@ impl Message {
     }
 }
 
+/// A list with room for `n` items, or `None` if there can't be: each may take
+/// more memory than bytes in the message, which on a small target is enough
+/// for a peer's count to ask for more than there is.
+fn room<T>(n: usize) -> Option<Vec<T>> {
+    let mut items = Vec::new();
+    items.try_reserve_exact(n).ok()?;
+    Some(items)
+}
+
 struct Reader<'a>(&'a [u8]);
 
 impl Reader<'_> {
@@ -300,7 +309,7 @@ impl Reader<'_> {
     /// A count, bounded by the bytes left (each item takes at least one), so
     /// a hostile count can't make us allocate.
     fn count(&mut self) -> Option<usize> {
-        let n = self.u32()? as usize;
+        let n = usize::try_from(self.u32()?).ok()?;
         (n <= self.0.len()).then_some(n)
     }
 
@@ -314,14 +323,14 @@ impl Reader<'_> {
 
     fn version(&mut self) -> Option<PackageVersion> {
         let release = self.release()?;
-        let len = self.u32()? as usize;
+        let len = usize::try_from(self.u32()?).ok()?;
         let pre = core::str::from_utf8(self.take(len)?).ok()?.into();
         Some(PackageVersion { release, pre })
     }
 
     fn numbers(&mut self) -> Option<Vec<u16>> {
         let n = self.count()?;
-        let mut out = Vec::with_capacity(n);
+        let mut out = room(n)?;
         for _ in 0..n {
             let number = self.number()?;
             if out.last().is_some_and(|&last| last >= number) {
@@ -358,7 +367,7 @@ impl Reader<'_> {
                 let package_id = self.hash()?;
                 let version = self.version()?;
                 let n = self.count()?;
-                let mut wire: Vec<WireEntry> = Vec::with_capacity(n);
+                let mut wire: Vec<WireEntry> = room(n)?;
                 for _ in 0..n {
                     let e = WireEntry {
                         kind: WireKind::from_code(self.u8()?)?,
@@ -370,7 +379,7 @@ impl Reader<'_> {
                     wire.push(e);
                 }
                 let n = self.count()?;
-                let mut protocols: Vec<Protocol> = Vec::with_capacity(n);
+                let mut protocols: Vec<Protocol> = room(n)?;
                 for _ in 0..n {
                     let number = self.number()?;
                     if protocols.last().is_some_and(|last| last.number >= number) {
@@ -395,7 +404,7 @@ impl Reader<'_> {
                 ACCEPT => {
                     let version = self.version()?;
                     let n = self.count()?;
-                    let mut protocols = Vec::with_capacity(n);
+                    let mut protocols = room(n)?;
                     for _ in 0..n {
                         let number = self.number()?;
                         let status = match self.u8()? {
@@ -418,7 +427,7 @@ impl Reader<'_> {
             VERDICT => Message::Verdict(match self.u8()? {
                 ACCEPT => {
                     let n = self.count()?;
-                    let mut refused: Vec<RefusedProtocol> = Vec::with_capacity(n);
+                    let mut refused: Vec<RefusedProtocol> = room(n)?;
                     for _ in 0..n {
                         let r = RefusedProtocol {
                             number: self.number()?,

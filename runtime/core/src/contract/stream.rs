@@ -16,9 +16,16 @@ use crate::contract::{BufMut, RuntimeError};
 /// Comline runtime, in every language, uses it unless configured otherwise, so
 /// peers nobody configured agree.
 ///
+/// Where `usize` is 16 bits (AVR) it is 65,535, the most one can say: there a
+/// peer's default allows frames this end refuses.
+///
 /// A transport refuses a length prefix above its limit before allocating for
 /// it: a peer claiming a 4 GiB frame should not cost 4 GiB.
-pub const DEFAULT_MAX_FRAME: usize = 16 * 1024 * 1024;
+pub const DEFAULT_MAX_FRAME: usize = if usize::BITS >= u32::BITS {
+    (16u32 * 1024 * 1024) as usize
+} else {
+    usize::MAX
+};
 
 /// The length prefix's size in bytes: a `u32`, little-endian.
 pub const PREFIX_LEN: usize = 4;
