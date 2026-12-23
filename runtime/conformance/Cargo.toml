@@ -9,16 +9,28 @@ publish = false
 # spec/: its byte-exact vectors, which every runtime - whatever its language -
 # must reproduce, computed here from `comline-runtime`; see README.md.
 
+[features]
+default = ["std"]
+# Without `std` (and it is for `target_os = "none"`): what answers a question,
+# for `comline-reference` on bare metal. `std` adds the cases, the runner that
+# judges them, and the formats that need it.
+std = [
+    "comline-runtime/std",
+    "dep:langsframew-runner",
+    "serde/std",
+    "serde_json/std",
+]
+
 [dependencies]
-comline-runtime = { path = "../core" }
+comline-runtime = { path = "../core", default-features = false, features = ["jsonrpc"] }
 # The specification's catalog, from the vendored copy (spec/rust), so it is
 # always the revision spec/REV pins: the fact names and values the profiles
 # use.
 comline-catalog = { path = "spec/rust" }
 # Running the corpus (cases, implementations, outcomes); see runner.rs.
-langsframew-runner = { git = "https://github.com/Kinflou/langsframew", tag = "v0.9.0" }
-serde = { version = "1.0.190", features = ["derive"] }
-serde_json = "1.0.108"
+langsframew-runner = { git = "https://github.com/Kinflou/langsframew", tag = "v0.9.0", optional = true }
+serde = { version = "1.0.190", default-features = false, features = ["alloc", "derive"] }
+serde_json = { version = "1.0.108", default-features = false, features = ["alloc"] }
 
 [dev-dependencies]
 # Generated Rust uses it for fixed arrays longer than 32.

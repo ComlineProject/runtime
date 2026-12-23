@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 use comline_runtime::contract::{HandshakeFrame, Reason, Side, ENVELOPE_CALL3, FORMAT_PACKED};
 use comline_runtime::handshake::v2::*;
 
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
 use crate::{Case, Compare, Expect, Hex, Input, Outcome};
 
 /// A negotiation step, as a `handshake2_negotiate` case states it.

@@ -5,6 +5,12 @@
 //! `comline-reference`: answers encode and decode questions, newline-delimited
 //! JSON on stdin and stdout, until stdin ends. See README.md.
 
+#![cfg_attr(target_os = "none", no_std, no_main)]
+
+#[cfg(target_os = "none")]
+mod bare;
+
+#[cfg(not(target_os = "none"))]
 fn main() -> std::io::Result<()> {
     comline_reference::serve(std::io::stdin().lock(), std::io::stdout().lock())
 }

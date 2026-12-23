@@ -11,15 +11,28 @@
 //! `comline-runtime` through [`run`]. Another runtime reads the same files and
 //! drives itself the same way.
 
-use std::collections::BTreeMap;
+#![cfg_attr(not(feature = "std"), no_std)]
+// What makes and judges the cases is the host's, and only `std` has it.
+#![cfg_attr(not(feature = "std"), allow(dead_code))]
+
+#[cfg(all(not(feature = "std"), not(target_os = "none")))]
+compile_error!("without `std` this is for bare metal alone: `intern` takes there to be one thread");
+
+extern crate alloc;
+
+use alloc::collections::BTreeMap;
 
 mod case;
 mod handshake2;
 mod engine;
 mod intern;
 mod json_equal;
+#[cfg(not(feature = "std"))]
+mod params;
 mod profile;
+#[cfg(feature = "std")]
 mod reference;
+#[cfg(feature = "std")]
 pub mod runner;
 mod seed;
 
@@ -29,16 +42,33 @@ pub use case::{
     StreamSplitIn, Witness, Witnesses,
 };
 pub use handshake2::{NegotiateIn, NegotiateResult, Step};
-pub use engine::{answer, decode_typed, encode_as, encoded_len_as, run, Answer};
+pub use engine::{answer, decode_typed, encode_as, encoded_len_as, Answer};
+#[cfg(feature = "std")]
+pub use engine::run;
 pub(crate) use engine::to_json;
+pub use intern::name as intern_name;
 pub use json_equal::json_equal;
 pub use profile::{
     case_envelope, fact_shown, Calls, EnumVariants, Errors, Fact, Facts, FormatFacts, EnvelopeFacts,
     HandshakeFacts, IntegerWidth, MissingOptional, Output, Payload, Profile, Protocol, ProfileKind, SchemaComparison, Stated,
     StructFields, UnknownField, UnknownVariant,
 };
+#[cfg(feature = "std")]
 pub use reference::reference_cases;
 pub use seed::{check, TypeSeed};
+
+/// What `std`'s prelude has of `alloc`'s.
+#[cfg(not(feature = "std"))]
+mod prelude {
+    pub use alloc::borrow::ToOwned;
+    pub use alloc::boxed::Box;
+    pub use alloc::string::{String, ToString};
+    pub use alloc::vec::Vec;
+    pub use alloc::{format, vec};
+}
+
+#[cfg(not(feature = "std"))]
+use prelude::*;
 
 use serde::de::Error as _;
 use serde::ser::{SerializeSeq, SerializeStruct, SerializeTuple};
@@ -158,8 +188,8 @@ pub mod decimal {
 
     pub fn deserialize<'de, T, D>(d: D) -> Result<T, D::Error>
     where
-        T: std::str::FromStr,
-        T::Err: std::fmt::Display,
+        T: core::str::FromStr,
+        T::Err: core::fmt::Display,
         D: Deserializer<'de>,
     {
         String::deserialize(d)?.parse().map_err(D::Error::custom)
@@ -289,7 +319,19 @@ pub struct Support {
 
 /// What running one case against a runtime gave. `NotImplemented` is an
 /// envelope or format it doesn't ship.
+#[cfg(feature = "std")]
 pub use langsframew_runner::Outcome;
+
+/// `langsframew_runner`'s, which needs `std`.
+#[cfg(not(feature = "std"))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    Pass,
+
+    Fail(String),
+
+    NotImplemented(String),
+}
 
 /// The JSON a vectors, features, support or report file holds, as written.
 pub fn render<T: Serialize>(value: &T) -> String {

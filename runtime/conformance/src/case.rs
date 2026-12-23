@@ -7,7 +7,7 @@
 //! The files and the ops protocol hold an input as JSON; [`Input::parse`] is
 //! the one place it's read, so nothing past it looks fields up by name.
 
-use std::fmt::Write as _;
+use core::fmt::Write as _;
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -15,6 +15,8 @@ use serde_json::Value as Json;
 
 use comline_runtime::handshake::v2::Message;
 
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
 use crate::handshake2::NegotiateIn;
 use crate::{decimal, Type, Value};
 
@@ -532,7 +534,7 @@ impl SizeIn {
     /// Every witness, in the order a case asks for them: `min`, `max`, then
     /// those `between`.
     pub fn witnesses(&self) -> impl Iterator<Item = &Witness> {
-        std::iter::once(&self.witnesses.min)
+        core::iter::once(&self.witnesses.min)
             .chain(&self.witnesses.max)
             .chain(&self.witnesses.between)
     }
