@@ -1,0 +1,212 @@
+name: Claims of a target
+
+# One target's conformance claims, measured and then published (claims.yml
+# calls it for each). A workflow of its own so that a target publishes when it
+# finishes: a job that `needs` a matrix waits for all of it.
+#
+# A mismatch doesn't stop the measuring: the report names the failing cases.
+# A run that ended early wrote no report, which does stop it. Only `publish`
+# can write, and it runs none of the repository's code.
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        description: The column's name.
+        type: string
+        required: true
+      os:
+        description: The runner to measure on.
+        type: string
+        default: ubuntu-24.04
+      triple:
+        description: Rust's name for the target, when it's cross-compiled.
+        type: string
+        default: ''
+      packages:
+        description: What apt installs for it, space-separated.
+        type: string
+        default: ''
+      cc:
+        description: Its linker.
+        type: string
+        default: ''
+      runner:
+        description: The command that runs its programs.
+        type: string
+        default: ''
+      machine:
+        description: The QEMU machine that runs it, for a target with no operating system.
+        type: string
+        default: ''
+      nightly:
+        description: The toolchain that builds `core` too, for a target with no prebuilt one.
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # The test that holds reports/rust.json to the vectors, run on the target.
+  hosted:
+    name: measure
+    if: ${{ !inputs.machine }}
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ inputs.target }}
+      - name: Wasmtime
+        if: inputs.target == 'wasm32-wasip1'
+        env:
+          VERSION: v52.0.1
+          SHA256: d9ba28a44c5eef07c6ca9290264433087895a601aef48ba7ea37d92922fdca9b
+        run: |
+          name="wasmtime-$VERSION-x86_64-linux"
+          curl -fsSL -o "$RUNNER_TEMP/$name.tar.xz" \
+            "https://github.com/bytecodealliance/wasmtime/releases/download/$VERSION/$name.tar.xz"
+          echo "$SHA256  $RUNNER_TEMP/$name.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/$name.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+      - name: Cross toolchain
+        if: inputs.triple
+        env:
+          TRIPLE: ${{ inputs.triple }}
+          PACKAGES: ${{ inputs.packages }}
+          LINKER: ${{ inputs.cc }}
+          RUNNER: ${{ inputs.runner }}
+        run: |
+          rustup target add "$TRIPLE"
+          if [ -n "$PACKAGES" ]; then
+            sudo apt-get update -q
+            # shellcheck disable=SC2086 # packages are space-separated on purpose
+            sudo apt-get install -y -q --no-install-recommends $PACKAGES
+          fi
+          var="CARGO_TARGET_$(tr 'a-z-' 'A-Z_' <<<"$TRIPLE")"
+          {
+            echo "CARGO_BUILD_TARGET=$TRIPLE"
+            if [ -n "$LINKER" ]; then echo "${var}_LINKER=$LINKER"; fi
+            if [ -n "$RUNNER" ]; then echo "${var}_RUNNER=$RUNNER"; fi
+          } >> "$GITHUB_ENV"
+      - name: Conformance
+        continue-on-error: true
+        env:
+          CONFORMANCE_TARGET: ${{ inputs.target }}
+        run: |
+          CONFORMANCE_CLAIMS="$GITHUB_WORKSPACE/claims/$CONFORMANCE_TARGET.json" \
+            cargo test --locked -p comline-runtime-conformance --test conformance rust_support_is_proven
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: claims-${{ inputs.target }}
+          path: claims/${{ inputs.target }}.json
+          if-no-files-found: error
+
+  # With no operating system that test can't run: `comline-reference` built for
+  # the target answers the corpus's questions from a core QEMU emulates
+  # (runtime/reference/README.md), and the `claims` example, on the host, asks
+  # them and judges.
+  bare:
+    name: measure
+    if: ${{ inputs.machine }}
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 30
+    env:
+      TARGET: ${{ inputs.target }}
+      TRIPLE: ${{ inputs.triple }}
+      PACKAGES: ${{ inputs.packages }}
+      MACHINE: ${{ inputs.machine }}
+      NIGHTLY: ${{ inputs.nightly }}
+    steps:
+      - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ inputs.target }}
+      - name: Toolchain and QEMU
+        run: |
+          if [ -n "$NIGHTLY" ]; then
+            rustup toolchain install "$NIGHTLY" --profile minimal --component rust-src
+          else
+            rustup target add "$TRIPLE"
+          fi
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends "$PACKAGES"
+      - name: Build
+        run: |
+          set -- build --locked --release -p comline-reference --no-default-features --target "$TRIPLE"
+          if [ -n "$NIGHTLY" ]; then
+            cargo "+$NIGHTLY" "$@" -Z build-std=core,alloc
+          else
+            cargo "$@"
+          fi
+      - name: Conformance
+        timeout-minutes: 10
+        run: |
+          # shellcheck disable=SC2086 # a command and its arguments
+          cargo run --locked -p comline-runtime-conformance --example claims -- "claims/$TARGET.json" "$TARGET" \
+            $MACHINE -display none -serial none -monitor none \
+            -semihosting-config enable=on,target=native \
+            -kernel "target/$TRIPLE/release/comline-reference"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: claims-${{ inputs.target }}
+          path: claims/${{ inputs.target }}.json
+          if-no-files-found: error
+
+  # `merge`: this target's column replaces its last one, and the others stay.
+  publish:
+    name: publish
+    needs: [hosted, bare]
+    if: >-
+      ${{ !cancelled() && github.event_name != 'pull_request'
+      && (needs.hosted.result == 'success' || needs.bare.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          # This job pushes to the reports branch with the checkout's token.
+          persist-credentials: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: claims-${{ inputs.target }}
+          path: claims
+      - name: Claims report
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          mkdir -p reports
+          jq -e --arg commit "$GITHUB_SHA" --arg target "$TARGET" \
+            'if (.subjects | map(.axes.target)) == [$target] then { format: 1, commit: $commit, subjects }
+             else error("not one column, \($target)") end' \
+            "claims/$TARGET.json" > reports/rust.claims.json
+      - uses: Kinflou/langsframew/.github/actions/publish-report@9aa778fa3112c1eb844f8c9d61ae1211a06324f8 # v0.13.0
+        with:
+          reports: reports/rust.claims.json
+          readme: .github/reports-branch.md
+          merge: true
+          dry-run: ${{ github.ref != 'refs/heads/main' }}
