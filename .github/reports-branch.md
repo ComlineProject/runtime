@@ -18,8 +18,9 @@ latest verification reports of `main`, which the docs
   Observatory's `DATA.md` (`size`, `coverage`, `compile`).
 - `rust.claims.json`: the runtime's conformance claims against the
   specification's wire features, a subject per target (`x86_64-linux`,
-  `aarch64-linux`, `aarch64-macos`, `x86_64-windows`): what the vectors came
-  to on each, from `.github/workflows/reports.yml` on every push to `main`.
+  `aarch64-linux`, `aarch64-macos`, `x86_64-windows`, `s390x-linux`,
+  `powerpc-linux`, `armv5te-linux`, `i586-linux`, `wasm32-wasip1`): what the
+  vectors came to on each, the last five under emulation or cross-compiled, from `.github/workflows/reports.yml` on every push to `main`.
   Versions without a target are `runtime/conformance/reports/rust.json`,
   which was held to the vectors on `x86_64-linux`. Format: langsframew's
   claims report. Its versions before 2026-12-21 were backfilled once from that
