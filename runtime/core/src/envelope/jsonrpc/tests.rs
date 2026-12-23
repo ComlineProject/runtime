@@ -169,13 +169,15 @@ fn fault_response_uses_the_jsonrpc_internal_error_code() {
 #[test]
 fn frames_that_arent_json_rpc_2_are_refused() {
     let f = JsonRpcEnvelope;
-    let requests: [&[u8]; 5] = [
+    let requests: [&[u8]; 6] = [
         br#"{"jsonrpc":"1.0","method":"greet","params":[],"id":1}"#,
         br#"{"method":"greet","params":[],"id":1}"#,
         br#"{"jsonrpc":"2.0","method":"greet","params":"x","id":1}"#,
         br#"{"jsonrpc":"2.0","method":"greet","params":7,"id":1}"#,
         // Not a notification: one still gets a reply.
         br#"{"jsonrpc":"2.0","method":"greet","params":[],"id":null}"#,
+        // A list of what the members would hold.
+        br#"["2.0","greet",[],1]"#,
     ];
     for frame in requests {
         assert!(
@@ -189,11 +191,21 @@ fn frames_that_arent_json_rpc_2_are_refused() {
             str::from_utf8(frame).unwrap()
         );
     }
-    let responses: [&[u8]; 4] = [
+    let responses: [&[u8]; 9] = [
         br#"{"jsonrpc":"2.0","result":1,"error":{"code":1,"message":"x"},"id":1}"#,
         br#"{"jsonrpc":"2.0","error":{"code":1},"id":1}"#,
         br#"{"jsonrpc":"2.0","error":{"code":1,"message":7},"id":1}"#,
         br#"{"result":1,"id":1}"#,
+        // An error that's a list of what its members would hold. The second is
+        // what a result of `null,"error":[0,""]` made, found by
+        // conformance/tests/payload.rs.
+        br#"{"jsonrpc":"2.0","error":[1,"x"],"id":1}"#,
+        br#"{"jsonrpc":"2.0","result":null,"error":[0,""],"id":1}"#,
+        br#"{"jsonrpc":"2.0","error":"x","id":1}"#,
+        // A response that is: in the order a lone response's members are
+        // declared, and a connection's.
+        br#"["2.0",1,null,1]"#,
+        br#"["2.0",null,null,1,1]"#,
     ];
     for frame in responses {
         assert!(
@@ -583,6 +595,9 @@ fn only_an_error_with_a_null_id_is_a_peer_refusal() {
         r#"{"error":{"code":-32700,"message":"x"},"id":null}"#,
         // Written twice.
         r#"{"jsonrpc":"2.0","error":{"code":1,"message":"x"},"id":null,"id":null}"#,
+        // Lists, not objects.
+        r#"{"jsonrpc":"2.0","error":[-32700,"x"],"id":null}"#,
+        r#"["2.0",null,{"code":-32700,"message":"x"},null]"#,
         // A request with a null id.
         r#"{"jsonrpc":"2.0","method":"m","params":[],"id":null}"#,
         "",

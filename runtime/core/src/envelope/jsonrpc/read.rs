@@ -1,7 +1,15 @@
+use core::marker::PhantomData;
+
 use serde::Deserialize;
 use serde_json::value::RawValue;
 
 use crate::contract::{MethodName, Outcome};
+
+/// A `T` written as a JSON object. A derived struct is also read from a list of
+/// its members' values, and no list is a JSON-RPC 2.0 message or error.
+pub(super) struct Object<T>(pub(super) T);
+
+struct ObjectVisitor<T>(PhantomData<T>);
 
 #[derive(Deserialize)]
 pub(super) struct ErrIn<'a> {
@@ -38,6 +46,24 @@ impl serde::de::Visitor<'_> for StrVisitor {
         } else {
             Err(E::custom("unexpected string"))
         }
+    }
+}
+
+impl<'de, T: Deserialize<'de>> serde::de::Visitor<'de> for ObjectVisitor<T> {
+    type Value = T;
+
+    fn expecting(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
+        f.write_str("an object")
+    }
+
+    fn visit_map<A: serde::de::MapAccess<'de>>(self, members: A) -> Result<T, A::Error> {
+        T::deserialize(serde::de::value::MapAccessDeserializer::new(members))
+    }
+}
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        d.deserialize_map(ObjectVisitor(PhantomData)).map(Object)
     }
 }
 
@@ -84,7 +110,7 @@ pub(super) fn is_peer_refusal(frame: &[u8]) -> bool {
         #[serde(borrow, default)]
         result: Option<&'a RawValue>,
         #[serde(borrow, rename = "error")]
-        _error: ErrIn<'a>,
+        _error: Object<ErrIn<'a>>,
         #[serde(rename = "id")]
         _id: (),
     }
@@ -101,7 +127,10 @@ pub(super) fn present<'de, D: serde::Deserializer<'de>>(
 
 /// A response has its `result` or its `error`: neither is no response, which is
 /// what a request reads as, and a `result` beside an `error` must be `null`.
-pub(super) fn one_outcome(result: Option<&RawValue>, error: Option<&ErrIn<'_>>) -> Option<()> {
+pub(super) fn one_outcome(
+    result: Option<&RawValue>,
+    error: Option<&Object<ErrIn<'_>>>,
+) -> Option<()> {
     match (result, error) {
         (None, None) => None,
         (Some(result), Some(_)) => (result.get() == "null").then_some(()),
@@ -112,10 +141,10 @@ pub(super) fn one_outcome(result: Option<&RawValue>, error: Option<&ErrIn<'_>>) 
 /// A response's outcome, from its `result` or `error`.
 pub(super) fn outcome_of<'f>(
     result: Option<&'f RawValue>,
-    error: Option<ErrIn<'f>>,
+    error: Option<Object<ErrIn<'f>>>,
 ) -> Outcome<'f> {
     match error {
-        Some(e) => match u16::try_from(e.code) {
+        Some(Object(e)) => match u16::try_from(e.code) {
             Ok(id) => Outcome::Err {
                 id,
                 body: e.data.map(|d| d.get().as_bytes()).unwrap_or(b"null"),
@@ -134,13 +163,14 @@ pub(super) fn outcome_of<'f>(
     }
 }
 
-/// Reads a frame as `T`. JSON text is UTF-8 (RFC 8259 §8.1), all of it:
+/// Reads a frame as `T`, an object. JSON text is UTF-8 (RFC 8259 §8.1), all of it:
 /// serde_json checks only the strings it reads, and skips a member `T`
 /// ignores (`jsonrpc`, `error.message`, an unknown one) without looking, so
 /// the whole frame is checked first. Read from a `str`, serde_json then
 /// doesn't check its strings again.
 pub(super) fn parse<'f, T: Deserialize<'f>>(frame: &'f [u8]) -> Option<T> {
-    serde_json::from_str(core::str::from_utf8(frame).ok()?).ok()
+    let Object(message) = serde_json::from_str(core::str::from_utf8(frame).ok()?).ok()?;
+    Some(message)
 }
 
 /// The method a request names, from its `method` member, which must be a

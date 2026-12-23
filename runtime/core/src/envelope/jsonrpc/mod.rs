@@ -11,7 +11,7 @@ mod write;
 
 use read::{
     is_peer_refusal, method_of, one_outcome, outcome_of, params_of, parse, present, request_id,
-    ErrIn, Version,
+    ErrIn, Object, Version,
 };
 use write::{put_request, put_request_body, put_u64};
 #[cfg(test)]
@@ -133,7 +133,7 @@ impl Envelope for JsonRpcEnvelope {
             #[serde(borrow, default, deserialize_with = "present")]
             result: Option<&'a RawValue>,
             #[serde(borrow, default)]
-            error: Option<ErrIn<'a>>,
+            error: Option<Object<ErrIn<'a>>>,
             id: u64,
         }
         let r: RespIn = parse(frame)?;
@@ -212,7 +212,7 @@ impl ConnectionEnvelope for JsonRpcEnvelope {
             #[serde(borrow, default, deserialize_with = "present")]
             result: Option<&'a RawValue>,
             #[serde(borrow, default)]
-            error: Option<ErrIn<'a>>,
+            error: Option<Object<ErrIn<'a>>>,
         }
         let m: MessageIn = parse(frame)?;
         Some(match m.method {
