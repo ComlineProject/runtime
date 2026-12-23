@@ -527,22 +527,22 @@
     },
     "drivers/client-call": {
       "instructions": {
-        "value": 1647
+        "value": 1643
       }
     },
     "drivers/connection-call": {
       "instructions": {
-        "value": 2253
+        "value": 2248
       }
     },
     "drivers/connection-serve-one": {
       "instructions": {
-        "value": 1275
+        "value": 1277
       }
     },
     "drivers/server-serve-one": {
       "instructions": {
-        "value": 844
+        "value": 847
       }
     },
     "envelope/decode/comline.call@1/16": {
@@ -884,10 +884,90 @@
       "instructions": {
         "value": 1961
       }
+    },
+    "observers/client-call/counter": {
+      "instructions": {
+        "value": 1691
+      }
+    },
+    "observers/client-call/events": {
+      "instructions": {
+        "value": 1968
+      }
+    },
+    "observers/client-call/none": {
+      "instructions": {
+        "value": 1643
+      }
+    },
+    "observers/client-call/payload": {
+      "instructions": {
+        "value": 2042
+      }
+    },
+    "observers/connection-call/counter": {
+      "instructions": {
+        "value": 2310
+      }
+    },
+    "observers/connection-call/events": {
+      "instructions": {
+        "value": 2567
+      }
+    },
+    "observers/connection-call/none": {
+      "instructions": {
+        "value": 2289
+      }
+    },
+    "observers/connection-call/payload": {
+      "instructions": {
+        "value": 2638
+      }
+    },
+    "observers/connection-serve-one/counter": {
+      "instructions": {
+        "value": 1341
+      }
+    },
+    "observers/connection-serve-one/events": {
+      "instructions": {
+        "value": 1584
+      }
+    },
+    "observers/connection-serve-one/none": {
+      "instructions": {
+        "value": 1318
+      }
+    },
+    "observers/connection-serve-one/payload": {
+      "instructions": {
+        "value": 1657
+      }
+    },
+    "observers/server-serve-one/counter": {
+      "instructions": {
+        "value": 906
+      }
+    },
+    "observers/server-serve-one/events": {
+      "instructions": {
+        "value": 1095
+      }
+    },
+    "observers/server-serve-one/none": {
+      "instructions": {
+        "value": 847
+      }
+    },
+    "observers/server-serve-one/payload": {
+      "instructions": {
+        "value": 1166
+      }
     }
   },
-  "commit": "9686f2ed2ca6ae21fd6b3cd0a891aae6d9632377",
+  "commit": "5af72ecf8d7113104e37cd5f9622ce71187094ee",
   "format": 2,
-  "run": "https://github.com/ComlineProject/runtime/actions/runs/51289658385",
+  "run": "https://github.com/ComlineProject/runtime/actions/runs/51294874155",
   "toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)"
 }
