@@ -11,15 +11,27 @@
 //! corpus's own encoding: any vector case's `op`, `input` and `bytes` make a
 //! valid request. See README.md for the protocol.
 
+#![cfg_attr(not(feature = "std"), no_std)]
+
+extern crate alloc;
+
+#[cfg(not(feature = "std"))]
+use alloc::{
+    format,
+    string::{String, ToString},
+    vec::Vec,
+};
+#[cfg(feature = "std")]
 use std::io::{self, BufRead, Write};
 
 use serde::Deserialize;
 use serde_json::{json, Map, Value as Json};
 
 use comline_runtime::contract::{
-    ENVELOPE_CALL1, ENVELOPE_CALL2, ENVELOPE_CALL3, ENVELOPE_JSONRPC, FORMAT_JSON, FORMAT_MSGPACK,
-    FORMAT_PACKED,
+    ENVELOPE_CALL1, ENVELOPE_CALL2, ENVELOPE_CALL3, ENVELOPE_JSONRPC, FORMAT_PACKED,
 };
+#[cfg(feature = "std")]
+use comline_runtime::contract::{FORMAT_JSON, FORMAT_MSGPACK};
 use comline_runtime_conformance::{answer, check, Answer, Hex, Op, Type, Value};
 
 mod session;
@@ -54,7 +66,11 @@ pub fn ops() -> Vec<&'static str> {
         .collect()
 }
 
+#[cfg(feature = "std")]
 pub const FORMATS: &[&str] = &[FORMAT_JSON, FORMAT_MSGPACK, FORMAT_PACKED];
+/// JSON and MessagePack need `std`.
+#[cfg(not(feature = "std"))]
+pub const FORMATS: &[&str] = &[FORMAT_PACKED];
 pub const ENVELOPES: &[&str] = &[
     ENVELOPE_CALL1,
     ENVELOPE_CALL2,
@@ -71,6 +87,19 @@ pub fn handle_line(line: &str) -> String {
         Err(e) => error(Json::Null, format!("not JSON: {e}")),
     };
     reply.to_string()
+}
+
+/// Answers one line as it was read, with or without its line ending: the
+/// reply line, with its newline. A line that isn't UTF-8 gets an `error` reply.
+pub fn handle_bytes(line: &[u8]) -> String {
+    let text = line.strip_suffix(b"\n").unwrap_or(line);
+    let text = text.strip_suffix(b"\r").unwrap_or(text);
+    let mut reply = match core::str::from_utf8(text) {
+        Ok(text) => handle_line(text),
+        Err(e) => error(Json::Null, format!("not UTF-8: {e}")).to_string(),
+    };
+    reply.push('\n');
+    reply
 }
 
 /// Answers one request.
@@ -161,6 +190,7 @@ fn error(id: Json, why: String) -> Json {
 
 /// Serves requests from `input` until it ends, a reply line per request
 /// line, flushed after each. A line that isn't UTF-8 gets an `error` reply.
+#[cfg(feature = "std")]
 pub fn serve<R: BufRead, W: Write>(mut input: R, mut output: W) -> io::Result<()> {
     let mut line = Vec::new();
     loop {
@@ -168,14 +198,7 @@ pub fn serve<R: BufRead, W: Write>(mut input: R, mut output: W) -> io::Result<()
         if input.read_until(b'\n', &mut line)? == 0 {
             return Ok(());
         }
-        let text = line.strip_suffix(b"\n").unwrap_or(&line);
-        let text = text.strip_suffix(b"\r").unwrap_or(text);
-        let reply = match std::str::from_utf8(text) {
-            Ok(text) => handle_line(text),
-            Err(e) => error(Json::Null, format!("not UTF-8: {e}")).to_string(),
-        };
-        output.write_all(reply.as_bytes())?;
-        output.write_all(b"\n")?;
+        output.write_all(handle_bytes(&line).as_bytes())?;
         output.flush()?;
     }
 }

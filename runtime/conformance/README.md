@@ -100,6 +100,16 @@ test on each (`x86_64-linux`, `aarch64-linux`, `aarch64-macos`,
 `CONFORMANCE_TARGET=<target>`, which writes what the cases came to there, a
 failing one included, and publishes them all as `rust.claims.json`.
 
+With no operating system (`thumbv7em-none`, `thumbv6m-none`,
+`riscv32imc-none`) the test can't run, so
+[`examples/claims.rs`](examples/claims.rs) asks the corpus's questions of
+[`comline-reference`](../reference/README.md#on-bare-metal) on an emulated
+core, and judges the answers on the host. There the runtime has no `std`, so
+no JSON or MessagePack format: their features are `unsupported`, and an
+envelope is `partial` where one of its cases carries MessagePack params. JSON
+params are written by the harness ([`src/params.rs`](src/params.rs)), as an
+application's own format would.
+
 ## The runner as a library
 
 Other crates depend on this one by git rev

@@ -20,6 +20,24 @@ Build it at the same commit as the vectors you vendor (`VECTORS_REV`), so it
 answers the way they do. It reads requests from stdin until stdin ends, then
 exits 0.
 
+### On bare metal
+
+It also builds with no operating system, for a core QEMU emulates, and then
+QEMU's stdin and stdout are its own (by semihosting, `src/bare.rs`):
+
+```sh
+rustup target add thumbv7em-none-eabi
+cargo build --release -p comline-reference --no-default-features --target thumbv7em-none-eabi
+qemu-system-arm -M mps2-an386 -display none -serial none -monitor none \
+  -semihosting-config enable=on,target=native \
+  -kernel target/thumbv7em-none-eabi/release/comline-reference
+```
+
+Without `std` the runtime has no JSON or MessagePack format, so it answers
+`not_implemented` for them. `reports.yml` has the machine for each target, and
+[`bare/`](bare) their memory. A new target needs both, and its reset code and
+semihosting call in `src/bare.rs`.
+
 ## The protocol
 
 Newline-delimited JSON on stdin and stdout. Each line is one request object,

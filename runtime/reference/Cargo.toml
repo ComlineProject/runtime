@@ -14,8 +14,26 @@ publish = false
 name = "comline-reference"
 path = "src/main.rs"
 
+[features]
+default = ["std"]
+# Without it, for bare metal alone (src/bare.rs).
+std = [
+    "comline-runtime/std",
+    "comline-runtime-conformance/std",
+    "serde/std",
+    "serde_json/std",
+]
+
 [dependencies]
-comline-runtime = { path = "../core" }
-comline-runtime-conformance = { path = "../conformance" }
-serde = { version = "1.0.190", features = ["derive"] }
-serde_json = "1.0.108"
+comline-runtime = { path = "../core", default-features = false, features = ["jsonrpc"] }
+comline-runtime-conformance = { path = "../conformance", default-features = false }
+serde = { version = "1.0.190", default-features = false, features = ["alloc", "derive"] }
+serde_json = { version = "1.0.108", default-features = false, features = ["alloc"] }
+
+[target.'cfg(target_os = "none")'.dependencies]
+linked_list_allocator = { version = "0.10.5", default-features = false }
+
+# No atomic read-modify-write: src/bare.rs runs one core, in its privileged
+# mode, which is what this feature asks for.
+[target.'cfg(all(target_os = "none", not(target_has_atomic = "ptr")))'.dependencies]
+portable-atomic = { version = "1.15.0", default-features = false, features = ["unsafe-assume-single-core"] }

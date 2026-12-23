@@ -15,6 +15,8 @@ use comline_runtime::contract::{
 };
 
 use crate::engine::encode_with;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
 use crate::handshake2;
 use crate::{Case, Expect, Framed, Input, Op, Reply, RequestIn, ResponseIn, Value};
 

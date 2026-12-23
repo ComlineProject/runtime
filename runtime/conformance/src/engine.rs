@@ -14,16 +14,43 @@ use comline_runtime::contract::{
     Outcome as ReplyOutcome, Frame, Envelope, HandshakeFrame, RequestCall, WireFormat, FORMAT_JSON, FORMAT_MSGPACK,
     FORMAT_PACKED, ENVELOPE_CALL1, ENVELOPE_CALL2, ENVELOPE_CALL3, ENVELOPE_JSONRPC,
 };
-use comline_runtime::format::{Json, MsgPack, Packed};
+use comline_runtime::format::Packed;
+#[cfg(feature = "std")]
+use comline_runtime::format::{Json, MsgPack};
 use comline_runtime::envelope::JsonRpcEnvelope;
 
+#[cfg(not(feature = "std"))]
+use crate::params::Json;
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
+#[cfg(feature = "std")]
 use crate::runner::{judge, questions};
 use crate::profile::{official_output, official_payload};
 use crate::{
-    handshake2, hex, intern, json_equal, seed, Case, Compare, DecodeIn, Expect, Framed, Hex, Input, Op,
-    Outcome, Reply, RequestIn, ResponseIn, StreamPrefixIn, StreamSplit, StreamSplitIn, Type, TypeSeed,
+    handshake2, intern, seed, DecodeIn, Framed, Hex, Input, Op, Outcome, Reply, RequestIn, ResponseIn, StreamPrefixIn, StreamSplit, StreamSplitIn, Type, TypeSeed,
     Value, Wire,
 };
+#[cfg(feature = "std")]
+use crate::{hex, json_equal, Case, Compare, Expect};
+
+/// The formats of this build that are the runtime's own. Without `std` it has
+/// neither JSON nor MessagePack, and [`Json`] only writes the params an
+/// envelope is asked to carry.
+fn ships(format: &str) -> bool {
+    match format {
+        FORMAT_PACKED => true,
+        FORMAT_JSON | FORMAT_MSGPACK => cfg!(feature = "std"),
+        _ => false,
+    }
+}
+
+/// What a question about a `format` that isn't here gets.
+fn no_format(format: &str) -> Outcome {
+    Outcome::NotImplemented(match format {
+        FORMAT_JSON | FORMAT_MSGPACK if !ships(format) => format!("format `{format}`, which needs `std`"),
+        _ => format!("format `{format}`"),
+    })
+}
 
 /// `value` in `format`: `None` for a format this doesn't ship, or a value the
 /// format refuses.
@@ -31,6 +58,7 @@ pub fn encode_as(format: &str, value: &(impl Serialize + ?Sized)) -> Option<Vec<
     let mut out = Vec::new();
     match format {
         FORMAT_JSON => Json.encode(value, &mut out),
+        #[cfg(feature = "std")]
         FORMAT_MSGPACK => MsgPack.encode(value, &mut out),
         FORMAT_PACKED => Packed.encode(value, &mut out),
         _ => return None,
@@ -49,6 +77,7 @@ pub(crate) fn encode_with(format: &str, value: &Value) -> Option<Vec<u8>> {
 pub fn encoded_len_as(format: &str, value: &(impl Serialize + ?Sized)) -> Option<usize> {
     match format {
         FORMAT_JSON => Json.encoded_len(value),
+        #[cfg(feature = "std")]
         FORMAT_MSGPACK => MsgPack.encoded_len(value),
         FORMAT_PACKED => Packed.encoded_len(value),
         _ => return None,
@@ -65,6 +94,7 @@ macro_rules! with_params_format {
                 let $f = Json;
                 $body
             }
+            #[cfg(feature = "std")]
             FORMAT_MSGPACK => {
                 let $f = MsgPack;
                 $body
@@ -73,7 +103,7 @@ macro_rules! with_params_format {
                 let $f = Packed;
                 $body
             }
-            other => return Err(Outcome::NotImplemented(format!("format `{other}`"))),
+            other => return Err(no_format(other)),
         }
     };
 }
@@ -160,6 +190,7 @@ fn reply_of(outcome: ReplyOutcome) -> Reply {
 /// per trait the envelope frames requests through. Each must equal what
 /// [`encode`] writes. The method name is borrowed, not interned, as a
 /// binding's is.
+#[cfg(feature = "std")]
 fn encode_request_bodies(i: &RequestIn) -> Result<Vec<(&'static str, Vec<u8>)>, Outcome> {
     let mut params = Vec::new();
     with_params_format!(i.format.as_str(), |f| f.encode(&Wire(&i.params), &mut params))
@@ -296,7 +327,7 @@ pub(crate) fn encode(input: &Input) -> Result<Vec<u8>, Outcome> {
                         &Json,
                         &mut out,
                     ),
-                    other => return Err(Outcome::NotImplemented(format!("format `{other}`"))),
+                    other => return Err(no_format(other)),
                 };
                 encoded.map_err(|e| Outcome::Fail(format!("encoding failed: {e:?}")))?;
                 return Ok(out);
@@ -341,6 +372,9 @@ pub(crate) fn encode(input: &Input) -> Result<Vec<u8>, Outcome> {
             });
         }
         Input::Encode(i) => {
+            if !ships(&i.format) {
+                return Err(no_format(&i.format));
+            }
             if let Some(ty) = &i.ty {
                 seed::check(&i.value, ty).map_err(Outcome::Fail)?;
                 // An encoder refuses a value over its bounds before writing
@@ -349,7 +383,7 @@ pub(crate) fn encode(input: &Input) -> Result<Vec<u8>, Outcome> {
                     .map_err(|b| Outcome::Fail(format!("refused to encode: {b}")))?;
             }
             return encode_with(&i.format, &i.value)
-                .ok_or_else(|| Outcome::NotImplemented(format!("format `{}`", i.format)));
+                .ok_or_else(|| no_format(&i.format));
         }
         Input::Decode(_) => return Err(Outcome::Fail("`decode` cases are decode only".into())),
         Input::Size(_) => {
@@ -504,7 +538,7 @@ pub(crate) fn decode(input: &Input, bytes: &[u8]) -> Result<Option<serde_json::V
                 return Ok(None);
             };
             let params = encode_with(&i.format, &i.params)
-                .ok_or_else(|| Outcome::NotImplemented(format!("format `{}`", i.format)))?;
+                .ok_or_else(|| no_format(&i.format))?;
             let params = if request.params == params.as_slice() {
                 to_json(&i.params)
             } else {
@@ -546,7 +580,7 @@ pub(crate) fn decode(input: &Input, bytes: &[u8]) -> Result<Option<serde_json::V
                 RequestCall::Name(name) => (i.call_id, name.to_string()),
             };
             let params = encode_with(&i.format, &i.params)
-                .ok_or_else(|| Outcome::NotImplemented(format!("format `{}`", i.format)))?;
+                .ok_or_else(|| no_format(&i.format))?;
             // Decoding gives params as bytes; they stand for the input's
             // value only when they're its exact encoding.
             let params = if req.params == params.as_slice() {
@@ -660,6 +694,7 @@ pub fn answer(op: Op, input: &serde_json::Value, bytes: Option<&[u8]>) -> Answer
 
 /// Runs one case against `comline-runtime`: its questions, judged as any
 /// implementation's answers are, and then what only this crate can ask.
+#[cfg(feature = "std")]
 pub fn run(case: &Case) -> Outcome {
     let answers: Vec<Answer> = questions(case)
         .iter()
@@ -676,6 +711,7 @@ pub fn run(case: &Case) -> Outcome {
 
 /// A `size` case's witnesses are as long as `encoded_len` says, which is what
 /// a caller that sizes a buffer before encoding relies on.
+#[cfg(feature = "std")]
 fn encoded_len_matches(case: &Case) -> Result<(), Outcome> {
     let Input::Size(i) = &case.input else {
         return Ok(());
@@ -703,6 +739,7 @@ fn encoded_len_matches(case: &Case) -> Result<(), Outcome> {
 
 /// A request's frame comes out the same however it's written: a case's input
 /// through each path a caller that serialises the params itself takes.
+#[cfg(feature = "std")]
 fn request_bodies_match(case: &Case) -> Result<(), Outcome> {
     let Input::Request(Framed::Full(i)) = &case.input else {
         return Ok(());
@@ -728,10 +765,12 @@ fn request_bodies_match(case: &Case) -> Result<(), Outcome> {
 pub fn decode_typed(format: &str, ty: &Type, bytes: &[u8]) -> Result<Option<Value>, Outcome> {
     let seed = TypeSeed(ty);
     Ok(match format {
+        #[cfg(feature = "std")]
         FORMAT_JSON => Json.decode_seed(seed, bytes).ok(),
+        #[cfg(feature = "std")]
         FORMAT_MSGPACK => MsgPack.decode_seed(seed, bytes).ok(),
         FORMAT_PACKED => Packed.decode_seed(seed, bytes).ok(),
-        other => return Err(Outcome::NotImplemented(format!("format `{other}`"))),
+        other => return Err(no_format(other)),
     })
 }
 

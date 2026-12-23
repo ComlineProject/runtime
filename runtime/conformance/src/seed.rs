@@ -24,8 +24,8 @@
 //!
 //! `tests/seed_vs_derive.rs` holds it to that against real derives.
 
-use std::cell::Cell;
-use std::fmt;
+use core::cell::Cell;
+use core::fmt;
 
 use comline_runtime::bounds::{self, BoundExceeded, CharsSeed, Depth, ItemsSeed};
 
@@ -35,6 +35,8 @@ use serde::de::{
 };
 use serde::{Deserialize, Deserializer};
 
+#[cfg(not(feature = "std"))]
+use crate::prelude::*;
 use crate::{intern, Type, Value};
 
 /// Decodes the [`Value`] of a [`Type`], as a derive for that type would.
