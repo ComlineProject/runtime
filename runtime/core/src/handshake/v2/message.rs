@@ -257,10 +257,17 @@ impl Message {
     }
 }
 
-/// A list with room for `n` items, or `None` if there can't be: each may take
-/// more memory than bytes in the message, which on a small target is enough
-/// for a peer's count to ask for more than there is.
+/// A list with room for `n` items, or `None` if there can't be.
+///
+/// An item may take more memory than bytes in the message, so where `usize` is
+/// 16 bits a peer's count, though within the message, can ask for more than an
+/// allocation may be. Elsewhere that takes a message of hundreds of megabytes,
+/// and the check would cost every handshake.
+#[inline(always)]
 fn room<T>(n: usize) -> Option<Vec<T>> {
+    if usize::BITS >= u32::BITS {
+        return Some(Vec::with_capacity(n));
+    }
     let mut items = Vec::new();
     items.try_reserve_exact(n).ok()?;
     Some(items)
