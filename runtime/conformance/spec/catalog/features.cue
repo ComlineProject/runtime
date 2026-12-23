@@ -1,6 +1,7 @@
 package catalog
 
-// In the order `features.json` lists them.
+// In the order `features.json` lists them. `replaces` names the ids 0.17
+// renamed.
 features: {
 	"name-hash": {
 		title:       "name hash"
@@ -9,28 +10,34 @@ features: {
 	"handshake-1": {
 		title:       "handshake"
 		description: "the fixed 31-byte frame each side sends first: magic, version, IR hash, wire format, envelope, capabilities"
+		replaces: ["handshake"]
 	}
 	outcome: {
 		title:       "outcome"
 		description: "a response's outcome: ok with a payload, an error ordinal with its body, or a provider fault"
+		replaces: ["envelope"]
 	}
 	"envelope-call1": {
 		title:       "comline.call@1 envelope"
 		description: "Comline's own binary envelope of requests and responses"
+		replaces: ["framing-datagram"]
 	}
 	"envelope-call2": {
 		title:       "comline.call@2 envelope"
 		description: "the comline.call envelope with a request/reply kind and a protocol number, for calls in both directions and several protocols on one connection"
+		replaces: ["framing-datagram2"]
 	}
 	"envelope-call3": {
 		title:       "comline.call@3 envelope"
 		description: "the comline.call envelope that addresses a call by its protocol's and function's wire numbers, both varints (calls = by_id); replies as comline.call@2"
 		since:       "0.4"
+		replaces: ["framing-datagram3"]
 	}
 	"handshake-2": {
 		title:       "comline.handshake@2 handshake"
 		description: "the compatibility-checking handshake: its hello, answer and verdict messages, and its negotiation steps under every parameter, with every refusal reason"
 		since:       "0.4"
+		replaces: ["handshake-comline2"]
 	}
 	stream: {
 		title:       "stream framing"
@@ -39,6 +46,7 @@ features: {
 	"envelope-jsonrpc": {
 		title:       "JSON-RPC envelope"
 		description: "JSON-RPC 2.0 requests and responses, a fault as -32603"
+		replaces: ["framing-jsonrpc"]
 	}
 	"format-json": {
 		title:       "JSON wire format"

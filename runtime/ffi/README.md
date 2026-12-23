@@ -61,7 +61,32 @@ the `test-hooks` build, and `regions.test.mjs` and `bound.test.mjs`.
 
 The C and Node harnesses look under `CARGO_TARGET_DIR` (or `target`);
 `COMLINE_VECTORS`, `COMLINE_WASM` and `COMLINE_WASM_TEST_HOOKS` point Node
-elsewhere, and `VECTORS` does the same for `make`.
+elsewhere, and `VECTORS` and `RESULTS` do the same for `make`.
+
+**The claims** are what C and Node found, never written by hand. Each writes
+down what every case came to: C under `target/ffi-results`, a file per
+library, and Node in the file `COMLINE_RESULTS` names. `examples/claims.rs`
+turns those files into the C ABI's claims report, on the features of the
+specification's `protocol-core` role, native and on wasm32:
+
+```sh
+make -C runtime/ffi/tests/c static dynamic
+COMLINE_RESULTS=target/ffi-results/node.txt node --test runtime/ffi/js/test/vectors.test.mjs
+cargo run -p comline-runtime-ffi --example claims -- target/c-abi.claims.json "$(git rev-parse HEAD)" \
+  x86_64-linux=target/ffi-results/c-static.txt \
+  x86_64-linux=target/ffi-results/c-dynamic.txt \
+  wasm32=target/ffi-results/node.txt
+runtime/conformance/check.sh target/c-abi.claims.json  # needs cue
+```
+
+CI makes it on every change, and publishes `main`'s to the `reports` branch as
+`c-abi.claims.json`. Two features aren't `supported`, both by the ABI's design:
+
+- `envelope-call1` is `unsupported`: a connection speaks only the connection
+  envelopes, and the ABI refuses `comline.call@1`.
+- `stream` is `partial`: `COMLINE_MAX_FRAME_CEILING` is 4 bytes short of a
+  `u32`'s, so a connection can't be given the limit `stream/prefix-u32-max`
+  has.
 
 **Against the core, on random sequences.** Beyond the vectors, the ABI is
 run against `comline-runtime` itself: random configs and sequences (calls,
@@ -86,7 +111,7 @@ cargo +nightly fuzz run --fuzz-dir runtime/fuzz ffi_vs_core
 ## What crossing costs
 
 `runtime/ffi/bench` counts instructions (Callgrind, through
-`iai-callgrind`) of `feed`, `encode_request` and `encode_reply` per envelope
+Gungraun) of `feed`, `encode_request` and `encode_reply` per envelope
 (`comline.call@2`, `jsonrpc@1`), in message and stream mode, at the runtime
 benches' payload sizes, and of `name_hash`, `handshake_encode` and
 `handshake_check`. Each is measured twice: through its `extern "C"`
@@ -97,7 +122,7 @@ in a crossing-cost table. The benches are a package of their own so the ABI
 is built as a host links it, without this crate's `test-hooks`.
 
 ```sh
-cargo bench -p comline-runtime-ffi-bench   # needs Valgrind and iai-callgrind-runner
+cargo bench -p comline-runtime-ffi-bench   # needs Valgrind and gungraun-runner
 ```
 
 ## `comline.handshake@2`

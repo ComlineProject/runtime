@@ -3,29 +3,33 @@ name: Fuzz
 # The cargo-fuzz targets in runtime/fuzz, and the property tests (the
 # conformance crate's, and the C ABI's differential test) at a high case
 # count. A pull request runs each target for a minute, seeded from the
-# conformance vectors. The nightly run gives each target ten minutes on every
-# core of the runner (libFuzzer's fork mode, which merges what each process
-# finds into the corpus) from a corpus cached between runs, runs proptest
-# with 100000 cases, and opens an issue on a failure instead of blocking
-# anyone's pull request.
+# conformance vectors. A push to `main` and the nightly run give each target
+# ten minutes on every core of the runner (libFuzzer's fork mode, which merges
+# what each process finds into the corpus) from a corpus cached between runs,
+# run proptest with 100000 cases, and open an issue on a failure instead of
+# blocking anyone's pull request.
 # See runtime/fuzz/README.md.
 #
 # Every run writes `rust.fuzz.json` (runs, corpus, findings per target, and
 # the property tests' verdicts; format in runtime/fuzz/README.md) as an
-# artifact and to its summary, with the Observatory's shared `report-fuzz`
-# action. A run on `main` (the nightly, or a manual one) also commits it to
-# the `reports` branch, which the docs and the Observatory read, with its
-# `publish-report` action. Only the `publish` job can write, and never on a
-# pull request; other runs do a dry run of the publish.
+# artifact and to its summary, with langsframew's `report-fuzz` action. A
+# push to `main` (or a manual run) also commits it to the `reports` branch,
+# which the docs and the Observatory read, with langsframew's `publish-report`
+# action, so each version is a change to the code; the nightly doesn't. Only
+# the `publish` job can write, and never on a pull request; a pull request
+# does a dry run of the publish.
 #
 # The fuzz jobs, the report and the publish are the org's reusable fuzz
 # workflow (`fuzz` below), in the CI fuzz image. The property tests and the
 # size tests are this repository's own jobs, in the same image; the property
 # tests' verdicts reach the report as a `fuzz-stats-proptest` fragment, so the
-# `fuzz` call waits for that job (the nightly runs it; a pull request doesn't).
+# `fuzz` call waits for that job (a push and the nightly run it; a pull
+# request doesn't).
 
 on:
   pull_request:
+  push:
+    branches: [main]
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
@@ -75,7 +79,7 @@ jobs:
     permissions:
       contents: write
       issues: write
-    uses: ComlineProject/.github/.github/workflows/fuzz.yml@916ecf481bbe9d88275673390ffa2dc81299e67e # 2026-12-15
+    uses: ComlineProject/.github/.github/workflows/fuzz.yml@f7cec6b8c7c74cd48d32adc4220a3c3f29d2c2cf # 2026-12-21
     with:
       image: ghcr.io/comlineproject/ci-fuzz@sha256:d18222e3007d318c73b1df500d997222ff6dca536b4b0e89e6ab7e55fc81326a
       targets: ${{ needs.targets.outputs.list }}
@@ -122,7 +126,7 @@ jobs:
           exit $status
       - name: Record the run
         if: always()
-        uses: Kinflou/langsframew/.github/actions/report-fuzz@5cf2fc511fdbead4f7066ec6d2aebf28f0b51c00 # v0.3.1
+        uses: Kinflou/langsframew/.github/actions/report-fuzz@2637d7d2365be4631e1484ae30772f10634b81e9 # v0.7.0
         with:
           mode: proptest
           log: fuzz-out/proptest.log

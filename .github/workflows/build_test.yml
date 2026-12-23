@@ -82,6 +82,8 @@ jobs:
   # against the wasm32 build, each on the same cases. The Node tests also
   # hold the JS glue to its own rules: a trap poisons the instance (against
   # a `test-hooks` wasm32 build), one crossing per call, and `encodeBound`.
+  # What C and Node found also makes the claims report reports.yml publishes
+  # from main, so a change that breaks it fails here.
   # In the tools image, which has cbindgen (0.29.2: keep in step with
   # runtime/ffi/cbindgen.toml), make and gcc; the wasm32 target is added here.
   ffi:
@@ -130,7 +132,17 @@ jobs:
         with:
           node-version: 22
       - name: Node harness (wasm32)
+        env:
+          COMLINE_RESULTS: target/ffi-results/node.txt
         run: node --test runtime/ffi/js/test/*.test.mjs
+      - name: claims report
+        run: |
+          cargo run -p comline-runtime-ffi --example claims -- target/c-abi.claims.json "$(git rev-parse HEAD)" \
+            x86_64-linux=target/ffi-results/c-static.txt \
+            x86_64-linux=target/ffi-results/c-dynamic.txt \
+            x86_64-linux=target/ffi-results/c-sanitize.txt \
+            wasm32=target/ffi-results/node.txt
+          runtime/conformance/check.sh target/c-abi.claims.json
 
   # The `ffi` job on the other platforms (its name, required on main, stays
   # Linux's): the header, the libraries (`.dll`/`.lib` on Windows, `.dylib`

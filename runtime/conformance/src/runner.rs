@@ -5,6 +5,10 @@
 //! The conformance runner as a library: load a corpus, ask any
 //! implementation the questions its cases pose, and judge the answers.
 //!
+//! Running is langsframew's (`langsframew-runner`), which knows nothing of
+//! Comline; this module is what the wire corpus brings to it: the cases, the
+//! ops protocol's questions and answers, and the profiles' facts.
+//!
 //! An implementation is anything that answers the ops protocol's questions
 //! (see [`Implementation`]): `comline-runtime` in process ([`InProcess`]), or
 //! a process speaking the protocol on stdin and stdout ([`Lines`]), such as
@@ -32,6 +36,9 @@
 use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
 use std::path::Path;
+
+use langsframew_runner::{passed, Reply};
+pub use langsframew_runner::{run_all, Implementation, Lines, Request};
 
 use serde::Deserialize;
 use serde_json::{json, Value as Json};
@@ -201,18 +208,7 @@ pub fn prove<'a>(
         .into_iter()
         .map(|(fact, proven_by)| {
             let result = (|| {
-                let mut proving = Vec::new();
-                for id in proven_by {
-                    let c = case(id).ok_or_else(|| format!("names unknown case `{id}`"))?;
-                    match outcomes.get(id) {
-                        Some(Outcome::Pass) => proving.push(c),
-                        Some(Outcome::Fail(_)) => return Err(format!("case `{id}` failed")),
-                        Some(Outcome::NotImplemented(what)) => {
-                            return Err(format!("case `{id}` not implemented: {what}"))
-                        }
-                        None => return Err(format!("case `{id}` wasn't run")),
-                    }
-                }
+                let proving = passed(proven_by, &case, outcomes)?;
                 if matches!(fact, Fact::Protocol(_)) {
                     let elsewhere = |c: &&&Case| case_envelope(c) != Some(&profile.name);
                     if let Some(c) = proving.iter().find(elsewhere) {
@@ -242,9 +238,9 @@ pub struct Question {
     pub bytes: Option<Vec<u8>>,
 }
 
-impl Question {
+impl Request for Question {
     /// The request line's object, with `id`.
-    pub fn request(&self, id: Json) -> Json {
+    fn request(&self, id: Json) -> Json {
         let mut request = json!({ "id": id, "op": self.op, "input": self.input });
         if let Some(bytes) = &self.bytes {
             request["bytes"] = json!(Hex(bytes.clone()));
@@ -280,6 +276,12 @@ pub fn parse_reply(reply: &Json) -> Result<(Json, Answer), String> {
         return Err(format!("a reply with no answer: {reply}"));
     };
     Ok((id, answer))
+}
+
+impl Reply for Answer {
+    fn parse(reply: &Json) -> Result<(Json, Self), String> {
+        parse_reply(reply)
+    }
 }
 
 /// The questions a case poses, in order. [`judge`] takes their answers in
@@ -486,17 +488,27 @@ pub fn byte_diff(got: &[u8], want: &[u8]) -> String {
 
 // --- Implementations ---
 
-/// Something that answers the ops protocol's questions.
-pub trait Implementation {
-    /// Answers each question, in order. `Err` when the implementation
-    /// can't answer at all (it died, or replied out of protocol).
-    fn answer(&mut self, questions: &[Question]) -> Result<Vec<Answer>, String>;
+impl langsframew_runner::Case for Case {
+    type Question = Question;
+    type Answer = Answer;
+
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    fn questions(&self) -> Vec<Question> {
+        questions(self)
+    }
+
+    fn judge(&self, answers: &[Answer]) -> Outcome {
+        judge(self, answers)
+    }
 }
 
 /// `comline-runtime` itself, in process: the reference.
 pub struct InProcess;
 
-impl Implementation for InProcess {
+impl Implementation<Question, Answer> for InProcess {
     fn answer(&mut self, questions: &[Question]) -> Result<Vec<Answer>, String> {
         Ok(questions
             .iter()
@@ -505,93 +517,14 @@ impl Implementation for InProcess {
     }
 }
 
-/// An implementation over the ops protocol's lines: requests written to
-/// `input`, a reply line read from `output` for each. For a process, its
-/// stdin and stdout. Each call sends its questions as one batch line.
-pub struct Lines<W, R> {
-    pub input: W,
-    pub output: R,
-    next_id: u64,
-}
-
-impl<W: Write, R: BufRead> Lines<W, R> {
-    pub fn new(input: W, output: R) -> Self {
-        Lines {
-            input,
-            output,
-            next_id: 0,
-        }
-    }
-
-    /// Asks `version`: the reply's `version` object (`protocol`, `ops`,
-    /// `formats`, `envelopes`).
-    pub fn version(&mut self) -> Result<Json, String> {
-        let reply = self.round_trip(&json!({ "id": "version", "op": "version" }))?;
-        reply
-            .get("version")
-            .cloned()
-            .ok_or_else(|| format!("`version` got {reply}"))
-    }
-
-    fn round_trip(&mut self, request: &Json) -> Result<Json, String> {
-        let io = |e: std::io::Error| format!("the implementation's pipe: {e}");
-        writeln!(self.input, "{request}").map_err(io)?;
-        self.input.flush().map_err(io)?;
-        let mut line = String::new();
-        if self.output.read_line(&mut line).map_err(io)? == 0 {
-            return Err("the implementation closed its output".into());
-        }
-        serde_json::from_str(&line).map_err(|e| format!("a reply that isn't JSON ({e}): {line}"))
-    }
-}
-
-impl<W: Write, R: BufRead> Implementation for Lines<W, R> {
-    fn answer(&mut self, questions: &[Question]) -> Result<Vec<Answer>, String> {
-        let first = self.next_id;
-        self.next_id += questions.len() as u64;
-        let batch: Vec<Json> = questions
-            .iter()
-            .enumerate()
-            .map(|(i, q)| q.request(json!(first + i as u64)))
-            .collect();
-        let replies = self.round_trip(&Json::Array(batch))?;
-        let replies = replies
-            .as_array()
-            .ok_or_else(|| format!("a batch got {replies}"))?;
-        if replies.len() != questions.len() {
-            return Err(format!(
-                "a batch of {} got {} replies",
-                questions.len(),
-                replies.len()
-            ));
-        }
-        replies
-            .iter()
-            .enumerate()
-            .map(|(i, reply)| {
-                let (id, answer) = parse_reply(reply)?;
-                if id != json!(first + i as u64) {
-                    return Err(format!("reply {i} has id {id}"));
-                }
-                Ok(answer)
-            })
-            .collect()
-    }
-}
-
-/// Runs each case against `implementation`, one batch per case: every
-/// outcome, by case id.
-pub fn run_all(
-    cases: &[&Case],
-    implementation: &mut impl Implementation,
-) -> Result<BTreeMap<String, Outcome>, String> {
-    cases
-        .iter()
-        .map(|case| {
-            let answers = implementation.answer(&questions(case))?;
-            Ok((case.id.clone(), judge(case, &answers)))
-        })
-        .collect()
+/// Asks an implementation over [`Lines`] `version`: the reply's `version`
+/// object (`protocol`, `ops`, `formats`, `envelopes`).
+pub fn version<W: Write, R: BufRead>(lines: &mut Lines<W, R>) -> Result<Json, String> {
+    let reply = lines.round_trip(&json!({ "id": "version", "op": "version" }))?;
+    reply
+        .get("version")
+        .cloned()
+        .ok_or_else(|| format!("`version` got {reply}"))
 }
 
 #[cfg(test)]

@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Instruction-count benchmarks of the C ABI, by Callgrind through
-//! `iai-callgrind`, in pairs: each call through its `extern "C"` function
+//! Gungraun, in pairs: each call through its `extern "C"` function
 //! (the `abi` group), and the same work done on `State` and the envelopes
 //! directly (the `core` group), as a Rust host would. The difference is what
 //! crossing the boundary costs: the pointer and overlap checks, the handle,
@@ -11,10 +11,10 @@
 //! spans. CI's job summary lists it per pair.
 //!
 //! Run them with `cargo bench -p comline-runtime-ffi-bench`. They need
-//! Valgrind and `iai-callgrind-runner` at the same version as the
-//! `iai-callgrind` dev-dependency. CI gates every benchmark here as it does
+//! Valgrind and `gungraun-runner` at the same version as the `gungraun`
+//! dev-dependency. CI gates every benchmark here as it does
 //! the runtime's (`runtime/core/benches/runtime.rs`): one that grows by more
-//! than 1% fails, unless `runtime/core/benches/accepted-regressions.toml`
+//! than 1% fails, unless `runtime/core/benches/accepted-regressions.yaml`
 //! accepts the cost; see `CONTRIBUTING.md` at the repository's root.
 //!
 //! The inputs are the runtime benches' (`runtime/conformance/spec/benches/`): the
@@ -28,7 +28,7 @@
 use std::hint::black_box;
 use std::ptr;
 
-use iai_callgrind::{library_benchmark, library_benchmark_group, main};
+use gungraun::{library_benchmark, library_benchmark_group, main};
 
 use comline_runtime::connection::{Event, State};
 use comline_runtime::contract::stream::{self, Split, DEFAULT_MAX_FRAME, PREFIX_LEN};
@@ -374,11 +374,12 @@ fn abi_handshake_check_out(pair: (Vec<u8>, Vec<u8>)) -> (Vec<u8>, Vec<u8>) {
 }
 
 library_benchmark_group!(
-    name = abi;
-    benchmarks =
+    name = abi,
+    benchmarks = [
         abi_feed_call2, abi_encode_request_call2, abi_encode_reply_call2,
         abi_feed_jsonrpc1, abi_encode_request_jsonrpc1, abi_encode_reply_jsonrpc1,
-        abi_name_hash, abi_handshake_encode, abi_handshake_check, abi_handshake_check_out
+        abi_name_hash, abi_handshake_encode, abi_handshake_check, abi_handshake_check_out,
+    ]
 );
 
 // ── the same work, on the core directly ─────────────────────────────────────
@@ -592,11 +593,12 @@ fn core_handshake_check_out(pair: (Vec<u8>, Vec<u8>)) -> (Vec<u8>, Vec<u8>) {
 }
 
 library_benchmark_group!(
-    name = core;
-    benchmarks =
+    name = core,
+    benchmarks = [
         core_feed_call2, core_encode_request_call2, core_encode_reply_call2,
         core_feed_jsonrpc1, core_encode_request_jsonrpc1, core_encode_reply_jsonrpc1,
-        core_name_hash, core_handshake_encode, core_handshake_check, core_handshake_check_out
+        core_name_hash, core_handshake_encode, core_handshake_check, core_handshake_check_out,
+    ]
 );
 
-main!(library_benchmark_groups = abi, core);
+main!(library_benchmark_groups = [abi, core]);

@@ -1,8 +1,9 @@
 #!/bin/sh
 # Generates gen/*.schema.json (and benches/bench.schema.json, which ships with
 # the benches so a vendored copy of them is whole) from the specs, and
-# features.json, catalog/gen/catalog.json and rust/src/catalog.rs from the
-# catalog, and compiler/cases/*.json from compiler/src, and vets every corpus
+# features.json, codegen.json, catalog/gen/catalog.json and
+# rust/src/catalog.rs from the catalog, and compiler/cases/*.json from
+# compiler/src, and vets every corpus
 # file against them (and, with jq, holds the size rules to their vectors and the
 # compiler cases to what their schema can't say). `--check` fails instead of
 # writing when a generated file is stale.
@@ -59,6 +60,7 @@ export_json() { # <expression> <path>
 
 cue vet -c ../catalog || failed=1
 export_json features_json ../features.json
+export_json codegen_json ../codegen.json
 export_json catalog ../catalog/gen/catalog.json
 
 # The catalog as Rust data, for the comline-catalog crate (rust/), with the
@@ -148,7 +150,7 @@ done
 
 # Not the schema the benches ship with.
 vet Bench $(ls ../benches/*.json | grep -v '/bench\.schema\.json$')
-vet Features ../features.json
+vet Features ../features.json ../codegen.json
 vet Profile ../profiles/*.json
 vet Vectors ../vectors/*.json
 vet CompilerCases ../compiler/cases/*.json
@@ -183,7 +185,7 @@ through() { # <schema path> <file>...
 # Not `formats.json` and the `format-*` vectors: CUE's importer misreads a
 # nested `option` in these schemas, which standard validators read correctly.
 through ../benches/bench.schema.json ../benches/connection.json ../benches/envelopes.json ../benches/handshake.json
-through gen/features.schema.json ../features.json
+through gen/features.schema.json ../features.json ../codegen.json
 through gen/profile.schema.json ../profiles/*.json
 through gen/compiler.schema.json ../compiler/cases/*.json
 through gen/vectors.schema.json ../vectors/outcome.json ../vectors/envelope-*.json ../vectors/handshake*.json \

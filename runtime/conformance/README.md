@@ -27,7 +27,8 @@ too, from a dev-dependency (`runtime/core/tests/catalog.rs`).
 
 What stays here is the Rust runtime's own: [`support/rust.json`](support/rust.json)
 and [`reports/rust.json`](reports/rust.json). [`check.sh`](check.sh) vets them
-against the vendored specs.
+against the vendored specs, and any claims report it's given, such as
+[the C ABI's](../ffi/README.md#proving-the-boundary).
 
 ## Where the vectors come from
 
@@ -87,8 +88,11 @@ specification's vectors, fixed there, unless the encoder is what's wrong.
 Rust's claims are in [`support/rust.json`](support/rust.json), held to the
 vectors by the specification's rules. `rust_support_is_proven` writes
 [`reports/rust.json`](reports/rust.json): the claims, with the cases that
-prove each. The report is drift-checked like the vectors, and the docs'
-language reference is rendered from it.
+prove each and the level their evidence reached (`passes` when every case of
+a supported feature does), as a langsframew claims report written with
+`langsframew-runner`'s `claims`. The report is drift-checked like the
+vectors; the Observatory reads it, and the docs' language reference is
+rendered from it.
 
 ## The runner as a library
 
