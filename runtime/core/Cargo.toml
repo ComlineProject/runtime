@@ -13,7 +13,8 @@ default = ["std"]
 # the `serve` loop. `jsonrpc` adds the JSON-RPC envelope (`envelope`), which
 # needs `alloc` and no `std`. `std` adds the JSON and MessagePack formats and
 # the in-memory and TCP transports.
-alloc = ["serde/alloc"]
+# (`portable-atomic` is for the targets named below, and nothing elsewhere.)
+alloc = ["serde/alloc", "dep:portable-atomic"]
 jsonrpc = ["alloc", "dep:serde_json"]
 std = [
     "alloc",
@@ -55,6 +56,13 @@ futures-util = { version = "0.3.31", optional = true, default-features = false, 
 bytes = { version = "1.10.0", optional = true }
 tokio = { version = "1.47.0", optional = true, features = ["net", "time"] }
 tokio-util = { version = "0.7.16", optional = true, features = ["codec"] }
+
+# `next_connection_id` on a target without atomic read-modify-write (Cortex-M0,
+# RISC-V without the A extension). `require-cas`: how to do one there is the
+# application's to choose, by turning on `portable-atomic`'s `critical-section`
+# or `unsafe-assume-single-core`, so without either the build says so.
+[target.'cfg(not(target_has_atomic = "ptr"))'.dependencies]
+portable-atomic = { version = "1.15.0", optional = true, default-features = false, features = ["require-cas"] }
 
 
 [dev-dependencies]
