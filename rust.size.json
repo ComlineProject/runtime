@@ -13,8 +13,8 @@
       "gzip_bytes": 101039
     }
   },
-  "commit": "8376807e07cfc851020848b798d65f09a9104dfe",
+  "commit": "9686f2ed2ca6ae21fd6b3cd0a891aae6d9632377",
   "format": 1,
-  "run": "https://github.com/ComlineProject/runtime/actions/runs/51143545002",
+  "run": "https://github.com/ComlineProject/runtime/actions/runs/51289658490",
   "toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)"
 }
