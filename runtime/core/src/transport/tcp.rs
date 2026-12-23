@@ -158,11 +158,13 @@ impl Transport for Tcp {
     fn send(&mut self, frame: &[u8]) -> Result<(), RuntimeError> {
         self.open(TransportOp::Send)?;
         let mut prefix = [0u8; PREFIX_LEN];
+
         stream::put_prefix(
             frame.len(),
             self.max_frame,
             &mut crate::contract::SliceBuf::new(&mut prefix),
         )?;
+
         // One write, not two: a second small write waits on the first's
         // acknowledgement under Nagle, which the peer delays.
         write_all_vectored(
@@ -178,6 +180,7 @@ impl Transport for Tcp {
 
     fn recv(&mut self, buf: &mut Vec<u8>) -> Result<(), RuntimeError> {
         self.open(TransportOp::Recv)?;
+
         if self.recv_within(buf)? {
             Ok(())
         } else {
@@ -198,8 +201,10 @@ impl Transport for Tcp {
             self.os_error = e.raw_os_error();
             RuntimeError::io(TransportOp::Recv, &e)
         })?;
+
         let outcome = self.recv_within(buf);
         let _ = self.stream.set_read_timeout(None);
+
         outcome
     }
 
@@ -239,6 +244,7 @@ impl Tcp {
             // The body a timeout interrupted.
             core::mem::swap(buf, &mut self.partial);
         }
+
         while self.got - PREFIX_LEN < buf.len() {
             match read(
                 &mut self.stream,
@@ -252,7 +258,9 @@ impl Tcp {
                 }
             }
         }
+
         self.got = 0;
+
         Ok(true)
     }
 }
@@ -284,6 +292,7 @@ fn read(
 /// `Write::write_all_vectored`, which isn't stable yet.
 fn write_all_vectored(stream: &mut TcpStream, mut bufs: &mut [IoSlice<'_>]) -> io::Result<()> {
     IoSlice::advance_slices(&mut bufs, 0);
+
     while !bufs.is_empty() {
         match stream.write_vectored(bufs) {
             Ok(0) => return Err(ErrorKind::WriteZero.into()),
@@ -292,5 +301,6 @@ fn write_all_vectored(stream: &mut TcpStream, mut bufs: &mut [IoSlice<'_>]) -> i
             Err(e) => return Err(e),
         }
     }
+
     Ok(())
 }

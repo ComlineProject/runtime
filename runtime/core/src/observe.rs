@@ -83,6 +83,7 @@ pub enum Observation<'a> {
         len: usize,
         bytes: Option<&'a [u8]>,
     },
+
     /// The transport failed. `os_error` is the operating system's error
     /// number behind it, when the transport has one
     /// ([`Transport::os_error`](crate::transport::Transport::os_error)).
@@ -90,11 +91,14 @@ pub enum Observation<'a> {
         error: RuntimeError,
         os_error: Option<i32>,
     },
+
     /// The peer closed the transport: what a serve loop stops on.
     Closed,
+
     /// This side starts framing a call. The [`CallSent`](Self::CallSent)
     /// or [`CallFailed`](Self::CallFailed) after it ends it.
     Encoding,
+
     /// A call was framed and is about to be sent: `len` is its frame's.
     /// `protocol` is `None` on a driver whose envelope names none
     /// ([`Client`](crate::client::Client)).
@@ -105,11 +109,13 @@ pub enum Observation<'a> {
         one_way: bool,
         len: usize,
     },
+
     /// The reply to `request_id` arrived.
     ReplyReceived {
         request_id: u64,
         outcome: OutcomeKind,
     },
+
     /// A call this side made ended without a reply: it didn't encode, was
     /// too large to send, timed out, or the transport or the reply failed.
     /// `request_id` is `None` when the call never got one.
@@ -117,6 +123,7 @@ pub enum Observation<'a> {
         request_id: Option<u64>,
         error: RuntimeError,
     },
+
     /// The peer's request arrived, for `call` of `protocol`, provided here or
     /// not ([`Recovery::UnknownCall`] follows if not). `protocol` is `None` on
     /// a driver whose envelope names none ([`Server`](crate::serve::Server)),
@@ -126,6 +133,7 @@ pub enum Observation<'a> {
         protocol: Option<ProtocolNumber>,
         call: Option<u16>,
     },
+
     /// This side is done with the request `request_id`, and answers it with
     /// `outcome`: [`OutcomeKind::None`] for a one-way call. A reply, if any,
     /// follows as a [`Frame`](Self::Frame).
@@ -133,11 +141,14 @@ pub enum Observation<'a> {
         request_id: u64,
         outcome: OutcomeKind,
     },
+
     /// Something went wrong that the driver recovered from without telling
     /// anyone else.
     Recovered { request_id: u64, recovery: Recovery },
+
     /// A reply to a call nobody waits on any more (it timed out), dropped.
     StaleReply,
+
     /// A frame that couldn't be read: not the envelope's, or the peer
     /// saying it couldn't read this side's ([`RuntimeError::PeerRefused`]).
     FrameRefused { error: RuntimeError },
@@ -152,13 +163,16 @@ pub enum Recovery {
     /// [`Reply::dropped`]). The caller hears a fault, or nothing if the call
     /// was one-way.
     ParamsRefused(RuntimeError),
+
     /// The dispatcher returned the error `0`: from a generated one, the
     /// handler ran, and what it answered didn't encode. The caller hears a
     /// fault.
     HandlerFailed(RuntimeError),
+
     /// This side provides no such protocol or call: the caller hears a
     /// fault.
     UnknownCall,
+
     /// The reply, `len` bytes, was over the transport's limit: a fault was
     /// sent instead.
     ReplyTooLarge { len: usize },
@@ -173,17 +187,23 @@ pub struct Counter {
     pub frames_received: u64,
     pub bytes_sent: u64,
     pub bytes_received: u64,
+
     /// Calls this side sent, one-way ones included.
     pub calls: u64,
+
     /// Replies to them received.
     pub replies: u64,
+
     /// Calls that ended without a reply.
     pub calls_failed: u64,
+
     /// Requests from the peer.
     pub requests: u64,
+
     /// Failures recovered from: refused params, failed handlers, unknown
     /// calls, replies too large to send.
     pub recovered: u64,
+
     /// Frames that couldn't be read, and stale replies dropped.
     pub refused: u64,
     pub transport_failures: u64,
@@ -251,11 +271,7 @@ pub(crate) fn settle(
 /// `frame`, for an observer that takes payloads.
 #[inline(always)]
 pub(crate) fn payload<O: Observer>(frame: &[u8]) -> Option<&[u8]> {
-    if O::PAYLOAD {
-        Some(frame)
-    } else {
-        None
-    }
+    if O::PAYLOAD { Some(frame) } else { None }
 }
 
 /// A frame observation.
