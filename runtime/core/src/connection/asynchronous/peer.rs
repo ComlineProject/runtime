@@ -55,45 +55,61 @@ impl From<Outcome<'_>> for OwnedOutcome {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
     outcome: OutcomeKind,
+    error: Option<RuntimeError>,
     body: Vec<u8>,
 }
 
 impl Answer {
+    fn new(outcome: OutcomeKind, error: Option<RuntimeError>, body: Vec<u8>) -> Self {
+        Self {
+            outcome,
+            error,
+            body,
+        }
+    }
+
     /// A success: `payload` is the serialised return value.
     pub fn ok(payload: Vec<u8>) -> Self {
-        Self {
-            outcome: OutcomeKind::Ok,
-            body: payload,
-        }
+        Self::new(OutcomeKind::Ok, None, payload)
     }
 
     /// A raised schema error: `body` is the serialised error struct, `id`
     /// its ordinal.
     pub fn err(id: u16, body: Vec<u8>) -> Self {
-        Self {
-            outcome: OutcomeKind::Err(id),
-            body,
-        }
+        Self::new(OutcomeKind::Err(id), None, body)
     }
 
     /// A failure the schema doesn't describe.
     pub fn fault() -> Self {
-        Self {
-            outcome: OutcomeKind::Fault,
-            body: Vec::new(),
-        }
+        Self::new(OutcomeKind::Fault, None, Vec::new())
+    }
+
+    /// The call failed before its handler ran, for `error`: its params
+    /// didn't decode, say. The caller hears a [`fault`](Self::fault), and
+    /// `error` stays on this side, as
+    /// [`Reply::failed`](crate::contract::Reply::failed).
+    pub fn failed(error: RuntimeError) -> Self {
+        Self::new(OutcomeKind::Fault, Some(error), Vec::new())
     }
 
     /// A one-way call's: nothing is sent back.
     pub fn none() -> Self {
-        Self {
-            outcome: OutcomeKind::None,
-            body: Vec::new(),
-        }
+        Self::new(OutcomeKind::None, None, Vec::new())
+    }
+
+    /// [`failed`](Self::failed), for a one-way call: nothing is sent back.
+    pub fn dropped(error: RuntimeError) -> Self {
+        Self::new(OutcomeKind::None, Some(error), Vec::new())
     }
 
     pub fn outcome(&self) -> OutcomeKind {
         self.outcome
+    }
+
+    /// Why the call [`failed`](Self::failed) or was
+    /// [`dropped`](Self::dropped), if it was.
+    pub fn error(&self) -> Option<RuntimeError> {
+        self.error
     }
 
     pub(super) fn to_outcome(&self) -> Option<Outcome<'_>> {

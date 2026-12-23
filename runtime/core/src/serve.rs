@@ -151,53 +151,40 @@ impl<D: Dispatch, W: WireFormat, F: Envelope, O: Observer> Server<D, W, F, O> {
         );
 
         self.body.clear();
-        let dispatched = {
-            let mut reply = Reply::new(&mut self.body);
-            match idx {
-                Some(idx) => self
-                    .dispatch
-                    .dispatch(Kind::Id(idx), req.params, &self.format, &mut reply)
-                    .map(|()| reply.outcome()),
-                None => Err(RuntimeError::UnknownCall),
-            }
-        };
-
-        // A dispatcher error is a failure of *this call* — an unknown ordinal,
-        // params that would not decode — not of the connection. Answering it
-        // with a fault keeps the caller from waiting out its timeout for a
-        // reply that was never coming, and keeps the loop alive for the next
-        // call. (Before this, the `?` here unwound out of `serve`, so one
-        // malformed frame took the server down and the caller hung.)
+        // An error the dispatcher returns fails *this call*, not the
+        // connection: a fault answers it, so the caller doesn't wait out its
+        // timeout for a reply that was never coming, and the loop goes on to
+        // the next call.
         //
-        // What this cannot see is the call's arity: a *one-way* call whose
-        // params fail to decode errors here too, and its caller is not reading
-        // a response, so a fault frame it never consumes would sit in front of
-        // the next one. The dispatcher is the layer that knows — a generated
-        // one records `reply.fault()` itself for a request/response call and
-        // stays silent for a one-way one, which leaves only `UnknownCall` to
-        // reach this fallback. An unknown call already means the two ends
-        // disagree about the schema, which is what the connection `Handshake`
-        // exists to catch up front.
-        let outcome = match dispatched {
-            Ok(outcome) => outcome,
-            Err(error) => {
-                // A dispatcher answers a call id it doesn't have with
-                // `UnknownCall` too.
-                let recovery = match error {
-                    RuntimeError::UnknownCall => Recovery::UnknownCall,
-                    error => Recovery::HandlerFailed(error),
-                };
-                observe::emit(
-                    &mut self.observer,
-                    self.id,
-                    Observation::Recovered {
-                        request_id,
-                        recovery,
-                    },
-                );
-                OutcomeKind::Fault
-            }
+        // What this can't see is the call's arity: a *one-way* call that
+        // errors here is answered too, and its caller reads that fault as the
+        // reply to its next call. The dispatcher is the layer that knows. A
+        // generated one records `reply.failed(error)` for a request/response
+        // call and `reply.dropped(error)` for a one-way one, which leaves an
+        // unknown call and an answer that doesn't encode to be errors. An
+        // unknown call already means the two ends disagree about the schema,
+        // which is what the connection `Handshake` exists to catch up front.
+        let (outcome, recovery) = {
+            let mut reply = Reply::new(&mut self.body);
+            let dispatched = match idx {
+                Some(idx) => {
+                    self.dispatch
+                        .dispatch(Kind::Id(idx), req.params, &self.format, &mut reply)
+                }
+                None => Err(RuntimeError::UnknownCall),
+            };
+            observe::settle(dispatched, &reply)
         };
+        if let Some(recovery) = recovery {
+            observe::emit(
+                &mut self.observer,
+                self.id,
+                Observation::Recovered {
+                    request_id,
+                    recovery,
+                },
+            );
+        }
         observe::emit(
             &mut self.observer,
             self.id,

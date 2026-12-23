@@ -605,7 +605,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W,
                 call: target.map(|(.., index)| index),
             },
         );
-        let outcome = {
+        let (outcome, recovery) = {
             let mut reply = Reply::new(&mut body);
             let dispatched = match target {
                 Some((_, provider, index)) => {
@@ -613,36 +613,25 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W,
                         link: self,
                         providers,
                     };
-                    provider
-                        .dispatch(Kind::Id(index), request.params, &mut reply, &mut handle)
-                        .map(|()| reply.outcome())
+                    provider.dispatch(Kind::Id(index), request.params, &mut reply, &mut handle)
                 }
                 // A protocol or call this side doesn't provide: the caller
                 // hears a fault, as for an unknown call (see
                 // `Server::serve_one`).
                 None => Err(RuntimeError::UnknownCall),
             };
-            match dispatched {
-                Ok(outcome) => outcome,
-                Err(error) => {
-                    // A dispatcher answers a call id it doesn't have with
-                    // `UnknownCall` too.
-                    let recovery = match error {
-                        RuntimeError::UnknownCall => Recovery::UnknownCall,
-                        error => Recovery::HandlerFailed(error),
-                    };
-                    observe::emit(
-                        &mut self.observer,
-                        self.id,
-                        Observation::Recovered {
-                            request_id: request.request_id,
-                            recovery,
-                        },
-                    );
-                    OutcomeKind::Fault
-                }
-            }
+            observe::settle(dispatched, &reply)
         };
+        if let Some(recovery) = recovery {
+            observe::emit(
+                &mut self.observer,
+                self.id,
+                Observation::Recovered {
+                    request_id: request.request_id,
+                    recovery,
+                },
+            );
+        }
         observe::emit(
             &mut self.observer,
             self.id,

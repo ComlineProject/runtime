@@ -9,20 +9,22 @@ use std::time::Duration;
 use comline_runtime::client::Client;
 use comline_runtime::connection::Connection;
 use comline_runtime::contract::{
-    Call, Call1Envelope, Call2Envelope, ConnectionId, Dispatch, HandshakeCause, Kind, Outcome,
-    OutcomeKind, Peer, Reply, RuntimeError, WireFormat,
+    Call, Call1Envelope, Call2Envelope, ConnectionEnvelope, ConnectionId, Dispatch, HandshakeCause,
+    Kind, Outcome, OutcomeKind, Peer, Reply, RuntimeError, WireFormat,
 };
-use comline_runtime::format::Packed;
+use comline_runtime::envelope::JsonRpcEnvelope;
+use comline_runtime::format::{Json, Packed};
 use comline_runtime::handshake::Handshake1;
 use comline_runtime::observe::{Counter, Direction, Observation, Observer, Recovery};
 use comline_runtime::serve::Server;
 use comline_runtime::transport::{duplex, InMemory, Transport};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
 // protocol Echo {                     // #0
 //     function echo(n: u32) -> u32;
 //     function big() -> bytes;        // a reply larger than a small frame limit
 //     function ping(n: u32);          // one-way
+//     function broken() -> bytes;     // an answer that doesn't encode
 // }
 // protocol Relay {                    // #1
 //     function relay(n: u32) -> u32;  // calls Echo::echo back
@@ -30,13 +32,14 @@ use serde::{Deserialize, Serialize};
 
 const ECHO: u16 = 0;
 const RELAY: u16 = 1;
-const ECHO_CALLS: &[&str] = &["echo", "big", "ping"];
+const ECHO_CALLS: &[&str] = &["echo", "big", "ping", "broken"];
 const RELAY_CALLS: &[&str] = &["relay"];
 const IR_HASH: u64 = 0x1234;
 
 const CALL_ECHO: Call = Call::new(0, "echo");
 const CALL_BIG: Call = Call::new(1, "big");
 const CALL_PING: Call = Call::new(2, "ping");
+const CALL_BROKEN: Call = Call::new(3, "broken");
 
 #[derive(Serialize, Deserialize)]
 struct Number {
@@ -51,6 +54,17 @@ struct Text {
 
 const NOT_A_NUMBER: Text = Text { n: "no" };
 
+struct Unencodable;
+
+impl Serialize for Unencodable {
+    fn serialize<S: Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+        Err(serde::ser::Error::custom("never encodes"))
+    }
+}
+
+/// `Echo`, shaped as a generated dispatcher: params that don't decode are
+/// `failed`, or `dropped` when the call is one-way, and an answer that
+/// doesn't encode is returned as the error.
 struct EchoDispatcher;
 
 impl Dispatch for EchoDispatcher {
@@ -67,9 +81,21 @@ impl Dispatch for EchoDispatcher {
     ) -> Result<(), RuntimeError> {
         let mut body = Vec::new();
         match call.resolve(ECHO_CALLS).ok_or(RuntimeError::UnknownCall)? {
-            0 => format.encode(&format.decode::<Number>(params)?.n, &mut body)?,
+            0 => match format.decode::<Number>(params) {
+                Ok(params) => format.encode(&params.n, &mut body)?,
+                Err(error) => {
+                    reply.failed(error);
+                    return Ok(());
+                }
+            },
             1 => body.resize(256, 7),
-            _ => return Ok(()),
+            2 => {
+                if let Err(error) = format.decode::<Number>(params) {
+                    reply.dropped(error);
+                }
+                return Ok(());
+            }
+            _ => format.encode(&Unencodable, &mut body)?,
         }
         reply.ok(&body);
         Ok(())
@@ -247,6 +273,19 @@ fn record_echo(transport: InMemory) -> Vec<Record> {
     std::mem::take(&mut server.observer_mut().records)
 }
 
+/// [`record_echo`] on a `Connection`, with `format` and `F`.
+fn record_echo_on_a_connection<W: WireFormat, F: ConnectionEnvelope>(
+    transport: InMemory,
+    format: W,
+) -> Vec<Record> {
+    let mut conn = Connection::builder(transport, format, F::default())
+        .observer(Recording::<false>::default())
+        .unverified();
+    conn.provide(ECHO, EchoDispatcher).unwrap();
+    conn.serve().unwrap();
+    std::mem::take(&mut conn.observer_mut().records)
+}
+
 #[test]
 fn a_call_is_observed_in_order_on_both_ends() {
     let (dialler, acceptor) = duplex();
@@ -407,15 +446,16 @@ fn a_borrowed_observer_stays_with_the_caller() {
     assert_eq!(counter.frames_sent, 2);
 }
 
-/// An unknown call, a reply over the limit and params that don't decode: each
-/// is answered with a fault, and observed as what it was.
+/// An unknown call, a reply over the limit, params that don't decode and an
+/// answer that doesn't encode: each is answered with a fault, and observed
+/// as what it was.
 #[test]
 fn the_server_reports_what_it_recovers_from() {
     let (client_end, server_end) = duplex();
     let server = thread::spawn(move || record_echo(server_end.with_max_frame(64)));
 
     let mut client = Client::new_unverified(client_end, Packed);
-    for call in [Call::new(9, "nine"), CALL_BIG, CALL_ECHO] {
+    for call in [Call::new(9, "nine"), CALL_BIG, CALL_ECHO, CALL_BROKEN] {
         let (outcome, _) = client.call(call, &NOT_A_NUMBER).unwrap();
         assert_eq!(outcome, Outcome::Fault);
     }
@@ -429,7 +469,8 @@ fn the_server_reports_what_it_recovers_from() {
             [
                 (0, Recovery::UnknownCall),
                 (1, Recovery::ReplyTooLarge { len: 65.. }),
-                (2, Recovery::HandlerFailed(RuntimeError::Decode { .. })),
+                (2, Recovery::ParamsRefused(RuntimeError::Decode { .. })),
+                (3, Recovery::HandlerFailed(RuntimeError::Encode { .. })),
             ]
         ),
         "{records:#?}"
@@ -441,6 +482,108 @@ fn the_server_reports_what_it_recovers_from() {
     }));
     assert!(records.contains(&Record::Handled(1, OutcomeKind::Ok)));
     assert_eq!(records.last(), Some(&Record::Closed));
+}
+
+/// The same on a connection, for a protocol it doesn't provide.
+#[test]
+fn a_connection_reports_what_it_recovers_from() {
+    let (dialler, acceptor) = duplex();
+    let server = thread::spawn(move || {
+        record_echo_on_a_connection::<_, Call2Envelope>(acceptor.with_max_frame(64), Packed)
+    });
+    let mut conn = Connection::new_unverified(dialler, Packed);
+    for (protocol, call) in [
+        (7, Call::new(3, "three")),
+        (ECHO, CALL_BIG),
+        (ECHO, CALL_ECHO),
+        (ECHO, CALL_BROKEN),
+    ] {
+        let (outcome, _) = conn.call(protocol, call, &NOT_A_NUMBER).unwrap();
+        assert_eq!(outcome, Outcome::Fault);
+    }
+    drop(conn);
+
+    let records = server.join().unwrap();
+    let recovered = recovered(&records);
+    assert!(
+        matches!(
+            recovered[..],
+            [
+                (0, Recovery::UnknownCall),
+                (1, Recovery::ReplyTooLarge { len: 65.. }),
+                (2, Recovery::ParamsRefused(RuntimeError::Decode { .. })),
+                (3, Recovery::HandlerFailed(RuntimeError::Encode { .. })),
+            ]
+        ),
+        "{records:#?}"
+    );
+}
+
+/// What the called side observed of a one-way call and a call with params
+/// that don't decode, then a call that's fine: both refusals, and a frame
+/// back for each call but the one-way one.
+fn assert_refusals(records: &[Record]) {
+    let served: Vec<_> = records
+        .iter()
+        .filter_map(|r| match r {
+            Record::Recovered(_, recovery) => Some(Err(*recovery)),
+            Record::Handled(_, outcome) => Some(Ok(*outcome)),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        matches!(
+            served[..],
+            [
+                Err(Recovery::ParamsRefused(RuntimeError::Decode { .. })),
+                Ok(OutcomeKind::None),
+                Err(Recovery::ParamsRefused(RuntimeError::Decode { .. })),
+                Ok(OutcomeKind::Fault),
+                Ok(OutcomeKind::Ok),
+            ]
+        ),
+        "{records:#?}"
+    );
+    let sent = records
+        .iter()
+        .filter(|r| matches!(r, Record::Frame(Direction::Sent, ..)));
+    assert_eq!(sent.count(), 2);
+}
+
+/// A one-way call that can't run is dropped, not answered: a client would
+/// take the answer for its next call's.
+#[test]
+fn a_refused_one_way_call_is_observed_and_not_answered() {
+    let (client_end, server_end) = duplex();
+    let server = thread::spawn(move || record_echo(server_end));
+    let mut client = Client::new_unverified(client_end, Packed);
+    client.notify(CALL_PING, &NOT_A_NUMBER).unwrap();
+    let (outcome, _) = client.call(CALL_ECHO, &NOT_A_NUMBER).unwrap();
+    assert_eq!(outcome, Outcome::Fault);
+    let echoed = number(client.call(CALL_ECHO, &Number { n: 41 }).unwrap());
+    assert_eq!(echoed, 41);
+    drop(client);
+    assert_refusals(&server.join().unwrap());
+
+    fn on_a_connection<W, F>(format: W)
+    where
+        W: WireFormat + Clone + Send + 'static,
+        F: ConnectionEnvelope,
+    {
+        let (dialler, acceptor) = duplex();
+        let theirs = format.clone();
+        let server = thread::spawn(move || record_echo_on_a_connection::<_, F>(acceptor, theirs));
+        let mut conn = Connection::with_envelope_unverified(dialler, format, F::default());
+        conn.notify(ECHO, CALL_PING, &NOT_A_NUMBER).unwrap();
+        let (outcome, _) = conn.call(ECHO, CALL_ECHO, &NOT_A_NUMBER).unwrap();
+        assert_eq!(outcome, Outcome::Fault);
+        let echoed = number(conn.call(ECHO, CALL_ECHO, &Number { n: 41 }).unwrap());
+        assert_eq!(echoed, 41);
+        drop(conn);
+        assert_refusals(&server.join().unwrap());
+    }
+    on_a_connection::<_, Call2Envelope>(Packed);
+    on_a_connection::<_, JsonRpcEnvelope>(Json);
 }
 
 #[test]

@@ -31,7 +31,7 @@
 //! [`Client::builder`]: crate::client::Client::builder
 //! [`Server::observed`]: crate::serve::Server::observed
 
-use crate::contract::{ConnectionId, OutcomeKind, ProtocolNumber, RuntimeError};
+use crate::contract::{ConnectionId, OutcomeKind, ProtocolNumber, Reply, RuntimeError};
 
 /// What watches a connection. See the [module docs](self).
 pub trait Observer {
@@ -124,9 +124,9 @@ pub enum Observation<'a> {
         protocol: Option<ProtocolNumber>,
         call: Option<u16>,
     },
-    /// The handler for `request_id` returned, with what it answered:
-    /// [`OutcomeKind::None`] for a one-way call. A reply, if any, follows as
-    /// a [`Frame`](Self::Frame).
+    /// This side is done with the request `request_id`, and answers it with
+    /// `outcome`: [`OutcomeKind::None`] for a one-way call. A reply, if any,
+    /// follows as a [`Frame`](Self::Frame).
     Handled {
         request_id: u64,
         outcome: OutcomeKind,
@@ -145,8 +145,14 @@ pub enum Observation<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Recovery {
-    /// The handler failed, with `0` (its params didn't decode, say): the
-    /// caller hears a fault.
+    /// The call failed before its handler ran, for `0`: its params didn't
+    /// decode, or failed their checks ([`Reply::failed`],
+    /// [`Reply::dropped`]). The caller hears a fault, or nothing if the call
+    /// was one-way.
+    ParamsRefused(RuntimeError),
+    /// The dispatcher returned the error `0`: from a generated one, the
+    /// handler ran, and what it answered didn't encode. The caller hears a
+    /// fault.
     HandlerFailed(RuntimeError),
     /// This side provides no such protocol or call: the caller hears a
     /// fault.
@@ -173,8 +179,8 @@ pub struct Counter {
     pub calls_failed: u64,
     /// Requests from the peer.
     pub requests: u64,
-    /// Failures recovered from: failed handlers, unknown calls, replies too
-    /// large to send.
+    /// Failures recovered from: refused params, failed handlers, unknown
+    /// calls, replies too large to send.
     pub recovered: u64,
     /// Frames that couldn't be read, and stale replies dropped.
     pub refused: u64,
@@ -222,6 +228,21 @@ pub(crate) fn emit<O: Observer>(
 ) {
     if O::EVENTS {
         observer.observe(connection, &observation);
+    }
+}
+
+/// What a call comes to once its dispatcher returned `dispatched`: the
+/// outcome to answer with, and what the driver recovered from, if anything.
+#[inline(always)]
+pub(crate) fn settle(
+    dispatched: Result<(), RuntimeError>,
+    reply: &Reply<'_>,
+) -> (OutcomeKind, Option<Recovery>) {
+    match dispatched {
+        Ok(()) => (reply.outcome(), reply.error().map(Recovery::ParamsRefused)),
+        // Also what a dispatcher returns for a call id it doesn't have.
+        Err(RuntimeError::UnknownCall) => (OutcomeKind::Fault, Some(Recovery::UnknownCall)),
+        Err(error) => (OutcomeKind::Fault, Some(Recovery::HandlerFailed(error))),
     }
 }
 

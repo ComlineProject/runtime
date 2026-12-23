@@ -294,6 +294,79 @@ async fn a_protocol_this_side_does_not_provide_is_a_fault() {
     assert_eq!(count, 0, "the connection survives it");
 }
 
+/// A call that fails before its handler runs is a fault to its caller, and
+/// a one-way one is nothing at all.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_call_is_a_fault_and_a_dropped_one_is_silent() {
+    use comline_runtime::connection::{Event, State};
+    use comline_runtime::contract::{Call2Envelope, SerializationCause};
+    use futures_util::{SinkExt, StreamExt};
+
+    const ERROR: RuntimeError = RuntimeError::Decode {
+        cause: SerializationCause::Truncated,
+    };
+
+    /// `Events`, whose calls all fail.
+    struct Failing;
+
+    impl AsyncDispatch for Failing {
+        fn calls(&self) -> &'static [&'static str] {
+            EVENTS_CALLS
+        }
+
+        async fn dispatch<'a, P: AsyncPeer>(
+            &'a self,
+            call: Kind,
+            _: &'a [u8],
+            _: &'a P,
+        ) -> Result<Answer, RuntimeError> {
+            let answer = match call.resolve(EVENTS_CALLS) {
+                Some(1) => Answer::dropped(ERROR),
+                _ => Answer::failed(ERROR),
+            };
+            assert_eq!(answer.error(), Some(ERROR));
+            Ok(answer)
+        }
+    }
+
+    let (mut raw, conn_side) = async_duplex();
+    let mut conn = AsyncConnection::new_unverified(conn_side, MsgPack);
+    conn.provide(EVENTS, Failing).unwrap();
+    let run = tokio::spawn(conn.run());
+
+    // `ping`, then `message`: the first frame back answers `message`.
+    let mut state = State::default();
+    let mut frame = Vec::new();
+    for (call, expects_reply) in [
+        (Call::new(1, "ping"), false),
+        (Call::new(0, "message"), true),
+    ] {
+        state
+            .encode_request(
+                &Call2Envelope,
+                EVENTS,
+                call,
+                &text("hi"),
+                &MsgPack,
+                expects_reply,
+                &mut frame,
+            )
+            .unwrap();
+        raw.send(frame.clone()).await.unwrap();
+    }
+    let reply = raw.next().await.unwrap().unwrap();
+    assert_eq!(
+        state.receive(&Call2Envelope, &reply),
+        Ok(Event::Reply {
+            request_id: 1,
+            outcome: Outcome::Fault
+        })
+    );
+
+    drop(raw);
+    run.await.unwrap().unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn calls_waiting_when_the_transport_closes_fail() {
     let (dialler, acceptor) = async_duplex();
