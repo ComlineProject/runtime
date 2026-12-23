@@ -23,5 +23,8 @@ serde_json = "1.0.108"
 [dev-dependencies]
 # Generated Rust uses it for fixed arrays longer than 32.
 serde-big-array = "0.5"
-# Property tests (`tests/properties.rs`); `PROPTEST_CASES` raises the count.
+
+# Property tests (`tests/properties.rs`, `payload.rs`); `PROPTEST_CASES` raises
+# the count. Not on wasm, where its `wait-timeout` doesn't build.
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 proptest = "1.5"

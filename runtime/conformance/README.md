@@ -95,9 +95,10 @@ vectors, and the docs' language reference is rendered from it.
 
 The Observatory has a column per target instead: `reports.yml` runs the same
 test on each (`x86_64-linux`, `aarch64-linux`, `aarch64-macos`,
-`x86_64-windows`) with `CONFORMANCE_CLAIMS=<path>` and
+`x86_64-windows`, and emulated or cross-compiled: `s390x-linux`,
+`powerpc-linux`, `armv5te-linux`, `i586-linux`, `wasm32-wasip1`) with `CONFORMANCE_CLAIMS=<path>` and
 `CONFORMANCE_TARGET=<target>`, which writes what the cases came to there, a
-failing one included, and publishes the four as `rust.claims.json`.
+failing one included, and publishes them all as `rust.claims.json`.
 
 ## The runner as a library
 
