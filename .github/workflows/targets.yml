@@ -1,0 +1,66 @@
+name: Targets
+
+# Builds of `comline-runtime` on targets build_test.yml doesn't cover, each here
+# for something it lacks. Report-only: on every push to `main`, by hand, and on
+# a pull request that changes what it checks; never a required check.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - '.github/workflows/targets.yml'
+      - 'runtime/core/Cargo.toml'
+      - 'runtime/core/src/connection/extensions.rs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # No atomic read-modify-write: Arm, RISC-V. `rmw` is how the
+          # application says to do one (README.md); these chips have one core.
+          - { target: thumbv6m-none-eabi, rmw: portable-atomic/unsafe-assume-single-core }
+          - { target: riscv32imc-unknown-none-elf, rmw: portable-atomic/unsafe-assume-single-core }
+          # Atomics, no OS.
+          - { target: thumbv7em-none-eabi }
+          # Big-endian, with an OS.
+          - { target: s390x-unknown-linux-gnu, std: true }
+    env:
+      TARGET: ${{ matrix.target }}
+      RMW: ${{ matrix.rmw }}
+    steps:
+      - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup target add "$TARGET"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.target }}
+      - name: No features
+        run: cargo build --locked -p comline-runtime --target "$TARGET" --no-default-features
+      - name: alloc
+        run: cargo build --locked -p comline-runtime --target "$TARGET" --no-default-features --features "alloc,$RMW"
+      - name: alloc, jsonrpc
+        run: cargo build --locked -p comline-runtime --target "$TARGET" --no-default-features --features "alloc,jsonrpc,$RMW"
+      - name: std
+        if: matrix.std
+        run: cargo build --locked -p comline-runtime --target "$TARGET"

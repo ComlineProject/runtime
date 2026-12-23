@@ -13,6 +13,12 @@ features.
 | `async` | `AsyncConnection`: the async driver for connections, on any executor (only the `futures` crates) |
 | `tokio` | tokio's TCP as an async transport, and its clock for call timeouts |
 
+**Targets without atomic read-modify-write** (Cortex-M0, RISC-V without the A
+extension): `alloc` needs the application to say how to do one, by depending
+on [`portable-atomic`](https://docs.rs/portable-atomic/#optional-features) with
+its `critical-section` feature and an implementation of it (on Cortex-M,
+`cortex-m`'s `critical-section-single-core`), or `unsafe-assume-single-core`.
+
 Generated protocol code (`comline-codegen-<lang>` output) links this crate.
 
 ## License
