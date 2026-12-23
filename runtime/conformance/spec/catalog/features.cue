@@ -41,7 +41,7 @@ features: {
 	}
 	stream: {
 		title:       "stream framing"
-		description: "frames on a byte stream (TCP, a pipe): each behind a u32 little-endian length prefix, refused over the limit, by default 16 MiB (16777216 bytes) in every runtime"
+		description: "frames on a byte stream (TCP, a pipe): each behind a u32 little-endian length prefix, refused over the limit, by default 16 MiB (16777216 bytes) in every runtime, or 32767 bytes where a size is 16 bits"
 	}
 	"envelope-jsonrpc": {
 		title:       "JSON-RPC envelope"

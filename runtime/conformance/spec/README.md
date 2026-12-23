@@ -103,7 +103,9 @@ The ops, and what their `input` holds:
 - **Stream framing** (`stream`): a frame on a byte stream is
   `[len: u32 LE][len bytes]`, and a runtime refuses a `len` over its limit:
   by default 16 MiB (16,777,216 bytes) in every runtime, and `len == max` is
-  accepted.
+  accepted. Where a size is 16 bits (AVR) the default is 32,767 bytes, the
+  most an allocation can be there, so a peer that sends such a target longer
+  frames has to be given its limit.
   - `stream_prefix`: a rejection's bytes are a prefix over `max`, and its
     input is `{len, max}`: decoding the bytes and encoding the input must
     both fail.
