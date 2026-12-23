@@ -17,11 +17,14 @@ latest verification reports of `main`, which the docs
   `.github/workflows/reports.yml` on every push to `main`. Formats: the
   Observatory's `DATA.md` (`size`, `coverage`, `compile`).
 - `rust.claims.json`: the runtime's conformance claims against the
-  specification's wire features (`runtime/conformance/reports/rust.json` on
-  `main`, with the commit it measured), from `.github/workflows/reports.yml`
-  on every push to `main`. Format: langsframew's claims report. Its versions
-  before 2026-12-21 were backfilled once from that file's history on `main`,
-  converted from the runtime shape langsframew no longer reads.
+  specification's wire features, a subject per target (`x86_64-linux`,
+  `aarch64-linux`, `aarch64-macos`, `x86_64-windows`): what the vectors came
+  to on each, from `.github/workflows/reports.yml` on every push to `main`.
+  Versions without a target are `runtime/conformance/reports/rust.json`,
+  which was held to the vectors on `x86_64-linux`. Format: langsframew's
+  claims report. Its versions before 2026-12-21 were backfilled once from that
+  file's history on `main`, converted from the runtime shape langsframew no
+  longer reads.
 - `c-abi.claims.json`: the C ABI's conformance claims against the features of
   the specification's `protocol-core` role, native (`x86_64-linux`) and
   `wasm32`: what its C and Node harnesses found, replaying the vectors
