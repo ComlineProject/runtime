@@ -107,7 +107,7 @@ pub(super) fn is_peer_refusal(frame: &[u8]) -> bool {
     struct RefusalIn<'a> {
         #[serde(rename = "jsonrpc")]
         _version: Version,
-        #[serde(borrow, default)]
+        #[serde(borrow, default, deserialize_with = "present")]
         result: Option<&'a RawValue>,
         #[serde(borrow, rename = "error")]
         _error: Object<ErrIn<'a>>,
@@ -117,25 +117,24 @@ pub(super) fn is_peer_refusal(frame: &[u8]) -> bool {
     parse::<RefusalIn>(frame).is_some_and(|r| r.result.is_none())
 }
 
-/// A member that's there, whatever it holds: `Option<&RawValue>` alone reads
-/// `null` as no member, and a response's `"result":null` is its result.
-pub(super) fn present<'de, D: serde::Deserializer<'de>>(
+/// A member that's there, whatever it holds: an `Option` alone reads `null` as
+/// no member. But a response's `"result":null` is its result, and an
+/// `"error":null` is refused: JSON-RPC 2.0 has it left out when there's none.
+pub(super) fn present<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
     d: D,
-) -> Result<Option<&'de RawValue>, D::Error> {
-    <&RawValue>::deserialize(d).map(Some)
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
 }
 
-/// A response has its `result` or its `error`: neither is no response, which is
-/// what a request reads as, and a `result` beside an `error` must be `null`.
+/// A response has its `result` or its `error`, never both. With neither it's no
+/// response, which is what a request reads as. With both it's refused even when
+/// the `result` is `null`: a payload of `null,"error":{...}` would otherwise
+/// turn a result into an error.
 pub(super) fn one_outcome(
     result: Option<&RawValue>,
     error: Option<&Object<ErrIn<'_>>>,
 ) -> Option<()> {
-    match (result, error) {
-        (None, None) => None,
-        (Some(result), Some(_)) => (result.get() == "null").then_some(()),
-        _ => Some(()),
-    }
+    (result.is_some() != error.is_some()).then_some(())
 }
 
 /// A response's outcome, from its `result` or `error`.

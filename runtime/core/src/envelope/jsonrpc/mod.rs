@@ -132,7 +132,7 @@ impl Envelope for JsonRpcEnvelope {
             _version: Version,
             #[serde(borrow, default, deserialize_with = "present")]
             result: Option<&'a RawValue>,
-            #[serde(borrow, default)]
+            #[serde(borrow, default, deserialize_with = "present")]
             error: Option<Object<ErrIn<'a>>>,
             id: u64,
         }
@@ -211,7 +211,7 @@ impl ConnectionEnvelope for JsonRpcEnvelope {
             id: Option<u64>,
             #[serde(borrow, default, deserialize_with = "present")]
             result: Option<&'a RawValue>,
-            #[serde(borrow, default)]
+            #[serde(borrow, default, deserialize_with = "present")]
             error: Option<Object<ErrIn<'a>>>,
         }
         let m: MessageIn = parse(frame)?;

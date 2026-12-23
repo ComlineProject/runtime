@@ -191,8 +191,10 @@ fn frames_that_arent_json_rpc_2_are_refused() {
             str::from_utf8(frame).unwrap()
         );
     }
-    let responses: [&[u8]; 9] = [
+    let responses: [&[u8]; 11] = [
         br#"{"jsonrpc":"2.0","result":1,"error":{"code":1,"message":"x"},"id":1}"#,
+        br#"{"jsonrpc":"2.0","result":null,"error":{"code":1,"message":"x"},"id":1}"#,
+        br#"{"jsonrpc":"2.0","result":1,"error":null,"id":1}"#,
         br#"{"jsonrpc":"2.0","error":{"code":1},"id":1}"#,
         br#"{"jsonrpc":"2.0","error":{"code":1,"message":7},"id":1}"#,
         br#"{"result":1,"id":1}"#,
@@ -564,7 +566,6 @@ fn only_an_error_with_a_null_id_is_a_peer_refusal() {
         r#"{"jsonrpc":"2.0","error":{"code":-32700,"message":"Parse error"},"id":null}"#,
         r#"{"id":null,"error":{"code":-32600,"message":"x","data":[1]},"jsonrpc":"2.0"}"#,
         r#"{"jsonrpc":"2.0","error":{"code":-32700,"message":"x"},"x":1,"id":null}"#,
-        r#"{"jsonrpc":"2.0","result":null,"error":{"code":-32700,"message":"x"},"id":null}"#,
     ] {
         assert!(
             Envelope::decode_response(&f, frame.as_bytes()).is_none(),
@@ -589,6 +590,7 @@ fn only_an_error_with_a_null_id_is_a_peer_refusal() {
         r#"{"jsonrpc":"2.0","error":null,"id":null}"#,
         r#"{"jsonrpc":"2.0","id":null}"#,
         r#"{"jsonrpc":"2.0","result":1,"error":{"code":1,"message":"x"},"id":null}"#,
+        r#"{"jsonrpc":"2.0","result":null,"error":{"code":-32700,"message":"x"},"id":null}"#,
         // Not JSON-RPC 2.0's error, or its version.
         r#"{"jsonrpc":"2.0","error":{"code":-32700},"id":null}"#,
         r#"{"jsonrpc":"1.0","error":{"code":-32700,"message":"x"},"id":null}"#,
