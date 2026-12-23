@@ -6,7 +6,8 @@
 //! what happens. It's a generic parameter on [`Connection`], [`Server`] and
 //! [`Client`], `()` by default, which observes nothing: every hook sits behind
 //! [`Observer::EVENTS`], so a driver without an observer compiles to what it
-//! did without hooks.
+//! did without hooks. [`Connection::builder`], [`Client::builder`] and
+//! [`Server::observed`] set one.
 //!
 //! **No clock.** The runtime never reads the time for an observer.
 //! Observations arrive in the order things happen, and the observer
@@ -26,6 +27,9 @@
 //! [`Connection`]: crate::connection::Connection
 //! [`Server`]: crate::serve::Server
 //! [`Client`]: crate::client::Client
+//! [`Connection::builder`]: crate::connection::Connection::builder
+//! [`Client::builder`]: crate::client::Client::builder
+//! [`Server::observed`]: crate::serve::Server::observed
 
 use crate::contract::{ConnectionId, OutcomeKind, ProtocolNumber, RuntimeError};
 

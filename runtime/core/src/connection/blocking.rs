@@ -9,12 +9,16 @@ use crate::contract::{
     OutcomeKind, Peer, ProtocolNumber, Reply, Request, RequestCall, RuntimeError, WireFormat,
 };
 use crate::handshake::v2::Negotiated;
-use crate::handshake::{self, Facts, Handshake, Handshake1};
+use crate::handshake::{Handshake, Handshake1};
 use crate::observe::{self, Direction, Observation, Observer, Recovery};
 use crate::transport::Transport;
 
-use crate::connection::extensions::{next_connection_id, Extensions};
+use crate::connection::extensions::Extensions;
 use crate::connection::state::{Event, State};
+
+mod builder;
+
+pub use builder::ConnectionBuilder;
 
 /// One end of a connection, over a blocking [`Transport`]. Generic over the
 /// [`ConnectionEnvelope`]; defaults to `comline.call@2`.
@@ -30,8 +34,9 @@ use crate::connection::state::{Event, State};
 /// this one serves, use the async driver
 /// ([`AsyncConnection`](crate::connection::AsyncConnection)).
 ///
-/// An [`Observer`] watches it when one is set ([`observed`](Self::observed));
-/// the default, `()`, observes nothing and costs nothing.
+/// An [`Observer`] watches it when one is set, before its handshake
+/// ([`builder`](Self::builder)); the default, `()`, observes nothing and
+/// costs nothing.
 pub struct Connection<T, W, F = Call2Envelope, O = ()> {
     link: Link<T, W, F, O>,
     providers: Providers<T, W, F, O>,
@@ -162,99 +167,29 @@ impl<T: Transport, W: WireFormat> Connection<T, W, Call2Envelope> {
 impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Connection<T, W, F> {
     /// [`new_unverified`](Connection::new_unverified) with another envelope.
     pub fn with_envelope_unverified(transport: T, format: W, envelope: F) -> Self {
-        Self {
-            link: Link {
-                transport,
-                format,
-                envelope,
-                state: State::default(),
-                id: next_connection_id(),
-                extensions: Extensions::default(),
-                send: Vec::new(),
-                recv: Vec::new(),
-                body: Vec::new(),
-                observer: (),
-            },
-            providers: Providers { table: Vec::new() },
-            agreed: None,
-        }
+        Self::builder(transport, format, envelope).unverified()
     }
 
-    /// The same connection, watched by `observer`.
-    ///
-    /// # Panics
-    ///
-    /// If anything is already [provided](Self::provide): set the observer
-    /// first, since the providers' handles carry its type.
-    pub fn observed<O: Observer>(self, observer: O) -> Connection<T, W, F, O> {
-        assert!(
-            self.providers.table.is_empty(),
-            "set a connection's observer before providing on it"
-        );
-        let Link {
-            transport,
-            format,
-            envelope,
-            state,
-            id,
-            extensions,
-            send,
-            recv,
-            body,
-            observer: (),
-        } = self.link;
-        Connection {
-            link: Link {
-                transport,
-                format,
-                envelope,
-                state,
-                id,
-                extensions,
-                send,
-                recv,
-                body,
-                observer,
-            },
-            providers: Providers { table: Vec::new() },
-            agreed: self.agreed,
-        }
-    }
-
-    /// Dial with `handshake` ([`Handshake::initiate`]), within the
-    /// transport's [`handshake_timeout`](Transport::handshake_timeout): a
-    /// peer that doesn't answer in time is `Err(RuntimeError::Timeout)`.
+    /// Dial with `handshake`: [`ConnectionBuilder::connect`].
     pub fn connect_with<H: Handshake>(
-        mut transport: T,
+        transport: T,
         format: W,
         envelope: F,
         handshake: &mut H,
         ir_hash: u64,
     ) -> Result<Self, RuntimeError> {
-        let local = Facts::new(ir_hash, format.name(), envelope.name());
-        handshake::initiate(handshake, &mut transport, &local)?;
-        let agreed = handshake.agreed().cloned();
-        let mut conn = Self::with_envelope_unverified(transport, format, envelope);
-        conn.agreed = agreed;
-        Ok(conn)
+        Self::builder(transport, format, envelope).connect(handshake, ir_hash)
     }
 
-    /// Answer with `handshake` ([`Handshake::respond`]), within the
-    /// transport's [`handshake_timeout`](Transport::handshake_timeout), as
-    /// [`connect_with`](Self::connect_with).
+    /// Answer with `handshake`: [`ConnectionBuilder::accept`].
     pub fn accept_with<H: Handshake>(
-        mut transport: T,
+        transport: T,
         format: W,
         envelope: F,
         handshake: &mut H,
         ir_hash: u64,
     ) -> Result<Self, RuntimeError> {
-        let local = Facts::new(ir_hash, format.name(), envelope.name());
-        handshake::respond(handshake, &mut transport, &local)?;
-        let agreed = handshake.agreed().cloned();
-        let mut conn = Self::with_envelope_unverified(transport, format, envelope);
-        conn.agreed = agreed;
-        Ok(conn)
+        Self::builder(transport, format, envelope).accept(handshake, ir_hash)
     }
 }
 

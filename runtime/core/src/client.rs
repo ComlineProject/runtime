@@ -28,7 +28,8 @@ use crate::transport::Transport;
 /// A calling endpoint bound to one transport. Generic over the [`Envelope`];
 /// defaults to the `comline.call` envelope.
 ///
-/// An [`Observer`] watches it when one is set ([`observed`](Self::observed)).
+/// An [`Observer`] watches it when one is set, before its handshake
+/// ([`builder`](Self::builder)).
 pub struct Client<T, W, F = Call1Envelope, O = ()> {
     transport: T,
     format: W,
@@ -57,32 +58,20 @@ impl<T: Transport, W: WireFormat> Client<T, W, Call1Envelope> {
 }
 
 impl<T: Transport, W: WireFormat, F: Envelope> Client<T, W, F> {
-    /// [`new_unverified`](Client::new_unverified) with another envelope.
-    pub fn with_envelope_unverified(transport: T, format: W, envelope: F) -> Self {
-        Self {
+    /// Set a client over `transport` up before its handshake runs, e.g. what
+    /// observes it.
+    pub fn builder(transport: T, format: W, envelope: F) -> ClientBuilder<T, W, F> {
+        ClientBuilder {
             transport,
             format,
             envelope,
-            next_id: 0,
-            request: Vec::new(),
-            response: Vec::new(),
-            id: next_connection_id(),
             observer: (),
         }
     }
 
-    /// The same client, watched by `observer`.
-    pub fn observed<O: Observer>(self, observer: O) -> Client<T, W, F, O> {
-        Client {
-            transport: self.transport,
-            format: self.format,
-            envelope: self.envelope,
-            next_id: self.next_id,
-            request: self.request,
-            response: self.response,
-            id: self.id,
-            observer,
-        }
+    /// [`new_unverified`](Client::new_unverified) with another envelope.
+    pub fn with_envelope_unverified(transport: T, format: W, envelope: F) -> Self {
+        Self::builder(transport, format, envelope).unverified()
     }
 
     /// Bind + run the `comline.handshake@1` handshake ([`Handshake1`]) with
@@ -97,23 +86,82 @@ impl<T: Transport, W: WireFormat, F: Envelope> Client<T, W, F> {
         Self::connect_with(transport, format, envelope, &mut Handshake1, ir_hash)
     }
 
-    /// Bind + run `handshake`'s consumer side
-    /// ([`Handshake::initiate`]) before the first call. What generated code
-    /// emits for a protocol that declares its handshake.
-    ///
-    /// The handshake runs within the transport's
-    /// [`handshake_timeout`](Transport::handshake_timeout): a peer that
-    /// doesn't answer in time is `Err(RuntimeError::Timeout)`.
+    /// Bind + run `handshake`'s consumer side before the first call:
+    /// [`ClientBuilder::connect`]. What generated code emits for a protocol
+    /// that declares its handshake.
     pub fn connect_with<H: Handshake>(
-        mut transport: T,
+        transport: T,
         format: W,
         envelope: F,
         handshake: &mut H,
         ir_hash: u64,
     ) -> Result<Self, RuntimeError> {
-        let local = Facts::new(ir_hash, format.name(), envelope.name());
-        handshake::initiate(handshake, &mut transport, &local)?;
-        Ok(Self::with_envelope_unverified(transport, format, envelope))
+        Self::builder(transport, format, envelope).connect(handshake, ir_hash)
+    }
+}
+
+/// A [`Client`] before its handshake: what it's set up with before a single
+/// frame moves. [`Client::builder`] makes one.
+///
+/// ```ignore
+/// let mut client = Client::builder(transport, Packed, Call1Envelope)
+///     .observer(Counter::default())
+///     .connect(&mut Handshake1, IR_HASH)?;
+/// ```
+pub struct ClientBuilder<T, W, F = Call1Envelope, O = ()> {
+    transport: T,
+    format: W,
+    envelope: F,
+    observer: O,
+}
+
+impl<T: Transport, W: WireFormat, F: Envelope, O: Observer> ClientBuilder<T, W, F, O> {
+    /// Watch the client with `observer`, in place of one set before.
+    ///
+    /// The client owns it ([`Client::observer`]), and a handshake that fails
+    /// leaves no client: pass `&mut observer` to keep it either way.
+    pub fn observer<P: Observer>(self, observer: P) -> ClientBuilder<T, W, F, P> {
+        ClientBuilder {
+            transport: self.transport,
+            format: self.format,
+            envelope: self.envelope,
+            observer,
+        }
+    }
+
+    /// The client, once `handshake`'s consumer side ran
+    /// ([`Handshake::initiate`]).
+    ///
+    /// The handshake runs within the transport's
+    /// [`handshake_timeout`](Transport::handshake_timeout): a peer that
+    /// doesn't answer in time is `Err(RuntimeError::Timeout)`.
+    pub fn connect<H: Handshake>(
+        mut self,
+        handshake: &mut H,
+        ir_hash: u64,
+    ) -> Result<Client<T, W, F, O>, RuntimeError> {
+        let local = Facts::new(ir_hash, self.format.name(), self.envelope.name());
+        handshake::initiate(handshake, &mut self.transport, &local)?;
+        Ok(self.build())
+    }
+
+    /// The client **without a handshake**, as
+    /// [`new_unverified`](Client::new_unverified).
+    pub fn unverified(self) -> Client<T, W, F, O> {
+        self.build()
+    }
+
+    fn build(self) -> Client<T, W, F, O> {
+        Client {
+            transport: self.transport,
+            format: self.format,
+            envelope: self.envelope,
+            next_id: 0,
+            request: Vec::new(),
+            response: Vec::new(),
+            id: next_connection_id(),
+            observer: self.observer,
+        }
     }
 }
 

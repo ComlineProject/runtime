@@ -55,6 +55,8 @@ flowchart TB
   no I/O: it encodes requests and replies, and turns a received frame into
   an `Event` (`Request`, `Reply` or `Stale`). The C ABI
   (`comline-runtime-ffi`) is built on it too.
+- **`Observer`** (`observe`) isn't an axis: it's told what a blocking driver
+  does, step by step, and can't change it. The default, `()`, compiles away.
 
 ## One call over a connection
 
