@@ -7,7 +7,9 @@ strict, canonical and panic-free. Two more fuzz the C ABI over it
 (`comline-runtime-ffi`), which every non-Rust runtime is built on.
 [`conformance/tests/properties.rs`](../conformance/tests/properties.rs)
 covers the structured side with `proptest` (round trips over random types and
-values), and runs on stable with `cargo test`.
+values), and [`conformance/tests/payload.rs`](../conformance/tests/payload.rs)
+what a payload can do to the frame around it. Both run on stable with
+`cargo test`.
 
 This crate is outside the workspace and needs nightly.
 
@@ -27,7 +29,7 @@ cargo +nightly fuzz run --fuzz-dir runtime/fuzz decode_no_panic -- \
 - **Always pass `-rss_limit_mb` and `-malloc_limit_mb`.** Bounded allocation is
   part of what `decode_no_panic` checks: a single allocation past
   `-malloc_limit_mb` is a crash, and so is the process passing `-rss_limit_mb`.
-- `PROPTEST_CASES=100000 cargo test --release -p comline-runtime-conformance --test properties`
+- `PROPTEST_CASES=100000 cargo test --release -p comline-runtime-conformance --test properties --test payload`
   is the property tests' long run, and
   `PROPTEST_CASES=100000 cargo test --release -p comline-runtime-ffi --test differential`
   the C ABI's.
@@ -233,8 +235,9 @@ action (its `fuzz` kind):
    cargo +nightly fuzz tmin --fuzz-dir runtime/fuzz <target> artifacts/<target>/crash-…
    ```
 
-   Proptest shrinks by itself and saves the seed in
-   `conformance/tests/properties.proptest-regressions`.
+   Proptest shrinks by itself and saves the seed beside the test, in
+   `conformance/tests/properties.proptest-regressions` or
+   `payload.proptest-regressions`.
 2. **Decide whether it's a bug in the runtime or the seed, or in the target.**
    Never weaken an assertion to make a finding go away. If the behaviour is
    intended, the property was wrong, and its doc comment says why.
