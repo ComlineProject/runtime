@@ -90,5 +90,18 @@ jobs:
           key: avr-none
       - name: No features
         run: cargo build --locked -p comline-runtime --target avr-none -Z build-std=core --no-default-features
-      - name: alloc
-        run: cargo build --locked -p comline-runtime --target avr-none -Z build-std=core,alloc --no-default-features --features alloc
+      # `serde` with `alloc` doesn't build here: it computes 1 MiB as a `usize`
+      # (`size_hint::cautious`). So this builds a copy with a smaller one, for
+      # what `comline-runtime` adds. An application needs `serde` to change.
+      # Not `--locked`, as the copy replaces a locked crate.
+      - name: alloc, jsonrpc (with serde_core changed)
+        run: |
+          manifest="$(cargo metadata --locked --format-version 1 | jq -r '.packages[] | select(.name == "serde_core") | .manifest_path')"
+          copy="$RUNNER_TEMP/serde_core"
+          cp -r "$(dirname "$manifest")" "$copy"
+          grep -q 'usize = 1024 \* 1024;' "$copy/src/private/size_hint.rs"
+          sed -i 's/usize = 1024 \* 1024;/usize = 1024;/' "$copy/src/private/size_hint.rs"
+          for features in alloc alloc,jsonrpc; do
+            cargo build --config "patch.crates-io.serde_core.path='$copy'" -p comline-runtime \
+              --target avr-none -Z build-std=core,alloc --no-default-features --features "$features"
+          done
