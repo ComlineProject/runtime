@@ -5,7 +5,7 @@ use crate::{
     SeqSize, Sizes, Status, StringSize, StructSize, Value, Width, WireEntry,
 };
 
-pub const SPEC_VERSION: &str = r#"0.21"#;
+pub const SPEC_VERSION: &str = r#"0.22"#;
 
 /// Every guarantee, in the catalog's order.
 pub const GUARANTEES: &[Guarantee] = &[
@@ -553,7 +553,7 @@ pub const FEATURES: &[Feature] = &[
     Feature {
         id: r#"stream"#,
         title: r#"stream framing"#,
-        description: r#"frames on a byte stream (TCP, a pipe): each behind a u32 little-endian length prefix, refused over the limit, by default 16 MiB (16777216 bytes) in every runtime"#,
+        description: r#"frames on a byte stream (TCP, a pipe): each behind a u32 little-endian length prefix, refused over the limit, by default 16 MiB (16777216 bytes) in every runtime, or 32767 bytes where a size is 16 bits"#,
         status: Status::Stable,
         replaced_by: None,
         since: None,
