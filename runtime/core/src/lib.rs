@@ -17,6 +17,10 @@ pub mod contract;
 // MessagePack need `std`.
 pub mod format;
 
+// Observers: what watches a connection's drivers without changing them.
+// `no_std`, allocation-free.
+pub mod observe;
+
 // Bounds on types: the checks generated code calls while decoding and
 // encoding, the depth limit, and a single `char`'s UTF-8.
 pub mod bounds;

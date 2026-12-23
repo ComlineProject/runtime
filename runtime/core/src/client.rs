@@ -17,19 +17,28 @@ use core::time::Duration;
 
 use serde::Serialize;
 
-use crate::contract::{Call, Call1Envelope, Envelope, Outcome, RuntimeError, WireFormat};
+use crate::connection::extensions::next_connection_id;
+use crate::contract::{
+    Call, Call1Envelope, ConnectionId, Envelope, Outcome, RuntimeError, WireFormat,
+};
 use crate::handshake::{self, Facts, Handshake, Handshake1};
+use crate::observe::{self, Direction, Observation, Observer};
 use crate::transport::Transport;
 
 /// A calling endpoint bound to one transport. Generic over the [`Envelope`];
 /// defaults to the `comline.call` envelope.
-pub struct Client<T, W, F = Call1Envelope> {
+///
+/// An [`Observer`] watches it when one is set, before its handshake
+/// ([`builder`](Self::builder)).
+pub struct Client<T, W, F = Call1Envelope, O = ()> {
     transport: T,
     format: W,
     envelope: F,
     next_id: u64,
     request: Vec<u8>,
     response: Vec<u8>,
+    id: ConnectionId,
+    observer: O,
 }
 
 impl<T: Transport, W: WireFormat> Client<T, W, Call1Envelope> {
@@ -49,16 +58,20 @@ impl<T: Transport, W: WireFormat> Client<T, W, Call1Envelope> {
 }
 
 impl<T: Transport, W: WireFormat, F: Envelope> Client<T, W, F> {
-    /// [`new_unverified`](Client::new_unverified) with another envelope.
-    pub fn with_envelope_unverified(transport: T, format: W, envelope: F) -> Self {
-        Self {
+    /// Set a client over `transport` up before its handshake runs, e.g. what
+    /// observes it.
+    pub fn builder(transport: T, format: W, envelope: F) -> ClientBuilder<T, W, F> {
+        ClientBuilder {
             transport,
             format,
             envelope,
-            next_id: 0,
-            request: Vec::new(),
-            response: Vec::new(),
+            observer: (),
         }
+    }
+
+    /// [`new_unverified`](Client::new_unverified) with another envelope.
+    pub fn with_envelope_unverified(transport: T, format: W, envelope: F) -> Self {
+        Self::builder(transport, format, envelope).unverified()
     }
 
     /// Bind + run the `comline.handshake@1` handshake ([`Handshake1`]) with
@@ -73,23 +86,98 @@ impl<T: Transport, W: WireFormat, F: Envelope> Client<T, W, F> {
         Self::connect_with(transport, format, envelope, &mut Handshake1, ir_hash)
     }
 
-    /// Bind + run `handshake`'s consumer side
-    /// ([`Handshake::initiate`]) before the first call. What generated code
-    /// emits for a protocol that declares its handshake.
-    ///
-    /// The handshake runs within the transport's
-    /// [`handshake_timeout`](Transport::handshake_timeout): a peer that
-    /// doesn't answer in time is `Err(RuntimeError::Timeout)`.
+    /// Bind + run `handshake`'s consumer side before the first call:
+    /// [`ClientBuilder::connect`]. What generated code emits for a protocol
+    /// that declares its handshake.
     pub fn connect_with<H: Handshake>(
-        mut transport: T,
+        transport: T,
         format: W,
         envelope: F,
         handshake: &mut H,
         ir_hash: u64,
     ) -> Result<Self, RuntimeError> {
-        let local = Facts::new(ir_hash, format.name(), envelope.name());
-        handshake::initiate(handshake, &mut transport, &local)?;
-        Ok(Self::with_envelope_unverified(transport, format, envelope))
+        Self::builder(transport, format, envelope).connect(handshake, ir_hash)
+    }
+}
+
+/// A [`Client`] before its handshake: what it's set up with before a single
+/// frame moves. [`Client::builder`] makes one.
+///
+/// ```ignore
+/// let mut client = Client::builder(transport, Packed, Call1Envelope)
+///     .observer(Counter::default())
+///     .connect(&mut Handshake1, IR_HASH)?;
+/// ```
+pub struct ClientBuilder<T, W, F = Call1Envelope, O = ()> {
+    transport: T,
+    format: W,
+    envelope: F,
+    observer: O,
+}
+
+impl<T: Transport, W: WireFormat, F: Envelope, O: Observer> ClientBuilder<T, W, F, O> {
+    /// Watch the client with `observer`, in place of one set before.
+    ///
+    /// The client owns it ([`Client::observer`]), and a handshake that fails
+    /// leaves no client: pass `&mut observer` to keep it either way.
+    pub fn observer<P: Observer>(self, observer: P) -> ClientBuilder<T, W, F, P> {
+        ClientBuilder {
+            transport: self.transport,
+            format: self.format,
+            envelope: self.envelope,
+            observer,
+        }
+    }
+
+    /// The client, once `handshake`'s consumer side ran
+    /// ([`Handshake::initiate`]).
+    ///
+    /// The handshake runs within the transport's
+    /// [`handshake_timeout`](Transport::handshake_timeout): a peer that
+    /// doesn't answer in time is `Err(RuntimeError::Timeout)`.
+    pub fn connect<H: Handshake>(
+        mut self,
+        handshake: &mut H,
+        ir_hash: u64,
+    ) -> Result<Client<T, W, F, O>, RuntimeError> {
+        let local = Facts::new(ir_hash, self.format.name(), self.envelope.name());
+        handshake::initiate(handshake, &mut self.transport, &local)?;
+        Ok(self.build())
+    }
+
+    /// The client **without a handshake**, as
+    /// [`new_unverified`](Client::new_unverified).
+    pub fn unverified(self) -> Client<T, W, F, O> {
+        self.build()
+    }
+
+    fn build(self) -> Client<T, W, F, O> {
+        Client {
+            transport: self.transport,
+            format: self.format,
+            envelope: self.envelope,
+            next_id: 0,
+            request: Vec::new(),
+            response: Vec::new(),
+            id: next_connection_id(),
+            observer: self.observer,
+        }
+    }
+}
+
+impl<T: Transport, W: WireFormat, F: Envelope, O: Observer> Client<T, W, F, O> {
+    /// The id this client's connection is observed under.
+    pub fn id(&self) -> ConnectionId {
+        self.id
+    }
+
+    /// The client's observer, e.g. to read what it counted.
+    pub fn observer(&self) -> &O {
+        &self.observer
+    }
+
+    pub fn observer_mut(&mut self) -> &mut O {
+        &mut self.observer
     }
 
     /// Make `call` with `params`, block for the response, and return its
@@ -143,41 +231,61 @@ impl<T: Transport, W: WireFormat, F: Envelope> Client<T, W, F> {
     where
         P: Serialize + ?Sized,
     {
-        let request_id = self.next_id;
-        self.next_id = self.next_id.wrapping_add(1);
-
-        self.request.clear();
-        self.envelope
-            .encode_request(call, request_id, params, &self.format, &mut self.request)?;
-        self.check_size(request_id)?;
-        self.transport.send(&self.request)?;
+        let request_id = self.frame_call(call, params, false)?;
+        self.send(request_id)?;
 
         self.response.clear();
-        match timeout {
-            None => self.transport.recv(&mut self.response)?,
-            Some(d) => {
-                if !self.transport.recv_timeout(&mut self.response, d)? {
-                    return Err(RuntimeError::Timeout);
-                }
+        let received = match timeout {
+            None => self.transport.recv(&mut self.response).map(|()| true),
+            Some(d) => self.transport.recv_timeout(&mut self.response, d),
+        };
+        match received {
+            Ok(true) => observe::emit(
+                &mut self.observer,
+                self.id,
+                observe::frame::<O>(Direction::Received, &self.response),
+            ),
+            Ok(false) => return Err(self.call_failed(Some(request_id), RuntimeError::Timeout)),
+            Err(error) => {
+                let error = self.transport_failed(error);
+                return Err(self.call_failed(Some(request_id), error));
             }
         }
 
-        let (echoed, outcome) = self
-            .envelope
-            .decode_response(&self.response)
-            .ok_or_else(|| {
-                if self.envelope.is_peer_refusal(&self.response) {
-                    RuntimeError::PeerRefused
-                } else {
-                    RuntimeError::Envelope
-                }
-            })?;
-        if echoed != request_id {
+        let error = match self.envelope.decode_response(&self.response) {
+            Some((echoed, outcome)) if echoed == request_id => {
+                observe::emit(
+                    &mut self.observer,
+                    self.id,
+                    Observation::ReplyReceived {
+                        request_id,
+                        outcome: outcome.kind(),
+                    },
+                );
+                return Ok((outcome, &self.format));
+            }
             // One outstanding call at a time, so a mismatched id is a stale or
             // corrupt frame, not reordering.
-            return Err(RuntimeError::Envelope);
-        }
-        Ok((outcome, &self.format))
+            Some(_) => RuntimeError::Envelope,
+            None if self.envelope.is_peer_refusal(&self.response) => RuntimeError::PeerRefused,
+            None => RuntimeError::Envelope,
+        };
+        // Not `call_failed`: the arm returning `outcome` keeps `self.response`
+        // borrowed.
+        observe::emit(
+            &mut self.observer,
+            self.id,
+            Observation::FrameRefused { error },
+        );
+        observe::emit(
+            &mut self.observer,
+            self.id,
+            Observation::CallFailed {
+                request_id: Some(request_id),
+                error,
+            },
+        );
+        Err(error)
     }
 
     /// Fire a **one-way** call: frame it, send, return. No response is awaited
@@ -189,29 +297,82 @@ impl<T: Transport, W: WireFormat, F: Envelope> Client<T, W, F> {
         C: Into<Call>,
         P: Serialize + ?Sized,
     {
+        let request_id = self.frame_call(call.into(), params, true)?;
+        self.send(request_id)
+    }
+
+    /// Frame a call into `self.request` and return its request id. One over
+    /// the transport's limit is refused, giving its request id back: nothing
+    /// was sent, and the client keeps working.
+    fn frame_call<P: Serialize + ?Sized>(
+        &mut self,
+        call: Call,
+        params: &P,
+        one_way: bool,
+    ) -> Result<u64, RuntimeError> {
+        observe::emit(&mut self.observer, self.id, Observation::Encoding);
         let request_id = self.next_id;
         self.next_id = self.next_id.wrapping_add(1);
 
         self.request.clear();
-        self.envelope.encode_request(
-            call.into(),
-            request_id,
-            params,
-            &self.format,
-            &mut self.request,
-        )?;
-        self.check_size(request_id)?;
-        self.transport.send(&self.request)
-    }
-
-    /// Refuse the framed request if it's over the transport's limit, giving
-    /// its request id back: nothing was sent, and the client keeps working.
-    fn check_size(&mut self, request_id: u64) -> Result<(), RuntimeError> {
+        if let Err(error) =
+            self.envelope
+                .encode_request(call, request_id, params, &self.format, &mut self.request)
+        {
+            return Err(self.call_failed(None, error));
+        }
         if self.request.len() > self.transport.max_frame() {
             self.next_id = request_id;
-            return Err(RuntimeError::FrameTooLarge);
+            return Err(self.call_failed(None, RuntimeError::FrameTooLarge));
         }
+        observe::emit(
+            &mut self.observer,
+            self.id,
+            Observation::CallSent {
+                request_id,
+                protocol: None,
+                call: call.id,
+                one_way,
+                len: self.request.len(),
+            },
+        );
+        Ok(request_id)
+    }
+
+    /// Send the call framed as `request_id`.
+    fn send(&mut self, request_id: u64) -> Result<(), RuntimeError> {
+        if let Err(error) = self.transport.send(&self.request) {
+            let error = self.transport_failed(error);
+            return Err(self.call_failed(Some(request_id), error));
+        }
+        observe::emit(
+            &mut self.observer,
+            self.id,
+            observe::frame::<O>(Direction::Sent, &self.request),
+        );
         Ok(())
+    }
+
+    /// Observe the transport failing with `error`, and return it.
+    #[inline(always)]
+    fn transport_failed(&mut self, error: RuntimeError) -> RuntimeError {
+        if O::EVENTS {
+            let os_error = self.transport.os_error();
+            self.observer
+                .observe(self.id, &Observation::TransportFailed { error, os_error });
+        }
+        error
+    }
+
+    /// Observe a call failing with `error`, and return it.
+    #[inline(always)]
+    fn call_failed(&mut self, request_id: Option<u64>, error: RuntimeError) -> RuntimeError {
+        observe::emit(
+            &mut self.observer,
+            self.id,
+            Observation::CallFailed { request_id, error },
+        );
+        error
     }
 
     /// The underlying transport, e.g. to close it or read its peer address.

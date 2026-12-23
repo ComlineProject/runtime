@@ -9,11 +9,16 @@ use crate::contract::{
     OutcomeKind, Peer, ProtocolNumber, Reply, Request, RequestCall, RuntimeError, WireFormat,
 };
 use crate::handshake::v2::Negotiated;
-use crate::handshake::{self, Facts, Handshake, Handshake1};
+use crate::handshake::{Handshake, Handshake1};
+use crate::observe::{self, Direction, Observation, Observer, Recovery};
 use crate::transport::Transport;
 
-use crate::connection::extensions::{next_connection_id, Extensions};
+use crate::connection::extensions::Extensions;
 use crate::connection::state::{Event, State};
+
+mod builder;
+
+pub use builder::ConnectionBuilder;
 
 /// One end of a connection, over a blocking [`Transport`]. Generic over the
 /// [`ConnectionEnvelope`]; defaults to `comline.call@2`.
@@ -28,9 +33,13 @@ use crate::connection::state::{Event, State};
 /// request that made it. To call the peer from another thread or task while
 /// this one serves, use the async driver
 /// ([`AsyncConnection`](crate::connection::AsyncConnection)).
-pub struct Connection<T, W, F = Call2Envelope> {
-    link: Link<T, W, F>,
-    providers: Providers<T, W, F>,
+///
+/// An [`Observer`] watches it when one is set, before its handshake
+/// ([`builder`](Self::builder)); the default, `()`, observes nothing and
+/// costs nothing.
+pub struct Connection<T, W, F = Call2Envelope, O = ()> {
+    link: Link<T, W, F, O>,
+    providers: Providers<T, W, F, O>,
     /// What the connection's handshake agreed, when it negotiated protocol by
     /// protocol (`comline.handshake@2`): what [`provide`](Self::provide) checks against.
     agreed: Option<Negotiated>,
@@ -38,7 +47,7 @@ pub struct Connection<T, W, F = Call2Envelope> {
 
 /// The parts of a [`Connection`] a handler borrows mutably while the
 /// providers stay borrowed for nested requests.
-struct Link<T, W, F> {
+struct Link<T, W, F, O> {
     transport: T,
     format: W,
     envelope: F,
@@ -48,20 +57,21 @@ struct Link<T, W, F> {
     send: Vec<u8>,
     recv: Vec<u8>,
     body: Vec<u8>,
+    observer: O,
 }
 
 /// This side's providers, by protocol number.
-struct Providers<T, W, F> {
-    table: Vec<Option<BoxedProvider<T, W, F>>>,
+struct Providers<T, W, F, O> {
+    table: Vec<Option<BoxedProvider<T, W, F, O>>>,
 }
 
-impl<T, W, F> Providers<T, W, F> {
+impl<T, W, F, O> Providers<T, W, F, O> {
     /// The provider a request is for, and its call's index there.
     fn find(
         &self,
         protocol: Option<ProtocolNumber>,
         call: RequestCall<'_>,
-    ) -> Option<(ProtocolNumber, &dyn Provider<T, W, F>, u16)> {
+    ) -> Option<Found<'_, T, W, F, O>> {
         let numbers = match protocol {
             Some(number) => usize::from(number)..usize::from(number) + 1,
             None => 0..self.table.len(),
@@ -74,6 +84,10 @@ impl<T, W, F> Providers<T, W, F> {
     }
 }
 
+/// A request's provider: its protocol number, the provider, and the call's
+/// index there.
+type Found<'a, T, W, F, O> = (ProtocolNumber, &'a dyn Provider<T, W, F, O>, u16);
+
 /// `call`'s index among `calls`: its id, or its name's position.
 pub(crate) fn call_index(call: RequestCall<'_>, calls: &[&str]) -> Option<u16> {
     match call {
@@ -82,27 +96,28 @@ pub(crate) fn call_index(call: RequestCall<'_>, calls: &[&str]) -> Option<u16> {
     }
 }
 
-type BoxedProvider<T, W, F> = Box<dyn Provider<T, W, F>>;
+type BoxedProvider<T, W, F, O> = Box<dyn Provider<T, W, F, O>>;
 
 /// A [`Dispatch`] with its generic method fixed to this connection's types,
 /// so different protocols' dispatchers fit one table.
-trait Provider<T, W, F> {
+trait Provider<T, W, F, O> {
     fn calls(&self) -> &'static [&'static str];
     fn dispatch(
         &self,
         call: Kind,
         params: &[u8],
         reply: &mut Reply,
-        peer: &mut Handle<'_, T, W, F>,
+        peer: &mut Handle<'_, T, W, F, O>,
     ) -> Result<(), RuntimeError>;
 }
 
-impl<D, T, W, F> Provider<T, W, F> for D
+impl<D, T, W, F, O> Provider<T, W, F, O> for D
 where
     D: Dispatch,
     T: Transport,
     W: WireFormat,
     F: ConnectionEnvelope,
+    O: Observer,
 {
     fn calls(&self) -> &'static [&'static str] {
         Dispatch::calls(self)
@@ -113,7 +128,7 @@ where
         call: Kind,
         params: &[u8],
         reply: &mut Reply,
-        peer: &mut Handle<'_, T, W, F>,
+        peer: &mut Handle<'_, T, W, F, O>,
     ) -> Result<(), RuntimeError> {
         self.dispatch_with(call, params, reply, peer)
     }
@@ -122,9 +137,9 @@ where
 /// What a handler on a [`Connection`] is given: the connection it was called
 /// on, to call the peer back or reach its [`Extensions`]. While a call made
 /// through it waits, the peer's requests keep being served.
-pub struct Handle<'a, T, W, F> {
-    link: &'a mut Link<T, W, F>,
-    providers: &'a Providers<T, W, F>,
+pub struct Handle<'a, T, W, F, O = ()> {
+    link: &'a mut Link<T, W, F, O>,
+    providers: &'a Providers<T, W, F, O>,
 }
 
 impl<T: Transport, W: WireFormat> Connection<T, W, Call2Envelope> {
@@ -152,59 +167,33 @@ impl<T: Transport, W: WireFormat> Connection<T, W, Call2Envelope> {
 impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Connection<T, W, F> {
     /// [`new_unverified`](Connection::new_unverified) with another envelope.
     pub fn with_envelope_unverified(transport: T, format: W, envelope: F) -> Self {
-        Self {
-            link: Link {
-                transport,
-                format,
-                envelope,
-                state: State::default(),
-                id: next_connection_id(),
-                extensions: Extensions::default(),
-                send: Vec::new(),
-                recv: Vec::new(),
-                body: Vec::new(),
-            },
-            providers: Providers { table: Vec::new() },
-            agreed: None,
-        }
+        Self::builder(transport, format, envelope).unverified()
     }
 
-    /// Dial with `handshake` ([`Handshake::initiate`]), within the
-    /// transport's [`handshake_timeout`](Transport::handshake_timeout): a
-    /// peer that doesn't answer in time is `Err(RuntimeError::Timeout)`.
+    /// Dial with `handshake`: [`ConnectionBuilder::connect`].
     pub fn connect_with<H: Handshake>(
-        mut transport: T,
+        transport: T,
         format: W,
         envelope: F,
         handshake: &mut H,
         ir_hash: u64,
     ) -> Result<Self, RuntimeError> {
-        let local = Facts::new(ir_hash, format.name(), envelope.name());
-        handshake::initiate(handshake, &mut transport, &local)?;
-        let agreed = handshake.agreed().cloned();
-        let mut conn = Self::with_envelope_unverified(transport, format, envelope);
-        conn.agreed = agreed;
-        Ok(conn)
+        Self::builder(transport, format, envelope).connect(handshake, ir_hash)
     }
 
-    /// Answer with `handshake` ([`Handshake::respond`]), within the
-    /// transport's [`handshake_timeout`](Transport::handshake_timeout), as
-    /// [`connect_with`](Self::connect_with).
+    /// Answer with `handshake`: [`ConnectionBuilder::accept`].
     pub fn accept_with<H: Handshake>(
-        mut transport: T,
+        transport: T,
         format: W,
         envelope: F,
         handshake: &mut H,
         ir_hash: u64,
     ) -> Result<Self, RuntimeError> {
-        let local = Facts::new(ir_hash, format.name(), envelope.name());
-        handshake::respond(handshake, &mut transport, &local)?;
-        let agreed = handshake.agreed().cloned();
-        let mut conn = Self::with_envelope_unverified(transport, format, envelope);
-        conn.agreed = agreed;
-        Ok(conn)
+        Self::builder(transport, format, envelope).accept(handshake, ir_hash)
     }
+}
 
+impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Connection<T, W, F, O> {
     /// Provide `protocol` on this connection: the peer's requests to it go to
     /// `dispatcher`. Replaces one already registered for it.
     ///
@@ -242,9 +231,12 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Connection<T, W, F> {
     /// it.
     pub fn serve_one(&mut self) -> Result<bool, RuntimeError> {
         match self.link.transport.recv(&mut self.link.recv) {
-            Ok(()) => {}
-            Err(error) if error.is_closed() => return Ok(false),
-            Err(error) => return Err(error),
+            Ok(()) => self.link.received(),
+            Err(error) if error.is_closed() => {
+                observe::emit(&mut self.link.observer, self.link.id, Observation::Closed);
+                return Ok(false);
+            }
+            Err(error) => return Err(self.link.transport_failed(error)),
         }
         self.link.handle_frame(&self.providers)?;
         Ok(true)
@@ -265,9 +257,20 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Connection<T, W, F> {
     pub fn into_transport(self) -> T {
         self.link.transport
     }
+
+    /// The connection's observer, e.g. to read what it counted.
+    pub fn observer(&self) -> &O {
+        &self.link.observer
+    }
+
+    pub fn observer_mut(&mut self) -> &mut O {
+        &mut self.link.observer
+    }
 }
 
-impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Peer for Connection<T, W, F> {
+impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Peer
+    for Connection<T, W, F, O>
+{
     type Format = W;
 
     fn format(&self) -> &W {
@@ -313,7 +316,9 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Peer for Connection<T, 
     }
 }
 
-impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Peer for Handle<'_, T, W, F> {
+impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Peer
+    for Handle<'_, T, W, F, O>
+{
     type Format = W;
 
     fn format(&self) -> &W {
@@ -358,33 +363,48 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Peer for Handle<'_, T, 
     }
 }
 
-impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Link<T, W, F> {
+impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W, F, O> {
     fn call<P: Serialize + ?Sized>(
         &mut self,
-        providers: &Providers<T, W, F>,
+        providers: &Providers<T, W, F, O>,
         protocol: ProtocolNumber,
         call: Call,
         params: &P,
         timeout: Option<Duration>,
     ) -> Result<(Outcome<'_>, &W), RuntimeError> {
-        let request_id = self.state.encode_request(
-            &self.envelope,
-            protocol,
-            call,
-            params,
-            &self.format,
-            true,
-            &mut self.send,
-        )?;
-        self.check_size(request_id)?;
+        let request_id = self.frame_call(protocol, call, params, true)?;
         if let Err(error) = self.transport.send(&self.send) {
             self.state.abandon(request_id);
-            return Err(error);
+            let error = self.transport_failed(error);
+            return Err(self.call_failed(Some(request_id), error));
         }
+        self.sent();
         self.wait(providers, request_id, timeout)?;
         match self.envelope.decode(&self.recv) {
-            Some(Frame::Reply { outcome, .. }) => Ok((outcome, &self.format)),
-            _ => Err(RuntimeError::Envelope),
+            Some(Frame::Reply { outcome, .. }) => {
+                observe::emit(
+                    &mut self.observer,
+                    self.id,
+                    Observation::ReplyReceived {
+                        request_id,
+                        outcome: outcome.kind(),
+                    },
+                );
+                Ok((outcome, &self.format))
+            }
+            _ => {
+                // Not `call_failed`: the arm above keeps `self.recv` borrowed.
+                let error = RuntimeError::Envelope;
+                observe::emit(
+                    &mut self.observer,
+                    self.id,
+                    Observation::CallFailed {
+                        request_id: Some(request_id),
+                        error,
+                    },
+                );
+                Err(error)
+            }
         }
     }
 
@@ -394,35 +414,107 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Link<T, W, F> {
         call: Call,
         params: &P,
     ) -> Result<(), RuntimeError> {
-        let request_id = self.state.encode_request(
+        let request_id = self.frame_call(protocol, call, params, false)?;
+        match self.transport.send(&self.send) {
+            Ok(()) => {
+                self.sent();
+                Ok(())
+            }
+            Err(error) => {
+                let error = self.transport_failed(error);
+                Err(self.call_failed(Some(request_id), error))
+            }
+        }
+    }
+
+    /// Frame a call into `self.send` and return its request id. One over
+    /// the transport's limit is taken back: no request id is spent, nothing
+    /// waits and nothing is sent, so the connection keeps working.
+    fn frame_call<P: Serialize + ?Sized>(
+        &mut self,
+        protocol: ProtocolNumber,
+        call: Call,
+        params: &P,
+        expects_reply: bool,
+    ) -> Result<u64, RuntimeError> {
+        observe::emit(&mut self.observer, self.id, Observation::Encoding);
+        let request_id = match self.state.encode_request(
             &self.envelope,
             protocol,
             call,
             params,
             &self.format,
-            false,
+            expects_reply,
             &mut self.send,
-        )?;
-        self.check_size(request_id)?;
-        self.transport.send(&self.send)
-    }
-
-    /// Refuse the call just framed in `self.send` if it's over the
-    /// transport's limit, taking it back: no request id is spent, nothing
-    /// waits and nothing is sent, so the connection keeps working.
-    fn check_size(&mut self, request_id: u64) -> Result<(), RuntimeError> {
+        ) {
+            Ok(request_id) => request_id,
+            Err(error) => return Err(self.call_failed(None, error)),
+        };
         if self.send.len() > self.transport.max_frame() {
             self.state.retract(request_id);
-            return Err(RuntimeError::FrameTooLarge);
+            return Err(self.call_failed(None, RuntimeError::FrameTooLarge));
         }
-        Ok(())
+        observe::emit(
+            &mut self.observer,
+            self.id,
+            Observation::CallSent {
+                request_id,
+                protocol: Some(protocol),
+                call: call.id,
+                one_way: !expects_reply,
+                len: self.send.len(),
+            },
+        );
+        Ok(request_id)
+    }
+
+    /// Observe the frame in `self.send` as sent.
+    #[inline(always)]
+    fn sent(&mut self) {
+        observe::emit(
+            &mut self.observer,
+            self.id,
+            observe::frame::<O>(Direction::Sent, &self.send),
+        );
+    }
+
+    /// Observe the frame in `self.recv` as received.
+    #[inline(always)]
+    fn received(&mut self) {
+        observe::emit(
+            &mut self.observer,
+            self.id,
+            observe::frame::<O>(Direction::Received, &self.recv),
+        );
+    }
+
+    /// Observe the transport failing with `error`, and return it.
+    #[inline(always)]
+    fn transport_failed(&mut self, error: RuntimeError) -> RuntimeError {
+        if O::EVENTS {
+            let os_error = self.transport.os_error();
+            self.observer
+                .observe(self.id, &Observation::TransportFailed { error, os_error });
+        }
+        error
+    }
+
+    /// Observe a call of this side's failing with `error`, and return it.
+    #[inline(always)]
+    fn call_failed(&mut self, request_id: Option<u64>, error: RuntimeError) -> RuntimeError {
+        observe::emit(
+            &mut self.observer,
+            self.id,
+            Observation::CallFailed { request_id, error },
+        );
+        error
     }
 
     /// Read frames, serving the peer's requests, until the reply to
     /// `request_id` is in `self.recv`.
     fn wait(
         &mut self,
-        providers: &Providers<T, W, F>,
+        providers: &Providers<T, W, F, O>,
         request_id: u64,
         timeout: Option<Duration>,
     ) -> Result<(), RuntimeError> {
@@ -440,18 +532,21 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Link<T, W, F> {
                 }
             };
             match received {
-                Ok(true) => {}
+                Ok(true) => self.received(),
                 Ok(false) => {
                     self.state.abandon(request_id);
-                    return Err(RuntimeError::Timeout);
+                    return Err(self.call_failed(Some(request_id), RuntimeError::Timeout));
                 }
                 Err(error) => {
                     self.state.abandon(request_id);
-                    return Err(error);
+                    let error = self.transport_failed(error);
+                    return Err(self.call_failed(Some(request_id), error));
                 }
             }
-            if self.handle_frame(providers)? == Some(request_id) {
-                return Ok(());
+            match self.handle_frame(providers) {
+                Ok(Some(id)) if id == request_id => return Ok(()),
+                Ok(_) => {}
+                Err(error) => return Err(self.call_failed(Some(request_id), error)),
             }
         }
     }
@@ -460,7 +555,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Link<T, W, F> {
     /// waiting call a reply completes (leaving it in `self.recv`).
     fn handle_frame(
         &mut self,
-        providers: &Providers<T, W, F>,
+        providers: &Providers<T, W, F, O>,
     ) -> Result<Option<u64>, RuntimeError> {
         // A handler may receive frames of its own (a nested call), so the
         // request's bytes move out of `recv` while it runs.
@@ -474,8 +569,18 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Link<T, W, F> {
                 .serve_request(providers, protocol, request, one_way)
                 .map(|()| None),
             Ok(Event::Reply { request_id, .. }) => Ok(Some(request_id)),
-            Ok(Event::Stale) => Ok(None),
-            Err(error) => Err(error),
+            Ok(Event::Stale) => {
+                observe::emit(&mut self.observer, self.id, Observation::StaleReply);
+                Ok(None)
+            }
+            Err(error) => {
+                observe::emit(
+                    &mut self.observer,
+                    self.id,
+                    Observation::FrameRefused { error },
+                );
+                Err(error)
+            }
         };
         self.recv = frame;
         handled
@@ -483,15 +588,32 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Link<T, W, F> {
 
     fn serve_request(
         &mut self,
-        providers: &Providers<T, W, F>,
+        providers: &Providers<T, W, F, O>,
         protocol: Option<ProtocolNumber>,
         request: Request<'_>,
         one_way: bool,
     ) -> Result<(), RuntimeError> {
         let mut body = core::mem::take(&mut self.body);
         body.clear();
+        // What the request is for: what it resolved to here, or, when this
+        // side doesn't provide it, the numbers in its frame.
         let target = providers.find(protocol, request.call);
-        let outcome = {
+        let protocol = target.map(|(number, ..)| number).or(protocol);
+        let call = match (target, request.call) {
+            (Some((.., index)), _) => Some(index),
+            (None, RequestCall::Id(id)) => Some(id),
+            (None, RequestCall::Name(_)) => None,
+        };
+        observe::emit(
+            &mut self.observer,
+            self.id,
+            Observation::RequestReceived {
+                request_id: request.request_id,
+                protocol,
+                call,
+            },
+        );
+        let (outcome, recovery) = {
             let mut reply = Reply::new(&mut body);
             let dispatched = match target {
                 Some((_, provider, index)) => {
@@ -499,22 +621,34 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Link<T, W, F> {
                         link: self,
                         providers,
                     };
-                    provider
-                        .dispatch(Kind::Id(index), request.params, &mut reply, &mut handle)
-                        .map(|()| reply.outcome())
+                    provider.dispatch(Kind::Id(index), request.params, &mut reply, &mut handle)
                 }
                 // A protocol or call this side doesn't provide: the caller
                 // hears a fault, as for an unknown call (see
                 // `Server::serve_one`).
                 None => Err(RuntimeError::UnknownCall),
             };
-            dispatched.unwrap_or(OutcomeKind::Fault)
+            observe::settle(dispatched, &reply)
         };
-        let protocol = target
-            .map(|(number, ..)| number)
-            .or(protocol)
-            .unwrap_or_default();
-
+        if let Some(recovery) = recovery {
+            observe::emit(
+                &mut self.observer,
+                self.id,
+                Observation::Recovered {
+                    request_id: request.request_id,
+                    recovery,
+                },
+            );
+        }
+        observe::emit(
+            &mut self.observer,
+            self.id,
+            Observation::Handled {
+                request_id: request.request_id,
+                outcome: if one_way { OutcomeKind::None } else { outcome },
+            },
+        );
+        let protocol = protocol.unwrap_or_default();
         let outcome = match outcome {
             _ if one_way => None,
             OutcomeKind::None => None,
@@ -533,8 +667,17 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Link<T, W, F> {
                 );
                 if self.send.len() > self.transport.max_frame() {
                     // Too large to send: the caller hears a fault, not
-                    // silence. This runtime doesn't log; a provider that
-                    // wants to know checks its replies' size itself.
+                    // silence, and an observer hears why.
+                    observe::emit(
+                        &mut self.observer,
+                        self.id,
+                        Observation::Recovered {
+                            request_id: request.request_id,
+                            recovery: Recovery::ReplyTooLarge {
+                                len: self.send.len(),
+                            },
+                        },
+                    );
                     self.state.encode_reply(
                         &self.envelope,
                         protocol,
@@ -543,7 +686,13 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Link<T, W, F> {
                         &mut self.send,
                     );
                 }
-                self.transport.send(&self.send)
+                match self.transport.send(&self.send) {
+                    Ok(()) => {
+                        self.sent();
+                        Ok(())
+                    }
+                    Err(error) => Err(self.transport_failed(error)),
+                }
             }
             None => Ok(()),
         };

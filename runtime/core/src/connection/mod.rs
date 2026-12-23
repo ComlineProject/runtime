@@ -96,7 +96,7 @@ future, not as spawned tasks.
 #[cfg(feature = "async")]
 mod asynchronous;
 mod blocking;
-mod extensions;
+pub(crate) mod extensions;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -106,6 +106,6 @@ pub use asynchronous::{
     Answer, AsyncConnection, AsyncConnectionBuilder, AsyncDispatch, AsyncHandle, AsyncPeer,
     BoxFuture, ConnectionOptions, OwnedOutcome, Timer, WeakHandle,
 };
-pub use blocking::{Connection, Handle};
+pub use blocking::{Connection, ConnectionBuilder, Handle};
 pub use extensions::Extensions;
 pub use state::{Event, State};

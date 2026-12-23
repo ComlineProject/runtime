@@ -91,6 +91,17 @@ pub trait Transport {
     fn handshake_timeout(&self) -> Option<Duration> {
         None
     }
+
+    /// The operating system's error number behind this transport's last
+    /// failure, if that one had any: a peer that closed cleanly leaves
+    /// `None`. A driver reads it right after a failure, for
+    /// an [`Observer`](crate::observe::Observer): it's the observation's
+    /// detail, not a way to ask why a connection ended.
+    ///
+    /// The default is `None`.
+    fn os_error(&self) -> Option<i32> {
+        None
+    }
 }
 
 #[cfg(feature = "async")]

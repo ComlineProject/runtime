@@ -1,4 +1,4 @@
-use crate::contract::BufMut;
+use crate::contract::{BufMut, OutcomeKind};
 
 /// A response frame body: the success payload, a raised schema error keyed by
 /// its **schema-global ordinal**, or a [`Fault`] — the provider failed in a way
@@ -34,6 +34,15 @@ const TAG_ERR: u8 = 1;
 const TAG_FAULT: u8 = 2;
 
 impl<'a> Outcome<'a> {
+    /// Which outcome this is, without its body.
+    pub fn kind(&self) -> OutcomeKind {
+        match *self {
+            Outcome::Ok(_) => OutcomeKind::Ok,
+            Outcome::Err { id, .. } => OutcomeKind::Err(id),
+            Outcome::Fault => OutcomeKind::Fault,
+        }
+    }
+
     /// Parse a response frame. `None` if the tag is unknown or the frame is
     /// truncated.
     pub fn decode(frame: &'a [u8]) -> Option<Self> {

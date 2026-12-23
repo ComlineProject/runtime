@@ -29,12 +29,14 @@ impl Kind {
 }
 
 /// What a dispatched call produced. Envelope-agnostic: the dispatcher calls
-/// [`ok`](Reply::ok), [`err`](Reply::err) or [`fault`](Reply::fault) exactly
-/// once, or none of them for a one-way call. The envelope then wraps the
+/// [`ok`](Reply::ok), [`err`](Reply::err), [`fault`](Reply::fault) or
+/// [`failed`](Reply::failed) exactly once, or, for a one-way call, none of
+/// them or [`dropped`](Reply::dropped). The envelope then wraps the
 /// accumulated body.
 pub struct Reply<'a> {
     body: &'a mut dyn BufMut,
     outcome: OutcomeKind,
+    error: Option<RuntimeError>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +57,7 @@ impl<'a> Reply<'a> {
         Self {
             body,
             outcome: OutcomeKind::None,
+            error: None,
         }
     }
 
@@ -78,8 +81,29 @@ impl<'a> Reply<'a> {
         self.outcome = OutcomeKind::Fault;
     }
 
+    /// Record that the call failed before its handler ran, for `error`: its
+    /// params didn't decode, say. The caller hears a [`fault`](Self::fault);
+    /// `error` stays on this side, for an
+    /// [`Observer`](crate::observe::Observer).
+    pub fn failed(&mut self, error: RuntimeError) {
+        self.outcome = OutcomeKind::Fault;
+        self.error = Some(error);
+    }
+
+    /// [`failed`](Self::failed), for a one-way call: nothing is sent. The
+    /// caller of any other call would wait for a reply that isn't coming.
+    pub fn dropped(&mut self, error: RuntimeError) {
+        self.error = Some(error);
+    }
+
     pub fn outcome(&self) -> OutcomeKind {
         self.outcome
+    }
+
+    /// Why the call [`failed`](Self::failed) or was
+    /// [`dropped`](Self::dropped), if it was.
+    pub fn error(&self) -> Option<RuntimeError> {
+        self.error
     }
 }
 
@@ -122,7 +146,8 @@ pub trait Dispatch {
 
 #[cfg(test)]
 mod tests {
-    use super::Kind;
+    use super::{Kind, OutcomeKind, Reply};
+    use crate::contract::{RuntimeError, SerializationCause, SliceBuf};
 
     const CALLS: &[&str] = &["send", "history", "notify"];
 
@@ -137,5 +162,33 @@ mod tests {
     fn named_resolves_by_lookup() {
         assert_eq!(Kind::Named("history").resolve(CALLS), Some(1));
         assert_eq!(Kind::Named("missing").resolve(CALLS), None);
+    }
+
+    /// The error is kept beside what the caller hears.
+    #[test]
+    fn a_reply_says_why_a_call_failed() {
+        const ERROR: RuntimeError = RuntimeError::Decode {
+            cause: SerializationCause::Truncated,
+        };
+        let mut body = [0; 4];
+        let mut body = SliceBuf::new(&mut body);
+
+        let mut reply = Reply::new(&mut body);
+        reply.fault();
+        assert_eq!((reply.outcome(), reply.error()), (OutcomeKind::Fault, None));
+
+        let mut reply = Reply::new(&mut body);
+        reply.failed(ERROR);
+        assert_eq!(
+            (reply.outcome(), reply.error()),
+            (OutcomeKind::Fault, Some(ERROR))
+        );
+
+        let mut reply = Reply::new(&mut body);
+        reply.dropped(ERROR);
+        assert_eq!(
+            (reply.outcome(), reply.error()),
+            (OutcomeKind::None, Some(ERROR))
+        );
     }
 }

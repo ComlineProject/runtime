@@ -65,6 +65,10 @@ impl<T: Transport> Transport for Deadline<'_, T> {
     fn max_frame(&self) -> usize {
         self.inner.max_frame()
     }
+
+    fn os_error(&self) -> Option<i32> {
+        self.inner.os_error()
+    }
 }
 
 #[cfg(test)]
@@ -113,6 +117,17 @@ mod tests {
         fn handshake_timeout(&self) -> Option<Duration> {
             self.timeout
         }
+
+        fn os_error(&self) -> Option<i32> {
+            Some(104)
+        }
+    }
+
+    #[test]
+    fn the_transports_os_error_is_passed_on() {
+        let mut transport = Scripted::new(Some(Duration::from_secs(60)), true);
+        let deadline = Deadline::start(&mut transport).unwrap();
+        assert_eq!(deadline.os_error(), Some(104));
     }
 
     #[test]

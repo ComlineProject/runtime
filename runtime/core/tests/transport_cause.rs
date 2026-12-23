@@ -3,7 +3,8 @@
 #![cfg(feature = "std")]
 
 use std::net::{TcpListener, TcpStream};
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use comline_runtime::contract::{RuntimeError, TransportCause, TransportOp};
 use comline_runtime::transport::{duplex, Tcp, Transport};
@@ -30,6 +31,33 @@ fn a_tcp_peer_that_closes_is_closed() {
     let error = tcp.recv(&mut buf).unwrap_err();
     assert_eq!(error, RuntimeError::closed(TransportOp::Recv));
     assert!(error.is_closed());
+}
+
+/// The operating system's error is the last operation's: one that failed
+/// without any doesn't report an earlier one's.
+#[test]
+fn a_tcp_os_error_is_the_last_operations() {
+    let (dialled, accepted) = sockets();
+    let mut tcp = Tcp::new(dialled).with_max_frame(16).unwrap();
+    assert_eq!(tcp.os_error(), None);
+
+    // Sending to a peer that closed works until its system refuses it.
+    drop(accepted);
+    let started = Instant::now();
+    let error = loop {
+        match tcp.send(&[1; 16]) {
+            Err(error) => break error,
+            Ok(()) if started.elapsed() > PATIENCE => panic!("the peer took every frame"),
+            Ok(()) => thread::sleep(Duration::from_millis(1)),
+        }
+    };
+    let op = TransportOp::Send;
+    assert!(matches!(error, RuntimeError::Transport { op: o, .. } if o == op));
+    assert!(tcp.os_error().is_some());
+
+    // Refused here, before it reaches the system.
+    assert_eq!(tcp.send(&[1; 17]), Err(RuntimeError::FrameTooLarge));
+    assert_eq!(tcp.os_error(), None);
 }
 
 #[test]
