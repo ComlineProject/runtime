@@ -51,10 +51,8 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # The test that holds reports/rust.json to the vectors, run on the target.
-  hosted:
+  measure:
     name: measure
-    if: ${{ !inputs.machine }}
     runs-on: ${{ inputs.os }}
     timeout-minutes: 30
     defaults:
@@ -83,7 +81,7 @@ jobs:
           tar -xJf "$RUNNER_TEMP/$name.tar.xz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
       - name: Cross toolchain
-        if: inputs.triple
+        if: inputs.triple && !inputs.machine
         env:
           TRIPLE: ${{ inputs.triple }}
           PACKAGES: ${{ inputs.packages }}
@@ -102,45 +100,26 @@ jobs:
             if [ -n "$LINKER" ]; then echo "${var}_LINKER=$LINKER"; fi
             if [ -n "$RUNNER" ]; then echo "${var}_RUNNER=$RUNNER"; fi
           } >> "$GITHUB_ENV"
+      # The test that holds reports/rust.json to the vectors, on the target.
       - name: Conformance
+        if: ${{ !inputs.machine }}
         continue-on-error: true
         env:
           CONFORMANCE_TARGET: ${{ inputs.target }}
         run: |
           CONFORMANCE_CLAIMS="$GITHUB_WORKSPACE/claims/$CONFORMANCE_TARGET.json" \
             cargo test --locked -p comline-runtime-conformance --test conformance rust_support_is_proven
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: claims-${{ inputs.target }}
-          path: claims/${{ inputs.target }}.json
-          if-no-files-found: error
 
-  # With no operating system that test can't run: `comline-reference` built for
-  # the target answers the corpus's questions from a core QEMU emulates
-  # (runtime/reference/README.md), and the `claims` example, on the host, asks
-  # them and judges.
-  bare:
-    name: measure
-    if: ${{ inputs.machine }}
-    runs-on: ${{ inputs.os }}
-    timeout-minutes: 30
-    env:
-      TARGET: ${{ inputs.target }}
-      TRIPLE: ${{ inputs.triple }}
-      PACKAGES: ${{ inputs.packages }}
-      MACHINE: ${{ inputs.machine }}
-      NIGHTLY: ${{ inputs.nightly }}
-    steps:
-      - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
-        with:
-          egress-policy: audit
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: ${{ inputs.target }}
+      # With no operating system that test can't run: `comline-reference` built
+      # for the target answers the corpus's questions from a core QEMU emulates
+      # (runtime/reference/README.md), and the `claims` example, on the host,
+      # asks them and judges.
       - name: Toolchain and QEMU
+        if: inputs.machine
+        env:
+          TRIPLE: ${{ inputs.triple }}
+          PACKAGES: ${{ inputs.packages }}
+          NIGHTLY: ${{ inputs.nightly }}
         run: |
           if [ -n "$NIGHTLY" ]; then
             rustup toolchain install "$NIGHTLY" --profile minimal --component rust-src
@@ -149,7 +128,11 @@ jobs:
           fi
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends "$PACKAGES"
-      - name: Build
+      - name: Build for the machine
+        if: inputs.machine
+        env:
+          TRIPLE: ${{ inputs.triple }}
+          NIGHTLY: ${{ inputs.nightly }}
         run: |
           set -- build --locked --release -p comline-reference --no-default-features --target "$TRIPLE"
           if [ -n "$NIGHTLY" ]; then
@@ -157,14 +140,20 @@ jobs:
           else
             cargo "$@"
           fi
-      - name: Conformance
+      - name: Conformance on the machine
+        if: inputs.machine
         timeout-minutes: 10
+        env:
+          TARGET: ${{ inputs.target }}
+          TRIPLE: ${{ inputs.triple }}
+          MACHINE: ${{ inputs.machine }}
         run: |
           # shellcheck disable=SC2086 # a command and its arguments
           cargo run --locked -p comline-runtime-conformance --example claims -- "claims/$TARGET.json" "$TARGET" \
             $MACHINE -display none -serial none -monitor none \
             -semihosting-config enable=on,target=native \
             -kernel "target/$TRIPLE/release/comline-reference"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: claims-${{ inputs.target }}
@@ -174,10 +163,8 @@ jobs:
   # `merge`: this target's column replaces its last one, and the others stay.
   publish:
     name: publish
-    needs: [hosted, bare]
-    if: >-
-      ${{ !cancelled() && github.event_name != 'pull_request'
-      && (needs.hosted.result == 'success' || needs.bare.result == 'success') }}
+    needs: measure
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
