@@ -338,6 +338,23 @@ fn on_a_connection_anything_without_a_method_is_a_reply() {
     assert_eq!(f.decode(b"[1,2]"), None);
 }
 
+/// The `method` is what tells a request from a reply, so a message with one
+/// and an outcome is neither, as a call or a notification.
+#[test]
+fn on_a_connection_a_request_has_no_outcome() {
+    let f = JsonRpcEnvelope;
+    for outcome in [
+        r#""result":1"#,
+        r#""result":null"#,
+        r#""error":{"code":1,"message":"x"}"#,
+    ] {
+        for rest in [r#""id":1"#, r#""params":[]"#] {
+            let frame = format!(r#"{{"jsonrpc":"2.0",{outcome},"method":"m",{rest}}}"#);
+            assert_eq!(f.decode(frame.as_bytes()), None, "{frame}");
+        }
+    }
+}
+
 #[test]
 fn err_response_carries_the_ordinal() {
     let f = JsonRpcEnvelope;

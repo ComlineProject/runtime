@@ -40,7 +40,8 @@ mod tests;
 /// ordinal space stays entirely non-negative, so the two can never collide.
 ///
 /// It is also a [`ConnectionEnvelope`], for calls in both directions: a
-/// message with a `method` is a request, any other a reply. A request names
+/// message with a `method` is a request, any other a reply, and one with a
+/// `result` or an `error` beside its `method` is refused. A request names
 /// no protocol, only its method - bare (`send`) or qualified
 /// (`chat.Chat/send`), as the schema's `method_names` chose - which the
 /// receiver looks up among the protocols it provides. A one-way call is a
@@ -216,6 +217,9 @@ impl ConnectionEnvelope for JsonRpcEnvelope {
         }
         let m: MessageIn = parse(frame)?;
         Some(match m.method {
+            // Neither a request nor a reply: a result of `1,"method":"m"`
+            // would otherwise call `m` on the end that asked.
+            Some(_) if m.result.is_some() || m.error.is_some() => return None,
             Some(method) => Frame::Request {
                 protocol: None,
                 request: Request {
