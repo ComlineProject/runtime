@@ -1,57 +1,33 @@
 name: Benchmarks
 
-# The instruction-count gate: every bench target, run on the pull request's
-# base and then on its head in the same job, on the same machine. Instruction
-# counts are deterministic, so a fine limit holds without flaking. The
-# comparison goes to the job summary, and the head's counts to the
-# `rust.bench.json` artifact.
+# The instruction-count benches: the runtime's
+# (runtime/core/benches/runtime.rs), which do the work the shared definitions
+# state, and the C ABI's (runtime/ffi/bench/benches/ffi.rs), each call beside
+# the same work on the core directly. Gungraun counts the instructions, which
+# are deterministic, so a fine limit holds without flaking.
 #
-# The targets are listed in one place, `TARGETS` in
-# .github/scripts/bench-report.py (`bench-report.py --targets` prints them):
-# the runtime's (runtime/core/benches/runtime.rs) and the C ABI's
-# (runtime/ffi/bench/benches/ffi.rs). Every one is gated alike, against the
-# same limit and ledger, and its benchmark ids are qualified by the target's
-# name (`ffi/...`), except the runtime's, which are the shared definitions'.
-# The base runs the targets its own script lists, so a target the head drops
-# is noticed like any benchmark it stops running; a target the base doesn't
-# have yet (the pull request that adds it) is recorded only, as is everything
-# when the base has no benches at all. The job summary also pairs each C ABI
-# call with the same work on the core directly: the crossing cost, which
-# informs and isn't gated on its own.
+# - `gate`, on a pull request, benches the base and then the head in the same
+#   job, on the same machine. It fails when a benchmark grew beyond its limit,
+#   or the head no longer runs it, unless the pull request accepts that in the
+#   ledger, runtime/core/benches/accepted-regressions.yaml (see its header and
+#   CONTRIBUTING.md). A target the base doesn't have yet is recorded only. The
+#   comparison goes to the job summary, and after it what each C ABI call
+#   costs over the core: that informs, and isn't gated on its own.
+# - `report`, on every push to `main` (and a manual run), benches the head
+#   alone, and `publish` commits its `rust.bench.json` to the `reports`
+#   branch, which the docs fetch from. Only `publish` can write, and only from
+#   `main`: a manual run from another branch does a dry run.
 #
-# Accepting a regression: a benchmark that grows past the limit fails, unless
-# the pull request appends an `[[accepted]]` entry for it to the ledger,
-# runtime/core/benches/accepted-regressions.toml (one for every target),
-# naming the benchmark, the
-# most it may grow, and why. Likewise a benchmark the base had and the head
-# doesn't run fails, unless the pull request appends a `[[removed]]` entry;
-# one with `renamed_to` is compared under its new id against its old count,
-# so a rename is gated like anything else. A new benchmark has nothing to
-# regress from, and is recorded only. Entries are part of the diff, so
-# they're reviewed and stay in history; they count only in the pull request
-# that adds them (`pr` must be its number), cover only what they name, and
-# must be used. The job summary lists them with their counts, and each is
-# annotated on the diff. Nothing is accepted by a label, a setting or a
-# default. See CONTRIBUTING.md.
-#
-# The gate itself is the org's reusable bench workflow (`bench` below), run in
-# the CI bench image. `bench-command: cargo +stable bench` makes base and head
-# build with the image's stable toolchain whatever rust-toolchain.toml says
-# (a pull request's base may still pin another one, and a different compiler
-# moves counts by far more than the limit), and keeps the file's clippy and
-# rustfmt from being fetched. The image's iai-callgrind-runner must match the
-# `iai-callgrind` dev-dependency of every bench target
-# (runtime/core/Cargo.toml, runtime/ffi/bench/Cargo.toml).
+# langsframew's actions do it, in the bench CI image, which has valgrind; the
+# seccomp option lets Gungraun turn address randomization off. Each checkout
+# gets the `gungraun-runner` of its `gungraun`: the image's if it's that
+# version, else one the action builds. With one codegen unit
+# (`[profile.bench]` in Cargo.toml) a change to one function leaves the
+# others' counts alone.
 #
 # Plain `pull_request`, not `pull_request_target`: a fork's pull request runs
 # with a read-only token and no secrets, and the acceptance it can carry is
 # its own diff, which a maintainer reviews before merging.
-#
-# Publishing: on every push to `main`, the `publish` job benches the new head's
-# targets alone (nothing to gate) and commits its `rust.bench.json` to the `reports`
-# branch, which the docs fetch from; see the shared publish-report action (ComlineProject/observatory).
-# Only that job can write, and only from `main`: a manual run from another
-# branch builds the report and does a dry run of the publish.
 
 on:
   pull_request:
@@ -66,25 +42,89 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  CARGO_TERM_COLOR: always
+  # Base and head build with the image's stable toolchain whatever
+  # rust-toolchain.toml says: a pull request's base may pin another one, and a
+  # different compiler moves counts by far more than the limit. It also keeps
+  # the file's clippy and rustfmt from being fetched.
+  RUSTUP_TOOLCHAIN: stable
+  # The bench targets, `<package> <bench>` per line.
+  BENCH_TARGETS: |
+    comline-runtime runtime
+    comline-runtime-ffi-bench ffi
+
 jobs:
-  bench:
-    name: bench
-    # contents: write is for the publish job alone (never on a pull request);
-    # the gate job asks for contents: read.
+  gate:
+    # The ruleset on `main` requires the check by this name.
+    name: bench / instruction-count gate
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: ghcr.io/comlineproject/ci-bench@sha256:263bb3be014376bae491f8d5c7e2f2975d0d317bc66c66836f4175092d054ea6
+      options: --security-opt seccomp=unconfined
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Kinflou/langsframew/.github/actions/gate-rust-bench@5673036816bcc833217feb8a9546c59665faaa0f # v0.8.2
+        id: gate
+        with:
+          targets: ${{ env.BENCH_TARGETS }}
+          ledger: runtime/core/benches/accepted-regressions.yaml
+          rewrite-ids: .github/scripts/bench-ids.py
+      - name: Crossing cost
+        if: ${{ !cancelled() && steps.gate.outputs.report }}
+        env:
+          REPORT: ${{ steps.gate.outputs.report }}
+        run: .github/scripts/crossing-cost.py "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+
+  report:
+    name: bench report
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: ghcr.io/comlineproject/ci-bench@sha256:263bb3be014376bae491f8d5c7e2f2975d0d317bc66c66836f4175092d054ea6
+      options: --security-opt seccomp=unconfined
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Kinflou/langsframew/.github/actions/report-rust-bench@5673036816bcc833217feb8a9546c59665faaa0f # v0.8.2
+        with:
+          output: reports/rust.bench.json
+          targets: ${{ env.BENCH_TARGETS }}
+          rewrite-ids: .github/scripts/bench-ids.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report-bench
+          path: reports/rust.bench.json
+          if-no-files-found: error
+
+  publish:
+    name: publish
+    needs: report
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: write
-    uses: ComlineProject/.github/.github/workflows/bench.yml@916ecf481bbe9d88275673390ffa2dc81299e67e # 2026-12-15
-    with:
-      image: ghcr.io/comlineproject/ci-bench@sha256:235555448c3c6027960cd95c0b2974014484e0c4f2808f064eb4cb3df91cebc0
-      bench-command: cargo +stable bench
-      ledger: runtime/core/benches/accepted-regressions.toml
-      report-path: runtime/conformance/reports/rust.bench.json
-      # A benchmark fails when its instruction count grows by more than this
-      # many percent, unless the ledger accepts it (see the top). Measured when
-      # the gate was set up: the same commit, run twice, differs by 0
-      # instructions on every benchmark, and with one codegen unit
-      # (`[profile.bench]` in Cargo.toml) a change to one function leaves the
-      # others' counts alone. 1% is above that, and catches a few instructions
-      # on the smallest benchmarks.
-      limit-percent: '1'
-      publish: true
+    steps:
+      - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      # The one checkout that keeps its credentials: publish-report pushes.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: report-bench
+          path: reports
+      - uses: Kinflou/langsframew/.github/actions/publish-report@5673036816bcc833217feb8a9546c59665faaa0f # v0.8.2
+        with:
+          reports: reports/rust.bench.json
+          readme: .github/reports-branch.md
+          dry-run: ${{ github.ref != 'refs/heads/main' }}

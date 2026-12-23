@@ -5,7 +5,7 @@ use crate::{
     SeqSize, Sizes, Status, StringSize, StructSize, Value, Width, WireEntry,
 };
 
-pub const SPEC_VERSION: &str = r#"0.17"#;
+pub const SPEC_VERSION: &str = r#"0.21"#;
 
 /// Every guarantee, in the catalog's order.
 pub const GUARANTEES: &[Guarantee] = &[

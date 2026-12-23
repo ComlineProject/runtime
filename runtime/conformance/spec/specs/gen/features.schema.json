@@ -1,7 +1,42 @@
 {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$defs": {
+        "Level": {
+            "anyOf": [
+                {
+                    "type": "string"
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "by": {
+                            "const": "fuzz"
+                        },
+                        "id": {
+                            "type": "string"
+                        },
+                        "within": {
+                            "allOf": [
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0
+                                }
+                            ]
+                        }
+                    },
+                    "required": [
+                        "id"
+                    ]
+                }
+            ]
+        }
+    },
     "type": "object",
-    "description": "`features.json`: the wire features, with stable ids.",
+    "description": "`features.json` (the wire features) and `codegen.json` (the language\nfeatures a generator implements): stable ids, and the evidence a claim\nabout each needs. Each is a langsframew catalog of the `comline` project\n(https://github.com/Kinflou/langsframew, docs/reference/DATA.md \"Catalogs\").",
     "additionalProperties": false,
     "properties": {
         "$schema": {
@@ -19,6 +54,25 @@
                     "id": {
                         "type": "string"
                     },
+                    "ladder": {
+                        "type": "string"
+                    },
+                    "replaces": {
+                        "type": "array",
+                        "description": "The ids it had before a rename.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "prefixItems": [
+                            {
+                                "type": "string"
+                            }
+                        ],
+                        "minItems": 1
+                    },
+                    "requires": {
+                        "type": "string"
+                    },
                     "title": {
                         "type": "string"
                     }
@@ -26,12 +80,97 @@
                 "required": [
                     "description",
                     "id",
+                    "ladder",
+                    "requires",
+                    "title"
+                ]
+            }
+        },
+        "ladder": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "levels": {
+                        "type": "array",
+                        "description": "A level is a name, or one an observatory checks against the\nclaim's evidence: `by` what, and `within` how many days.",
+                        "items": {
+                            "$ref": "#/$defs/Level"
+                        },
+                        "prefixItems": [
+                            {
+                                "$ref": "#/$defs/Level"
+                            }
+                        ],
+                        "minItems": 1
+                    }
+                },
+                "required": [
+                    "id",
+                    "levels"
+                ]
+            }
+        },
+        "project": {
+            "const": "comline"
+        },
+        "role": {
+            "type": "array",
+            "description": "The features a kind of implementation answers for: a claims report's\nsubject names the one it fills, and the others don't apply to it.",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "description": {
+                        "type": "string"
+                    },
+                    "features": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "prefixItems": [
+                            {
+                                "type": "string"
+                            }
+                        ],
+                        "minItems": 1
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "replaces": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "prefixItems": [
+                            {
+                                "type": "string"
+                            }
+                        ],
+                        "minItems": 1
+                    },
+                    "title": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "description",
+                    "features",
+                    "id",
                     "title"
                 ]
             }
         }
     },
     "required": [
-        "features"
+        "features",
+        "ladder",
+        "project"
     ]
 }

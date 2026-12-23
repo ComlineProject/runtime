@@ -6,10 +6,10 @@ value and type encoding (see [the corpus README](../README.md)). It's whole on
 its own: [`bench.schema.json`](bench.schema.json), which each file names in
 `$schema`, is generated here from [the specs](../specs/bench.cue).
 
-The Rust benches ([`runtime/core/benches`](../../core/benches)) are the
-reference: where this README and they disagree, it's a bug in one of them.
-Each section says what's inside the measured region; anything it doesn't name
-(building the inputs, allocating the output buffer, I/O) is outside.
+The Rust benches ([`runtime/core/benches`](https://github.com/ComlineProject/runtime/tree/main/runtime/core/benches))
+are the reference: where this README and they disagree, it's a bug in one of
+them. Each section says what's inside the measured region; anything it doesn't
+name (building the inputs, allocating the output buffer, I/O) is outside.
 
 | File | Benchmarks |
 | --- | --- |
@@ -126,20 +126,24 @@ Results name each benchmark by an id built from the definitions:
 
 ## Results: `reports/<lang>.bench.json`
 
+A [langsframew bench report](https://kinflou.github.io/langsframew/reference/DATA.html#bench),
+format 2:
+
 ```json
 {
-  "runtime": "rust",
+  "format": 2,
   "commit": "<the measured commit>",
-  "toolchain": "rustc 1.100.0-nightly (787af2b8c 2026-08-25)",
-  "metric": "instructions",
+  "toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
   "benches": {
-    "format/encode/small-scalar/comline.packed@1": { "ir": 123 }
+    "format/encode/small-scalar/comline.packed@1": { "instructions": { "value": 123 } }
   }
 }
 ```
 
-- `metric` says what the numbers count. Rust counts instructions (`ir`, with
-  Callgrind), which only compare against the same runtime on another commit.
+- Each benchmark has a value per metric. Rust counts `instructions` (with
+  Callgrind), which only compare against the same runtime on another commit. A
+  metric that depends on the machine, such as wall time, also names the `runner`
+  it was measured on.
 - `benches` has one entry per id above. Rust's also has its own targets'
   benchmarks, under ids that start with the target's name, which no other
   runtime has: the C ABI's (`runtime/ffi/bench`), `ffi/abi/<call>` through
@@ -149,10 +153,11 @@ Results name each benchmark by an id built from the definitions:
   (sizes as `envelopes.json`'s) or `name-hash`, `handshake-encode`,
   `handshake-check`. A reader that knows only the ids above can skip them.
 
-Rust's CI writes it as an artifact on every pull request. On every push to
-`main` it benches the new head and commits the report to the
+On a pull request, Rust's CI shows the counts in the job's summary. On every
+push to `main` it benches the new head and commits the report to the
 [`reports`](https://github.com/ComlineProject/runtime/tree/reports) branch,
 where the docs read it:
 `https://raw.githubusercontent.com/ComlineProject/runtime/reports/rust.bench.json`.
 `commit` is the `main` commit it measured. See
-[`runtime/core/benches`](../../core/benches) for how the Rust benches run.
+[`runtime/core/benches`](https://github.com/ComlineProject/runtime/tree/main/runtime/core/benches)
+for how the Rust benches run.

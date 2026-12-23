@@ -21,9 +21,9 @@ use comline_runtime::contract::{
 };
 use comline_runtime_conformance::{
     case_envelope, fact_shown, reference_cases, render, run, Case, Fact, Facts, Features, Op,
-    Outcome, Output, Payload, Profile, ProvenClaim, Report, SchemaComparison, State, Support,
-    Vectors,
+    Outcome, Output, Payload, Profile, SchemaComparison, State, Support, Vectors,
 };
+use langsframew_runner::claims;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
@@ -114,7 +114,10 @@ fn rust_support_is_proven() {
         }
     }
 
-    let mut proven = BTreeMap::new();
+    let mut subject = claims::Subject {
+        name: support.runtime.clone(),
+        ..Default::default()
+    };
     for feature in &features.features {
         let Some(claim) = support.support.get(&feature.id) else {
             problems.push(format!(
@@ -198,20 +201,25 @@ fn rust_support_is_proven() {
                 ));
             }
         }
-        proven.insert(
-            feature.id.clone(),
-            ProvenClaim {
-                claim: claim.clone(),
-                proven_by,
-            },
-        );
+        let mut proven = claims::Claim::new(match claim.state {
+            State::Supported => claims::State::Supported,
+            State::Partial => claims::State::Partial,
+            State::Unsupported => claims::State::Unsupported,
+        });
+        // Every case of a supported feature passed (anything else is a
+        // problem above): the ladder's first level.
+        if claim.state == State::Supported {
+            proven.level = Some("passes".into());
+        }
+        proven.note = claim.note.clone();
+        proven.tracking = claim.tracking.clone();
+        proven.failing = claim.failing.clone();
+        proven.proven_by = proven_by;
+        subject.claims.insert(feature.id.clone(), proven);
     }
 
-    let report = Report {
-        schema: Some("../spec/specs/gen/report.schema.json".into()),
-        runtime: support.runtime.clone(),
-        support: proven,
-    };
+    let mut report = claims::report(None, None, None, None, &[subject], &BTreeMap::new());
+    report["$schema"] = "../spec/specs/gen/report.schema.json".into();
     if problems.is_empty() {
         check_file(
             &root().join("reports/rust.json"),

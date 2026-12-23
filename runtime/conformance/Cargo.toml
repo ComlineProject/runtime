@@ -15,6 +15,8 @@ comline-runtime = { path = "../core" }
 # always the revision spec/REV pins: the fact names and values the profiles
 # use.
 comline-catalog = { path = "spec/rust" }
+# Running the corpus (cases, implementations, outcomes); see runner.rs.
+langsframew-runner = { git = "https://github.com/Kinflou/langsframew", tag = "v0.9.0" }
 serde = { version = "1.0.190", features = ["derive"] }
 serde_json = "1.0.108"
 

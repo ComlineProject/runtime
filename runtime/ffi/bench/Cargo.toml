@@ -23,7 +23,7 @@ comline-runtime = { path = "../../core", default-features = false, features = ["
 # The shared definitions (`runtime/core/benches/definitions`) derive serde.
 serde = { version = "1.0.190", features = ["derive"] }
 # The same version as `runtime/core`'s; see its `Cargo.toml`.
-iai-callgrind = "=0.16.1"
+gungraun = "=0.20.2"
 
 [[bench]]
 name = "ffi"

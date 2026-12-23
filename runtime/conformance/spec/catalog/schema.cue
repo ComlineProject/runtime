@@ -151,18 +151,70 @@ import "list"
 	#Lifecycle
 	title!:       string
 	description!: string
+	// The level of `ladder` a claim needs to be proven.
+	requires: *"passes" | or(ladder)
+	// The ids it had before, when a 0.x rename replaced them outright, so
+	// claims made under them read as this feature's.
+	replaces?: [string, ...string]
 })
+
+// The id of a wire feature that exists.
+#FeatureRef: or([for id, _ in features {id}])
+
+// A kind of implementation, and the wire features it answers for: an
+// observatory reads the others as not applicable to it, rather than missing.
+#Role: close({
+	#Lifecycle
+	title!:       string
+	description!: string
+	// Each once.
+	features!: [#FeatureRef, ...#FeatureRef]
+	// The ids it had before. Reports keep naming the role they were made
+	// with, so a renamed role lists its old id, and a role reports name stays.
+	replaces?: [string, ...string]
+})
+
+// What a generator does with a language feature: a row of `codegen.json`.
+#CodegenFeature: close({
+	#Lifecycle
+	title!:       string
+	description!: string
+	// The level of `codegen_ladder` a claim needs to be proven.
+	requires: *"generates" | or(codegen_ladder)
+	// As a wire feature's.
+	replaces?: [string, ...string]
+})
+
+// The evidence a claim's `level` states, weakest first (README "Support,
+// and its proof"): `passes`, every case of the feature passes; `fuzzed`, it
+// passes, and a fuzz target covering it ran clean.
+ladder: ["passes", "fuzzed"]
+
+// The levels an observatory checks against a claim's evidence instead of
+// taking them as claimed: `fuzzed`, against the fuzz targets the claim
+// names, in a fuzz report at most `within` days older than the claim.
+ladder_checks: {fuzzed: {by: "fuzz", within: 30}}
+
+// A generator's claim, weakest first: `generates`, every fixture using the
+// feature generates and matches its golden; `compiles`, and the generated
+// code builds.
+codegen_ladder: ["generates", "compiles"]
 
 // Ids, and nothing else, in each kind: a pattern constraint alone would let
 // a label that doesn't match through unchecked.
-#SnakeId:    "^[a-z][a-z_]*$"
-#WireId: "^[a-z0-9._-]+(@[0-9]+)?$"
-#FeatureId:  "^[a-z0-9-]+$"
+#SnakeId:   "^[a-z][a-z_]*$"
+#WireId:    "^[a-z0-9._-]+(@[0-9]+)?$"
+#FeatureId: "^[a-z0-9-]+$"
 
 guarantees: {[=~#SnakeId]: #Guarantee, [!~#SnakeId]: _|_}
 facts: {[=~#SnakeId]: #Fact, [!~#SnakeId]: _|_}
 wire: {[=~#WireId]: #WireEntry, [!~#WireId]: _|_}
 features: {[=~#FeatureId]: #Feature, [!~#FeatureId]: _|_}
+codegen: {[=~#FeatureId]: #CodegenFeature, [!~#FeatureId]: _|_}
+roles: {[=~#FeatureId]: #Role, [!~#FeatureId]: _|_}
+
+// A role names each of its features once.
+_role_features_are_unique: {for id, r in roles {(id): list.UniqueItems() & r.features}}
 
 // Size rules are a format's.
 _sizes_are_a_formats: [for id, e in wire if e.sizes != _|_ if e.kind != "format" {id}] & []

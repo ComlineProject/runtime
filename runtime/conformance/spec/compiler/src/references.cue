@@ -25,6 +25,10 @@ package cases
 //   - A name defined twice, by a `use` and a declaration of the file or by two
 //     `use`s, is `reference::defined-twice`, as in Rust. Fix: rename one, or
 //     import with an alias.
+//   - Two `*`s that bring in the same name from different places are fine
+//     until the name is used; a use of it is `reference::ambiguous` (core#179),
+//     as in Rust. A declaration or a `use` of the name decides it. Fix: `use`
+//     the one you mean by its name, or write its path.
 //   - `parent::` and `self::` mean in a type position what they mean in a `use`.
 //
 // Every error is reported, not only the first. A name or a qualifier that
@@ -188,6 +192,39 @@ groups: references: {
 		}
 		build: "app"
 		expect: {builds: false, errors: ["reference::qualifier-not-in-scope"]}
+	}
+	// Two `*`s bringing in one name from different schemas: an error where the
+	// name is used, as in Rust, and fine where it isn't or where a `use` of
+	// the name decides which.
+	"glob-ambiguous-refused": {
+		about: "after use package::a::* and use package::b::*, which both declare User, a bare User is ambiguous (fix: use package::a::User or use package::b::User, whichever is meant, or write its path)"
+		packages: app: schemas: {
+			a:   _refTypes
+			b:   _refTypes
+			api: "use package::a::*\nuse package::b::*\n\n" + (_refHolder & {_ref: "User"}).text
+		}
+		build: "app"
+		expect: {builds: false, errors: ["reference::ambiguous"]}
+	}
+	"glob-ambiguous-unused": {
+		about: "use package::a::* and use package::b::*, which both declare User, are fine while User isn't used"
+		packages: app: schemas: {
+			a:   _refTypes
+			b:   "struct User {\n    id: u32\n}\n\nstruct Invoice {\n    id: u32\n}"
+			api: "use package::a::*\nuse package::b::*\n\n" + (_refHolder & {_ref: "Invoice"}).text
+		}
+		build: "app"
+		expect: {builds: true, protocols: {}}
+	}
+	"glob-ambiguous-decided-by-use": {
+		about: "after use package::a::* and use package::b::*, use package::b::User decides which User a bare User is"
+		packages: app: schemas: {
+			a:   _refTypes
+			b:   _refTypes
+			api: "use package::a::*\nuse package::b::*\nuse package::b::User\n\n" + (_refHolder & {_ref: "User"}).text
+		}
+		build: "app"
+		expect: {builds: true, protocols: {}}
 	}
 	"no-use-bare-refused": {
 		about: "a bare User with no use is not in scope (fix, offered because User is declared in package::types: add use package::types::User, or write package::types::User)"

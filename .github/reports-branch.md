@@ -6,7 +6,9 @@ latest verification reports of `main`, which the docs
 
 - `rust.bench.json`: instruction counts of the runtime's and the C ABI's
   benches, from `.github/workflows/bench.yml` on every push to `main`.
-  Format: `runtime/conformance/spec/benches/README.md` on `main`.
+  The ids are the ones in `runtime/conformance/spec/benches/README.md` on
+  `main`. Format: langsframew's bench report; the versions before it are in
+  that README's own format.
 - `rust.fuzz.json`: the nightly fuzz run, from `.github/workflows/fuzz.yml`.
   Format: `runtime/fuzz/README.md` on `main`.
 - `rust.size.json`, `rust.coverage.json`, `rust.compile.json`: the C ABI
@@ -14,7 +16,19 @@ latest verification reports of `main`, which the docs
   per crate, and a clean release build's seconds per crate, from
   `.github/workflows/reports.yml` on every push to `main`. Formats: the
   Observatory's `DATA.md` (`size`, `coverage`, `compile`).
+- `rust.claims.json`: the runtime's conformance claims against the
+  specification's wire features (`runtime/conformance/reports/rust.json` on
+  `main`, with the commit it measured), from `.github/workflows/reports.yml`
+  on every push to `main`. Format: langsframew's claims report. Its versions
+  before 2026-12-21 were backfilled once from that file's history on `main`,
+  converted from the runtime shape langsframew no longer reads.
+- `c-abi.claims.json`: the C ABI's conformance claims against the features of
+  the specification's `protocol-core` role, native (`x86_64-linux`) and
+  `wasm32`: what its C and Node harnesses found, replaying the vectors
+  through it on that commit (`runtime/ffi/README.md` on `main`), from
+  `.github/workflows/reports.yml` on every push to `main`. Format:
+  langsframew's claims report.
 
 Each report names the `main` commit it measured. Every publish is one commit
-here, so `git log -- rust.bench.json` is the series. The publishing step is the shared
-`ComlineProject/observatory/.github/actions/publish-report` action.
+here, so `git log -- rust.bench.json` is the series. The publishing step is langsframew's
+`publish-report` action.
