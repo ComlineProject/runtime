@@ -1,8 +1,9 @@
 name: Toolchains
 
-# build_test.yml's `ci` job on beta and nightly, once a week. A failure opens
-# an issue here, so a compiler change can't block a pull request. The inputs
-# are that job's: keep them the same.
+# build_test.yml's `ci` job on beta and nightly, and on Apple silicon, once a
+# week. A failure opens an issue here, so neither a compiler change nor a
+# missing Mac can block a pull request. The inputs are that job's: keep them the
+# same, but for the C harness.
 
 on:
   schedule:
@@ -18,9 +19,12 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: ComlineProject/.github/.github/workflows/toolchains.yml@d32bdfb31c54b085eb9257e0613e566248472f0e # 2026-12-24
+    uses: ComlineProject/.github/.github/workflows/toolchains.yml@1b17b628f69d8a613507009f25db731fea19bb4d # 2026-12-24
     with:
       build-args: --locked
       test-args: --locked
       features: tokio
       features-package: comline-runtime
+      # The C ABI as well, because Apple silicon passes arguments its own way:
+      # the C harness, which build_test.yml runs on an Intel Mac.
+      extra-setup: if [ "$RUNNER_OS" = macOS ]; then make -C runtime/ffi/tests/c check CC=clang; fi
