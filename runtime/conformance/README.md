@@ -91,8 +91,13 @@ vectors by the specification's rules. `rust_support_is_proven` writes
 prove each and the level their evidence reached (`passes` when every case of
 a supported feature does), as a langsframew claims report written with
 `langsframew-runner`'s `claims`. The report is drift-checked like the
-vectors; the Observatory reads it, and the docs' language reference is
-rendered from it.
+vectors, and the docs' language reference is rendered from it.
+
+The Observatory has a column per target instead: `reports.yml` runs the same
+test on each (`x86_64-linux`, `aarch64-linux`, `aarch64-macos`,
+`x86_64-windows`) with `CONFORMANCE_CLAIMS=<path>` and
+`CONFORMANCE_TARGET=<target>`, which writes what the cases came to there, a
+failing one included, and publishes the four as `rust.claims.json`.
 
 ## The runner as a library
 
