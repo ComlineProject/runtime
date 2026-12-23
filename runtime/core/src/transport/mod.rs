@@ -14,7 +14,7 @@
 //!
 //! **Frame limits.** A transport owns the limit on a frame's size
 //! ([`Transport::max_frame`]): by default
-//! [`DEFAULT_MAX_FRAME`] (16 MiB, or 65,535 bytes where `usize` is 16 bits),
+//! [`DEFAULT_MAX_FRAME`] (16 MiB, or 32,767 bytes where `usize` is 16 bits),
 //! the same in every Comline runtime, and configurable on each transport here (`with_max_frame`) up to what its
 //! envelope can express.
 //! - Sending a frame over it is [`RuntimeError::FrameTooLarge`], with nothing
