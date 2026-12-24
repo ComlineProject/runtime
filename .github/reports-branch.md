@@ -2,20 +2,22 @@
 
 This branch is written by CI only; don't push to it by hand. It holds the
 latest verification reports of `main`, which the docs
-(Reference → Languages → Rust) fetch from here:
+(Reference → Languages → Rust) and the
+[Observatory](https://comlineproject.github.io/observatory/) read from here:
 
 - `rust.bench.json`: instruction counts of the runtime's and the C ABI's
   benches, from `.github/workflows/bench.yml` on every push to `main`.
   The ids are the ones in `runtime/conformance/spec/benches/README.md` on
   `main`. Format: langsframew's bench report; the versions before it are in
   that README's own format.
-- `rust.fuzz.json`: the nightly fuzz run, from `.github/workflows/fuzz.yml`.
-  Format: `runtime/fuzz/README.md` on `main`.
+- `rust.fuzz.json`: the fuzz targets and the property tests, from
+  `.github/workflows/fuzz.yml` on every push to `main`; the nightly run doesn't
+  publish. Format: `runtime/fuzz/README.md` on `main`.
 - `rust.size.json`, `rust.coverage.json`, `rust.compile.json`: the C ABI
   crate's artifact sizes (cdylib, staticlib, wasm32), line/function coverage
   per crate, and a clean release build's seconds per crate, from
-  `.github/workflows/reports.yml` on every push to `main`. Formats: the
-  Observatory's `DATA.md` (`size`, `coverage`, `compile`).
+  `.github/workflows/reports.yml` on every push to `main`. Formats:
+  langsframew's `docs/reference/DATA.md` (`size`, `coverage`, `compile`).
 - `rust.claims.json`: the runtime's conformance claims against the
   specification's wire features, a subject per target (`x86_64-linux`,
   `aarch64-linux`, `aarch64-macos`, `x86_64-windows`, `s390x-linux`,
