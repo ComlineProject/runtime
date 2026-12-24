@@ -1,0 +1,121 @@
+name: Claims
+
+# The runtime's conformance claims for the Observatory, a column per target.
+# Each target publishes its own when it finishes (claims-target.yml), to
+# `rust.claims.json` on the `reports` branch, so one without a runner holds
+# back only itself; its column stays at the commit it last measured. A target
+# taken out of the list keeps its column until someone publishes the whole
+# report without `merge`.
+#
+# It publishes from `main` only: a manual run from another branch is a dry run,
+# and a pull request, which runs it only when these workflows change, stops at
+# the measuring.
+#
+# Report-only. For the first four targets, build_test.yml runs the same test
+# and is what fails.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - '.github/workflows/claims.yml'
+      - '.github/workflows/claims-target.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Past the first four, each target is here for what no other covers.
+  #
+  # On x86_64, under QEMU's user mode, or as they are (i586), or in wasmtime:
+  # - s390x: big-endian, 64-bit
+  # - powerpc: big-endian and 32-bit, no 64-bit atomics
+  # - armv5te: no 64-bit atomics, floats in software
+  # - i586: floats on the x87
+  # - wasm32-wasip1: 32-bit, no threads, a panic aborts
+  #
+  # With no operating system, on a core QEMU emulates:
+  # - thumbv7em: no OS and no `std`, with atomics
+  # - thumbv6m: no atomic read-modify-write, and no unaligned reads; its code
+  #   runs on a Cortex-M3, as no Cortex-M0 board of QEMU's has the memory
+  # - riscv32imc: no atomic instructions at all; the core has none either
+  # - armv4t: Arm as of 1994, no atomics, and unaligned reads made to fault
+  # - armebv7r: big-endian with no OS, on a Cortex-R5
+  claims:
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-linux, os: ubuntu-24.04 }
+          - { target: aarch64-linux, os: ubuntu-24.04-arm }
+          - { target: aarch64-macos, os: macos-15 }
+          - { target: x86_64-windows, os: windows-2025 }
+          - target: s390x-linux
+            os: ubuntu-24.04
+            triple: s390x-unknown-linux-gnu
+            packages: qemu-user gcc-s390x-linux-gnu libc6-dev-s390x-cross
+            cc: s390x-linux-gnu-gcc
+            runner: qemu-s390x -L /usr/s390x-linux-gnu
+          - target: powerpc-linux
+            os: ubuntu-24.04
+            triple: powerpc-unknown-linux-gnu
+            packages: qemu-user gcc-powerpc-linux-gnu libc6-dev-powerpc-cross
+            cc: powerpc-linux-gnu-gcc
+            runner: qemu-ppc -L /usr/powerpc-linux-gnu
+          - target: armv5te-linux
+            os: ubuntu-24.04
+            triple: armv5te-unknown-linux-gnueabi
+            packages: qemu-user gcc-arm-linux-gnueabi libc6-dev-armel-cross
+            cc: arm-linux-gnueabi-gcc
+            runner: qemu-arm -L /usr/arm-linux-gnueabi
+          - target: i586-linux
+            os: ubuntu-24.04
+            triple: i586-unknown-linux-gnu
+            packages: gcc-multilib
+            cc: gcc
+          - target: wasm32-wasip1
+            os: ubuntu-24.04
+            triple: wasm32-wasip1
+            runner: wasmtime run --dir=/ --env CONFORMANCE_CLAIMS --env CONFORMANCE_TARGET
+          - target: thumbv7em-none
+            triple: thumbv7em-none-eabi
+            packages: qemu-system-arm
+            machine: qemu-system-arm -M mps2-an386
+          - target: thumbv6m-none
+            triple: thumbv6m-none-eabi
+            packages: qemu-system-arm
+            machine: qemu-system-arm -M mps2-an385
+          - target: riscv32imc-none
+            triple: riscv32imc-unknown-none-elf
+            packages: qemu-system-misc
+            machine: qemu-system-riscv32 -M virt -bios none -cpu rv32,a=false,f=false,d=false,zawrs=false,zfa=false
+          - target: armv4t-none
+            triple: armv4t-none-eabi
+            packages: qemu-system-arm
+            machine: qemu-system-arm -M versatilepb -cpu ti925t
+            nightly: nightly-2026-08-26
+          - target: armebv7r-none
+            triple: armebv7r-none-eabi
+            packages: qemu-system-arm
+            machine: qemu-system-arm -M versatilepb -cpu cortex-r5
+            nightly: nightly-2026-08-26
+    # A newer commit replaces a target's run, so one waiting for a runner
+    # doesn't hold back the next.
+    concurrency:
+      group: ${{ github.workflow }}-${{ matrix.target }}-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    permissions:
+      contents: write
+    uses: ./.github/workflows/claims-target.yml
+    with:
+      target: ${{ matrix.target }}
+      os: ${{ matrix.os || 'ubuntu-24.04' }}
+      triple: ${{ matrix.triple }}
+      packages: ${{ matrix.packages }}
+      cc: ${{ matrix.cc }}
+      runner: ${{ matrix.runner }}
+      machine: ${{ matrix.machine }}
+      nightly: ${{ matrix.nightly }}

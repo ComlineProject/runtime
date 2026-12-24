@@ -34,7 +34,7 @@ qemu-system-arm -M mps2-an386 -display none -serial none -monitor none \
 ```
 
 Without `std` the runtime has no JSON or MessagePack format, so it answers
-`not_implemented` for them. `reports.yml` has the machine for each target, and
+`not_implemented` for them. `claims.yml` has the machine for each target, and
 [`bare/`](bare) their memory. A new target needs both, and its reset code and
 semihosting call in `src/bare.rs`.
 
