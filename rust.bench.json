@@ -247,7 +247,7 @@
             "value": 8386
           }
         },
-        "value": 65691
+        "value": 6342
       }
     },
     "envelope/encode/comline.call@2/16": {
@@ -287,7 +287,7 @@
             "value": 8523
           }
         },
-        "value": 65814
+        "value": 6465
       }
     },
     "envelope/encode/comline.call@3/16": {
@@ -327,7 +327,7 @@
             "value": 8523
           }
         },
-        "value": 65814
+        "value": 6465
       }
     },
     "envelope/encode/jsonrpc@1/16": {
@@ -367,7 +367,7 @@
             "value": 8500
           }
         },
-        "value": 65812
+        "value": 6463
       }
     },
     "ffi/abi/encode-reply/comline.call@2/message/16": {
@@ -407,7 +407,7 @@
             "value": 8629
           }
         },
-        "value": 65962
+        "value": 6613
       }
     },
     "ffi/abi/encode-reply/comline.call@2/stream/16": {
@@ -447,7 +447,7 @@
             "value": 8705
           }
         },
-        "value": 66028
+        "value": 6679
       }
     },
     "ffi/abi/encode-reply/jsonrpc@1/message/16": {
@@ -487,7 +487,7 @@
             "value": 8613
           }
         },
-        "value": 65969
+        "value": 6620
       }
     },
     "ffi/abi/encode-reply/jsonrpc@1/stream/16": {
@@ -527,7 +527,7 @@
             "value": 8689
           }
         },
-        "value": 66035
+        "value": 6686
       }
     },
     "ffi/abi/encode-request/comline.call@2/message/16": {
@@ -567,7 +567,7 @@
             "value": 8833
           }
         },
-        "value": 66219
+        "value": 6870
       }
     },
     "ffi/abi/encode-request/comline.call@2/stream/16": {
@@ -607,7 +607,7 @@
             "value": 8909
           }
         },
-        "value": 66286
+        "value": 6937
       }
     },
     "ffi/abi/encode-request/jsonrpc@1/message/16": {
@@ -647,7 +647,7 @@
             "value": 9014
           }
         },
-        "value": 66397
+        "value": 7048
       }
     },
     "ffi/abi/encode-request/jsonrpc@1/stream/16": {
@@ -687,7 +687,7 @@
             "value": 9090
           }
         },
-        "value": 66464
+        "value": 7115
       }
     },
     "ffi/abi/feed/comline.call@2/message/16": {
@@ -927,7 +927,7 @@
             "value": 8527
           }
         },
-        "value": 65816
+        "value": 6467
       }
     },
     "ffi/core/encode-reply/comline.call@2/stream/16": {
@@ -967,7 +967,7 @@
             "value": 8604
           }
         },
-        "value": 65882
+        "value": 6533
       }
     },
     "ffi/core/encode-reply/jsonrpc@1/message/16": {
@@ -1007,7 +1007,7 @@
             "value": 8510
           }
         },
-        "value": 65822
+        "value": 6473
       }
     },
     "ffi/core/encode-reply/jsonrpc@1/stream/16": {
@@ -1047,7 +1047,7 @@
             "value": 8587
           }
         },
-        "value": 65888
+        "value": 6539
       }
     },
     "ffi/core/encode-request/comline.call@2/message/16": {
@@ -1087,7 +1087,7 @@
             "value": 8546
           }
         },
-        "value": 65838
+        "value": 6489
       }
     },
     "ffi/core/encode-request/comline.call@2/stream/16": {
@@ -1127,7 +1127,7 @@
             "value": 8623
           }
         },
-        "value": 65904
+        "value": 6555
       }
     },
     "ffi/core/encode-request/jsonrpc@1/message/16": {
@@ -1167,7 +1167,7 @@
             "value": 8725
           }
         },
-        "value": 66012
+        "value": 6663
       }
     },
     "ffi/core/encode-request/jsonrpc@1/stream/16": {
@@ -1207,7 +1207,7 @@
             "value": 8802
           }
         },
-        "value": 66078
+        "value": 6729
       }
     },
     "ffi/core/feed/comline.call@2/message/16": {
@@ -1457,7 +1457,7 @@
             "value": 1624173
           }
         },
-        "value": 1884421
+        "value": 1877002
       }
     },
     "format/decode/large-array/msgpack@1": {
@@ -1931,8 +1931,8 @@
       }
     }
   },
-  "commit": "cf134016acfab3f64dfe04fe61b036456f8e65a2",
+  "commit": "f20d46769b2d159b0bb28e685e600bd419c09c6a",
   "format": 2,
-  "run": "https://github.com/ComlineProject/runtime/actions/runs/51630407050",
+  "run": "https://github.com/ComlineProject/runtime/actions/runs/51638658664",
   "toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)"
 }
