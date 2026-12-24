@@ -22,6 +22,26 @@ use comline_runtime::handshake::v2::{
 };
 use serde::{Deserialize, Serialize};
 
+// ── how the benches run ──────────────────────────────────────────────────────
+
+/// An environment variable each bench target sets for its benchmarks, so a
+/// large copy counts the work it does.
+///
+/// On x86_64, glibc copies 8 KiB or more, and fills 2 KiB or more, with one
+/// repeated instruction (`rep movsb`, `rep stosb`). A processor moves many
+/// bytes at a time for it, but Callgrind counts one instruction per byte: a
+/// copy of 64 KiB counted 65,543, where 4 KiB counted 418. With both
+/// thresholds out of reach, glibc uses its vector loop at every size, and
+/// 64 KiB counts 6,178.
+///
+/// Gungraun clears the environment, so this can't be set around `cargo
+/// bench`. Other architectures' glibc ignores it.
+pub const COUNT_COPIES_AS_LOOPS: (&str, &str) = (
+    "GLIBC_TUNABLES",
+    "glibc.cpu.x86_rep_movsb_threshold=0x7fffffffffffffff:\
+     glibc.cpu.x86_rep_stosb_threshold=0x7fffffffffffffff",
+);
+
 // ── envelopes.json ───────────────────────────────────────────────────────────
 
 /// The payload sizes each envelope is measured at, in bytes.
