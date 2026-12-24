@@ -16,9 +16,9 @@ cargo build --release -p comline-reference
 target/release/comline-reference
 ```
 
-Build it at the same commit as the vectors you vendor (`VECTORS_REV`), so it
-answers the way they do. It reads requests from stdin until stdin ends, then
-exits 0.
+Build it at a commit that vendors the same specification commit as you do
+([`spec/REV`](../conformance/spec/REV)), so it answers the way your vectors do.
+It reads requests from stdin until stdin ends, then exits 0.
 
 ### On bare metal
 
