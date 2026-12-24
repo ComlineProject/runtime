@@ -98,7 +98,16 @@ jobs:
           - { name: x86_64, os: ubuntu-24.04 }
           - { name: aarch64, os: ubuntu-24.04-arm, built-for: aarch64-linux }
           # Runs as it is on x86_64: valgrind there counts 32-bit programs too.
-          - { name: i586, os: ubuntu-24.04, built-for: i586-linux, triple: i586-unknown-linux-gnu }
+          # Without the C ABI, which doesn't compile for it: its structs are
+          # 8-aligned, and a `u64` is 4-aligned there.
+          - name: i586
+            os: ubuntu-24.04
+            built-for: i586-linux
+            triple: i586-unknown-linux-gnu
+            targets: |
+              comline-runtime runtime
+              comline-runtime drivers
+              comline-runtime observers
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     container:
@@ -122,7 +131,7 @@ jobs:
       - uses: Kinflou/langsframew/.github/actions/report-rust-bench@e1763afdcfdd763b17548d88a44e72667f9bbf24 # v0.17.0
         with:
           output: counts/${{ matrix.name }}.json
-          targets: ${{ env.BENCH_TARGETS }}
+          targets: ${{ matrix.targets || env.BENCH_TARGETS }}
           built-for: ${{ matrix.built-for }}
           rewrite-ids: .github/scripts/bench-ids.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

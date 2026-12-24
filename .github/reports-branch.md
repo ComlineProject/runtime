@@ -7,8 +7,9 @@ latest verification reports of `main`, which the docs
 
 - `rust.bench.json`: instruction counts of the runtime's and the C ABI's
   benches, from `.github/workflows/bench.yml` on every push to `main`: on
-  x86_64 Linux, and under `targets` on ARM Linux (`aarch64-linux`)
-  and on 32-bit x86 Linux (`i586-linux`).
+  x86_64 Linux, and under `targets` on ARM Linux (`aarch64-linux`),
+  the runtime's
+  also on 32-bit x86 Linux (`i586-linux`).
   The ids are the ones in `runtime/conformance/spec/benches/README.md` on
   `main`. Format: langsframew's bench report; the versions before it are in
   that README's own format.
