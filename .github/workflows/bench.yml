@@ -16,10 +16,11 @@ name: Benchmarks
 #   comparison goes to the job summary, and after it what each C ABI call
 #   costs over the core: that informs, and isn't gated on its own.
 # - `report`, on every push to `main` (and a manual run), benches the head
-#   alone, on x86_64 and on ARM. `publish` makes one `rust.bench.json` of the
-#   two and commits it to the `reports` branch, which the docs fetch from. The
-#   x86_64 counts are `instructions`, as the gate's are, and ARM's are
-#   `instructions@aarch64-linux`: they inform, and aren't gated. Only `publish`
+#   alone, on x86_64, on ARM, and built for 32-bit x86. `publish` makes one
+#   `rust.bench.json` of them and commits it to the `reports` branch, which the
+#   docs fetch from. The x86_64 counts are `instructions`, as the gate's are,
+#   and the others are `instructions@aarch64-linux` and
+#   `instructions@i586-linux`: they inform, and aren't gated. Only `publish`
 #   can write, and only from `main`: a manual run from another branch does a
 #   dry run.
 #
@@ -96,6 +97,17 @@ jobs:
         include:
           - { name: x86_64, os: ubuntu-24.04 }
           - { name: aarch64, os: ubuntu-24.04-arm, built-for: aarch64-linux }
+          # Runs as it is on x86_64: valgrind there counts 32-bit programs too.
+          # Without the C ABI, which doesn't compile for it: its structs are
+          # 8-aligned, and a `u64` is 4-aligned there.
+          - name: i586
+            os: ubuntu-24.04
+            built-for: i586-linux
+            triple: i586-unknown-linux-gnu
+            targets: |
+              comline-runtime runtime
+              comline-runtime drivers
+              comline-runtime observers
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     container:
@@ -105,10 +117,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The 32-bit linker and C library, and its symbols, which valgrind needs.
+      - name: Build for ${{ matrix.triple }}
+        if: matrix.triple
+        env:
+          TRIPLE: ${{ matrix.triple }}
+        run: |
+          dpkg --add-architecture i386
+          apt-get update -qq
+          apt-get install -qq -y --no-install-recommends gcc-multilib libc6-dbg:i386
+          rustup target add "$TRIPLE"
+          echo "CARGO_BUILD_TARGET=$TRIPLE" >> "$GITHUB_ENV"
       - uses: Kinflou/langsframew/.github/actions/report-rust-bench@e1763afdcfdd763b17548d88a44e72667f9bbf24 # v0.17.0
         with:
           output: counts/${{ matrix.name }}.json
-          targets: ${{ env.BENCH_TARGETS }}
+          targets: ${{ matrix.targets || env.BENCH_TARGETS }}
           built-for: ${{ matrix.built-for }}
           rewrite-ids: .github/scripts/bench-ids.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -140,7 +163,7 @@ jobs:
           path: counts
       - uses: Kinflou/langsframew/.github/actions/merge-reports@e1763afdcfdd763b17548d88a44e72667f9bbf24 # v0.17.0
         with:
-          reports: counts/x86_64.json counts/aarch64.json
+          reports: counts/x86_64.json counts/aarch64.json counts/i586.json
           output: reports/rust.bench.json
       - uses: Kinflou/langsframew/.github/actions/publish-report@e1763afdcfdd763b17548d88a44e72667f9bbf24 # v0.17.0
         with:
