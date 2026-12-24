@@ -1,973 +1,1938 @@
 {
   "benches": {
-    "ffi/abi/encode-reply/comline.call@2/message/16": {
-      "instructions": {
-        "value": 453
-      }
-    },
-    "ffi/abi/encode-reply/comline.call@2/message/256": {
-      "instructions": {
-        "value": 472
-      }
-    },
-    "ffi/abi/encode-reply/comline.call@2/message/4096": {
-      "instructions": {
-        "value": 853
-      }
-    },
-    "ffi/abi/encode-reply/comline.call@2/message/65536": {
-      "instructions": {
-        "value": 65962
-      }
-    },
-    "ffi/abi/encode-reply/comline.call@2/stream/16": {
-      "instructions": {
-        "value": 519
-      }
-    },
-    "ffi/abi/encode-reply/comline.call@2/stream/256": {
-      "instructions": {
-        "value": 538
-      }
-    },
-    "ffi/abi/encode-reply/comline.call@2/stream/4096": {
-      "instructions": {
-        "value": 919
-      }
-    },
-    "ffi/abi/encode-reply/comline.call@2/stream/65536": {
-      "instructions": {
-        "value": 66028
-      }
-    },
-    "ffi/abi/encode-reply/jsonrpc@1/message/16": {
-      "instructions": {
-        "value": 460
-      }
-    },
-    "ffi/abi/encode-reply/jsonrpc@1/message/256": {
-      "instructions": {
-        "value": 479
-      }
-    },
-    "ffi/abi/encode-reply/jsonrpc@1/message/4096": {
-      "instructions": {
-        "value": 860
-      }
-    },
-    "ffi/abi/encode-reply/jsonrpc@1/message/65536": {
-      "instructions": {
-        "value": 65969
-      }
-    },
-    "ffi/abi/encode-reply/jsonrpc@1/stream/16": {
-      "instructions": {
-        "value": 526
-      }
-    },
-    "ffi/abi/encode-reply/jsonrpc@1/stream/256": {
-      "instructions": {
-        "value": 545
-      }
-    },
-    "ffi/abi/encode-reply/jsonrpc@1/stream/4096": {
-      "instructions": {
-        "value": 926
-      }
-    },
-    "ffi/abi/encode-reply/jsonrpc@1/stream/65536": {
-      "instructions": {
-        "value": 66035
-      }
-    },
-    "ffi/abi/encode-request/comline.call@2/message/16": {
-      "instructions": {
-        "value": 710
-      }
-    },
-    "ffi/abi/encode-request/comline.call@2/message/256": {
-      "instructions": {
-        "value": 729
-      }
-    },
-    "ffi/abi/encode-request/comline.call@2/message/4096": {
-      "instructions": {
-        "value": 1110
-      }
-    },
-    "ffi/abi/encode-request/comline.call@2/message/65536": {
-      "instructions": {
-        "value": 66219
-      }
-    },
-    "ffi/abi/encode-request/comline.call@2/stream/16": {
-      "instructions": {
-        "value": 777
-      }
-    },
-    "ffi/abi/encode-request/comline.call@2/stream/256": {
-      "instructions": {
-        "value": 796
-      }
-    },
-    "ffi/abi/encode-request/comline.call@2/stream/4096": {
-      "instructions": {
-        "value": 1177
-      }
-    },
-    "ffi/abi/encode-request/comline.call@2/stream/65536": {
-      "instructions": {
-        "value": 66286
-      }
-    },
-    "ffi/abi/encode-request/jsonrpc@1/message/16": {
-      "instructions": {
-        "value": 888
-      }
-    },
-    "ffi/abi/encode-request/jsonrpc@1/message/256": {
-      "instructions": {
-        "value": 907
-      }
-    },
-    "ffi/abi/encode-request/jsonrpc@1/message/4096": {
-      "instructions": {
-        "value": 1288
-      }
-    },
-    "ffi/abi/encode-request/jsonrpc@1/message/65536": {
-      "instructions": {
-        "value": 66397
-      }
-    },
-    "ffi/abi/encode-request/jsonrpc@1/stream/16": {
-      "instructions": {
-        "value": 955
-      }
-    },
-    "ffi/abi/encode-request/jsonrpc@1/stream/256": {
-      "instructions": {
-        "value": 974
-      }
-    },
-    "ffi/abi/encode-request/jsonrpc@1/stream/4096": {
-      "instructions": {
-        "value": 1355
-      }
-    },
-    "ffi/abi/encode-request/jsonrpc@1/stream/65536": {
-      "instructions": {
-        "value": 66464
-      }
-    },
-    "ffi/abi/feed/comline.call@2/message/16": {
-      "instructions": {
-        "value": 313
-      }
-    },
-    "ffi/abi/feed/comline.call@2/message/256": {
-      "instructions": {
-        "value": 313
-      }
-    },
-    "ffi/abi/feed/comline.call@2/message/4096": {
-      "instructions": {
-        "value": 313
-      }
-    },
-    "ffi/abi/feed/comline.call@2/message/65536": {
-      "instructions": {
-        "value": 313
-      }
-    },
-    "ffi/abi/feed/comline.call@2/stream/16": {
-      "instructions": {
-        "value": 317
-      }
-    },
-    "ffi/abi/feed/comline.call@2/stream/256": {
-      "instructions": {
-        "value": 317
-      }
-    },
-    "ffi/abi/feed/comline.call@2/stream/4096": {
-      "instructions": {
-        "value": 317
-      }
-    },
-    "ffi/abi/feed/comline.call@2/stream/65536": {
-      "instructions": {
-        "value": 317
-      }
-    },
-    "ffi/abi/feed/jsonrpc@1/message/16": {
-      "instructions": {
-        "value": 1621
-      }
-    },
-    "ffi/abi/feed/jsonrpc@1/message/256": {
-      "instructions": {
-        "value": 2266
-      }
-    },
-    "ffi/abi/feed/jsonrpc@1/message/4096": {
-      "instructions": {
-        "value": 12586
-      }
-    },
-    "ffi/abi/feed/jsonrpc@1/message/65536": {
-      "instructions": {
-        "value": 177706
-      }
-    },
-    "ffi/abi/feed/jsonrpc@1/stream/16": {
-      "instructions": {
-        "value": 1722
-      }
-    },
-    "ffi/abi/feed/jsonrpc@1/stream/256": {
-      "instructions": {
-        "value": 2367
-      }
-    },
-    "ffi/abi/feed/jsonrpc@1/stream/4096": {
-      "instructions": {
-        "value": 12687
-      }
-    },
-    "ffi/abi/feed/jsonrpc@1/stream/65536": {
-      "instructions": {
-        "value": 177807
-      }
-    },
-    "ffi/abi/handshake-check": {
-      "instructions": {
-        "value": 128
-      }
-    },
-    "ffi/abi/handshake-check-out": {
-      "instructions": {
-        "value": 200
-      }
-    },
-    "ffi/abi/handshake-encode": {
-      "instructions": {
-        "value": 784
-      }
-    },
-    "ffi/abi/name-hash": {
-      "instructions": {
-        "value": 189
-      }
-    },
     "connection/step": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 865
+          }
+        },
         "value": 832
-      }
-    },
-    "ffi/core/encode-reply/comline.call@2/message/16": {
-      "instructions": {
-        "value": 307
-      }
-    },
-    "ffi/core/encode-reply/comline.call@2/message/256": {
-      "instructions": {
-        "value": 326
-      }
-    },
-    "ffi/core/encode-reply/comline.call@2/message/4096": {
-      "instructions": {
-        "value": 707
-      }
-    },
-    "ffi/core/encode-reply/comline.call@2/message/65536": {
-      "instructions": {
-        "value": 65816
-      }
-    },
-    "ffi/core/encode-reply/comline.call@2/stream/16": {
-      "instructions": {
-        "value": 373
-      }
-    },
-    "ffi/core/encode-reply/comline.call@2/stream/256": {
-      "instructions": {
-        "value": 392
-      }
-    },
-    "ffi/core/encode-reply/comline.call@2/stream/4096": {
-      "instructions": {
-        "value": 773
-      }
-    },
-    "ffi/core/encode-reply/comline.call@2/stream/65536": {
-      "instructions": {
-        "value": 65882
-      }
-    },
-    "ffi/core/encode-reply/jsonrpc@1/message/16": {
-      "instructions": {
-        "value": 313
-      }
-    },
-    "ffi/core/encode-reply/jsonrpc@1/message/256": {
-      "instructions": {
-        "value": 332
-      }
-    },
-    "ffi/core/encode-reply/jsonrpc@1/message/4096": {
-      "instructions": {
-        "value": 713
-      }
-    },
-    "ffi/core/encode-reply/jsonrpc@1/message/65536": {
-      "instructions": {
-        "value": 65822
-      }
-    },
-    "ffi/core/encode-reply/jsonrpc@1/stream/16": {
-      "instructions": {
-        "value": 379
-      }
-    },
-    "ffi/core/encode-reply/jsonrpc@1/stream/256": {
-      "instructions": {
-        "value": 398
-      }
-    },
-    "ffi/core/encode-reply/jsonrpc@1/stream/4096": {
-      "instructions": {
-        "value": 779
-      }
-    },
-    "ffi/core/encode-reply/jsonrpc@1/stream/65536": {
-      "instructions": {
-        "value": 65888
-      }
-    },
-    "ffi/core/encode-request/comline.call@2/message/16": {
-      "instructions": {
-        "value": 329
-      }
-    },
-    "ffi/core/encode-request/comline.call@2/message/256": {
-      "instructions": {
-        "value": 348
-      }
-    },
-    "ffi/core/encode-request/comline.call@2/message/4096": {
-      "instructions": {
-        "value": 729
-      }
-    },
-    "ffi/core/encode-request/comline.call@2/message/65536": {
-      "instructions": {
-        "value": 65838
-      }
-    },
-    "ffi/core/encode-request/comline.call@2/stream/16": {
-      "instructions": {
-        "value": 395
-      }
-    },
-    "ffi/core/encode-request/comline.call@2/stream/256": {
-      "instructions": {
-        "value": 414
-      }
-    },
-    "ffi/core/encode-request/comline.call@2/stream/4096": {
-      "instructions": {
-        "value": 795
-      }
-    },
-    "ffi/core/encode-request/comline.call@2/stream/65536": {
-      "instructions": {
-        "value": 65904
-      }
-    },
-    "ffi/core/encode-request/jsonrpc@1/message/16": {
-      "instructions": {
-        "value": 503
-      }
-    },
-    "ffi/core/encode-request/jsonrpc@1/message/256": {
-      "instructions": {
-        "value": 522
-      }
-    },
-    "ffi/core/encode-request/jsonrpc@1/message/4096": {
-      "instructions": {
-        "value": 903
-      }
-    },
-    "ffi/core/encode-request/jsonrpc@1/message/65536": {
-      "instructions": {
-        "value": 66012
-      }
-    },
-    "ffi/core/encode-request/jsonrpc@1/stream/16": {
-      "instructions": {
-        "value": 569
-      }
-    },
-    "ffi/core/encode-request/jsonrpc@1/stream/256": {
-      "instructions": {
-        "value": 588
-      }
-    },
-    "ffi/core/encode-request/jsonrpc@1/stream/4096": {
-      "instructions": {
-        "value": 969
-      }
-    },
-    "ffi/core/encode-request/jsonrpc@1/stream/65536": {
-      "instructions": {
-        "value": 66078
-      }
-    },
-    "ffi/core/feed/comline.call@2/message/16": {
-      "instructions": {
-        "value": 159
-      }
-    },
-    "ffi/core/feed/comline.call@2/message/256": {
-      "instructions": {
-        "value": 159
-      }
-    },
-    "ffi/core/feed/comline.call@2/message/4096": {
-      "instructions": {
-        "value": 159
-      }
-    },
-    "ffi/core/feed/comline.call@2/message/65536": {
-      "instructions": {
-        "value": 159
-      }
-    },
-    "ffi/core/feed/comline.call@2/stream/16": {
-      "instructions": {
-        "value": 168
-      }
-    },
-    "ffi/core/feed/comline.call@2/stream/256": {
-      "instructions": {
-        "value": 168
-      }
-    },
-    "ffi/core/feed/comline.call@2/stream/4096": {
-      "instructions": {
-        "value": 168
-      }
-    },
-    "ffi/core/feed/comline.call@2/stream/65536": {
-      "instructions": {
-        "value": 168
-      }
-    },
-    "ffi/core/feed/jsonrpc@1/message/16": {
-      "instructions": {
-        "value": 1469
-      }
-    },
-    "ffi/core/feed/jsonrpc@1/message/256": {
-      "instructions": {
-        "value": 2114
-      }
-    },
-    "ffi/core/feed/jsonrpc@1/message/4096": {
-      "instructions": {
-        "value": 12434
-      }
-    },
-    "ffi/core/feed/jsonrpc@1/message/65536": {
-      "instructions": {
-        "value": 177554
-      }
-    },
-    "ffi/core/feed/jsonrpc@1/stream/16": {
-      "instructions": {
-        "value": 1575
-      }
-    },
-    "ffi/core/feed/jsonrpc@1/stream/256": {
-      "instructions": {
-        "value": 2220
-      }
-    },
-    "ffi/core/feed/jsonrpc@1/stream/4096": {
-      "instructions": {
-        "value": 12540
-      }
-    },
-    "ffi/core/feed/jsonrpc@1/stream/65536": {
-      "instructions": {
-        "value": 177660
-      }
-    },
-    "ffi/core/handshake-check": {
-      "instructions": {
-        "value": 96
-      }
-    },
-    "ffi/core/handshake-check-out": {
-      "instructions": {
-        "value": 126
-      }
-    },
-    "ffi/core/handshake-encode": {
-      "instructions": {
-        "value": 471
-      }
-    },
-    "ffi/core/name-hash": {
-      "instructions": {
-        "value": 76
       }
     },
     "drivers/client-call": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1689
+          }
+        },
         "value": 1643
       }
     },
     "drivers/connection-call": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 2258
+          }
+        },
         "value": 2248
       }
     },
     "drivers/connection-serve-one": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1239
+          }
+        },
         "value": 1277
       }
     },
     "drivers/server-serve-one": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 832
+          }
+        },
         "value": 847
       }
     },
     "envelope/decode/comline.call@1/16": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 46
+          }
+        },
         "value": 51
       }
     },
     "envelope/decode/comline.call@1/256": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 46
+          }
+        },
         "value": 51
       }
     },
     "envelope/decode/comline.call@1/4096": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 46
+          }
+        },
         "value": 51
       }
     },
     "envelope/decode/comline.call@1/65536": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 46
+          }
+        },
         "value": 51
       }
     },
     "envelope/decode/comline.call@2/16": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 92
+          }
+        },
         "value": 114
       }
     },
     "envelope/decode/comline.call@2/256": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 92
+          }
+        },
         "value": 114
       }
     },
     "envelope/decode/comline.call@2/4096": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 92
+          }
+        },
         "value": 114
       }
     },
     "envelope/decode/comline.call@2/65536": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 92
+          }
+        },
         "value": 114
       }
     },
     "envelope/decode/comline.call@3/16": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 99
+          }
+        },
         "value": 135
       }
     },
     "envelope/decode/comline.call@3/256": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 99
+          }
+        },
         "value": 135
       }
     },
     "envelope/decode/comline.call@3/4096": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 99
+          }
+        },
         "value": 135
       }
     },
     "envelope/decode/comline.call@3/65536": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 99
+          }
+        },
         "value": 135
       }
     },
     "envelope/decode/jsonrpc@1/16": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1242
+          }
+        },
         "value": 1413
       }
     },
     "envelope/decode/jsonrpc@1/256": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1782
+          }
+        },
         "value": 2058
       }
     },
     "envelope/decode/jsonrpc@1/4096": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 10422
+          }
+        },
         "value": 12378
       }
     },
     "envelope/decode/jsonrpc@1/65536": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 148662
+          }
+        },
         "value": 177498
       }
     },
     "envelope/encode/comline.call@1/16": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 202
+          }
+        },
         "value": 182
       }
     },
     "envelope/encode/comline.call@1/256": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 226
+          }
+        },
         "value": 201
       }
     },
     "envelope/encode/comline.call@1/4096": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 706
+          }
+        },
         "value": 582
       }
     },
     "envelope/encode/comline.call@1/65536": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 8386
+          }
+        },
         "value": 65691
       }
     },
     "envelope/encode/comline.call@2/16": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 339
+          }
+        },
         "value": 305
       }
     },
     "envelope/encode/comline.call@2/256": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 363
+          }
+        },
         "value": 324
       }
     },
     "envelope/encode/comline.call@2/4096": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 843
+          }
+        },
         "value": 705
       }
     },
     "envelope/encode/comline.call@2/65536": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 8523
+          }
+        },
         "value": 65814
       }
     },
     "envelope/encode/comline.call@3/16": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 339
+          }
+        },
         "value": 305
       }
     },
     "envelope/encode/comline.call@3/256": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 363
+          }
+        },
         "value": 324
       }
     },
     "envelope/encode/comline.call@3/4096": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 843
+          }
+        },
         "value": 705
       }
     },
     "envelope/encode/comline.call@3/65536": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 8523
+          }
+        },
         "value": 65814
       }
     },
     "envelope/encode/jsonrpc@1/16": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 316
+          }
+        },
         "value": 303
       }
     },
     "envelope/encode/jsonrpc@1/256": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 340
+          }
+        },
         "value": 322
       }
     },
     "envelope/encode/jsonrpc@1/4096": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 820
+          }
+        },
         "value": 703
       }
     },
     "envelope/encode/jsonrpc@1/65536": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 8500
+          }
+        },
         "value": 65812
+      }
+    },
+    "ffi/abi/encode-reply/comline.call@2/message/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 445
+          }
+        },
+        "value": 453
+      }
+    },
+    "ffi/abi/encode-reply/comline.call@2/message/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 469
+          }
+        },
+        "value": 472
+      }
+    },
+    "ffi/abi/encode-reply/comline.call@2/message/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 949
+          }
+        },
+        "value": 853
+      }
+    },
+    "ffi/abi/encode-reply/comline.call@2/message/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 8629
+          }
+        },
+        "value": 65962
+      }
+    },
+    "ffi/abi/encode-reply/comline.call@2/stream/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 521
+          }
+        },
+        "value": 519
+      }
+    },
+    "ffi/abi/encode-reply/comline.call@2/stream/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 545
+          }
+        },
+        "value": 538
+      }
+    },
+    "ffi/abi/encode-reply/comline.call@2/stream/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1025
+          }
+        },
+        "value": 919
+      }
+    },
+    "ffi/abi/encode-reply/comline.call@2/stream/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 8705
+          }
+        },
+        "value": 66028
+      }
+    },
+    "ffi/abi/encode-reply/jsonrpc@1/message/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 429
+          }
+        },
+        "value": 460
+      }
+    },
+    "ffi/abi/encode-reply/jsonrpc@1/message/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 453
+          }
+        },
+        "value": 479
+      }
+    },
+    "ffi/abi/encode-reply/jsonrpc@1/message/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 933
+          }
+        },
+        "value": 860
+      }
+    },
+    "ffi/abi/encode-reply/jsonrpc@1/message/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 8613
+          }
+        },
+        "value": 65969
+      }
+    },
+    "ffi/abi/encode-reply/jsonrpc@1/stream/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 505
+          }
+        },
+        "value": 526
+      }
+    },
+    "ffi/abi/encode-reply/jsonrpc@1/stream/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 529
+          }
+        },
+        "value": 545
+      }
+    },
+    "ffi/abi/encode-reply/jsonrpc@1/stream/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1009
+          }
+        },
+        "value": 926
+      }
+    },
+    "ffi/abi/encode-reply/jsonrpc@1/stream/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 8689
+          }
+        },
+        "value": 66035
+      }
+    },
+    "ffi/abi/encode-request/comline.call@2/message/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 649
+          }
+        },
+        "value": 710
+      }
+    },
+    "ffi/abi/encode-request/comline.call@2/message/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 673
+          }
+        },
+        "value": 729
+      }
+    },
+    "ffi/abi/encode-request/comline.call@2/message/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1153
+          }
+        },
+        "value": 1110
+      }
+    },
+    "ffi/abi/encode-request/comline.call@2/message/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 8833
+          }
+        },
+        "value": 66219
+      }
+    },
+    "ffi/abi/encode-request/comline.call@2/stream/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 725
+          }
+        },
+        "value": 777
+      }
+    },
+    "ffi/abi/encode-request/comline.call@2/stream/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 749
+          }
+        },
+        "value": 796
+      }
+    },
+    "ffi/abi/encode-request/comline.call@2/stream/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1229
+          }
+        },
+        "value": 1177
+      }
+    },
+    "ffi/abi/encode-request/comline.call@2/stream/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 8909
+          }
+        },
+        "value": 66286
+      }
+    },
+    "ffi/abi/encode-request/jsonrpc@1/message/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 830
+          }
+        },
+        "value": 888
+      }
+    },
+    "ffi/abi/encode-request/jsonrpc@1/message/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 854
+          }
+        },
+        "value": 907
+      }
+    },
+    "ffi/abi/encode-request/jsonrpc@1/message/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1334
+          }
+        },
+        "value": 1288
+      }
+    },
+    "ffi/abi/encode-request/jsonrpc@1/message/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 9014
+          }
+        },
+        "value": 66397
+      }
+    },
+    "ffi/abi/encode-request/jsonrpc@1/stream/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 906
+          }
+        },
+        "value": 955
+      }
+    },
+    "ffi/abi/encode-request/jsonrpc@1/stream/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 930
+          }
+        },
+        "value": 974
+      }
+    },
+    "ffi/abi/encode-request/jsonrpc@1/stream/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1410
+          }
+        },
+        "value": 1355
+      }
+    },
+    "ffi/abi/encode-request/jsonrpc@1/stream/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 9090
+          }
+        },
+        "value": 66464
+      }
+    },
+    "ffi/abi/feed/comline.call@2/message/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 246
+          }
+        },
+        "value": 313
+      }
+    },
+    "ffi/abi/feed/comline.call@2/message/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 246
+          }
+        },
+        "value": 313
+      }
+    },
+    "ffi/abi/feed/comline.call@2/message/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 246
+          }
+        },
+        "value": 313
+      }
+    },
+    "ffi/abi/feed/comline.call@2/message/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 246
+          }
+        },
+        "value": 313
+      }
+    },
+    "ffi/abi/feed/comline.call@2/stream/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 252
+          }
+        },
+        "value": 317
+      }
+    },
+    "ffi/abi/feed/comline.call@2/stream/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 252
+          }
+        },
+        "value": 317
+      }
+    },
+    "ffi/abi/feed/comline.call@2/stream/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 252
+          }
+        },
+        "value": 317
+      }
+    },
+    "ffi/abi/feed/comline.call@2/stream/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 252
+          }
+        },
+        "value": 317
+      }
+    },
+    "ffi/abi/feed/jsonrpc@1/message/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1405
+          }
+        },
+        "value": 1621
+      }
+    },
+    "ffi/abi/feed/jsonrpc@1/message/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1945
+          }
+        },
+        "value": 2266
+      }
+    },
+    "ffi/abi/feed/jsonrpc@1/message/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 10585
+          }
+        },
+        "value": 12586
+      }
+    },
+    "ffi/abi/feed/jsonrpc@1/message/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 148825
+          }
+        },
+        "value": 177706
+      }
+    },
+    "ffi/abi/feed/jsonrpc@1/stream/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1499
+          }
+        },
+        "value": 1722
+      }
+    },
+    "ffi/abi/feed/jsonrpc@1/stream/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 2039
+          }
+        },
+        "value": 2367
+      }
+    },
+    "ffi/abi/feed/jsonrpc@1/stream/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 10679
+          }
+        },
+        "value": 12687
+      }
+    },
+    "ffi/abi/feed/jsonrpc@1/stream/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 148919
+          }
+        },
+        "value": 177807
+      }
+    },
+    "ffi/abi/handshake-check": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 113
+          }
+        },
+        "value": 128
+      }
+    },
+    "ffi/abi/handshake-check-out": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 172
+          }
+        },
+        "value": 200
+      }
+    },
+    "ffi/abi/handshake-encode": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 772
+          }
+        },
+        "value": 784
+      }
+    },
+    "ffi/abi/name-hash": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 183
+          }
+        },
+        "value": 189
+      }
+    },
+    "ffi/core/encode-reply/comline.call@2/message/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 343
+          }
+        },
+        "value": 307
+      }
+    },
+    "ffi/core/encode-reply/comline.call@2/message/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 367
+          }
+        },
+        "value": 326
+      }
+    },
+    "ffi/core/encode-reply/comline.call@2/message/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 847
+          }
+        },
+        "value": 707
+      }
+    },
+    "ffi/core/encode-reply/comline.call@2/message/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 8527
+          }
+        },
+        "value": 65816
+      }
+    },
+    "ffi/core/encode-reply/comline.call@2/stream/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 420
+          }
+        },
+        "value": 373
+      }
+    },
+    "ffi/core/encode-reply/comline.call@2/stream/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 444
+          }
+        },
+        "value": 392
+      }
+    },
+    "ffi/core/encode-reply/comline.call@2/stream/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 924
+          }
+        },
+        "value": 773
+      }
+    },
+    "ffi/core/encode-reply/comline.call@2/stream/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 8604
+          }
+        },
+        "value": 65882
+      }
+    },
+    "ffi/core/encode-reply/jsonrpc@1/message/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 326
+          }
+        },
+        "value": 313
+      }
+    },
+    "ffi/core/encode-reply/jsonrpc@1/message/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 350
+          }
+        },
+        "value": 332
+      }
+    },
+    "ffi/core/encode-reply/jsonrpc@1/message/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 830
+          }
+        },
+        "value": 713
+      }
+    },
+    "ffi/core/encode-reply/jsonrpc@1/message/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 8510
+          }
+        },
+        "value": 65822
+      }
+    },
+    "ffi/core/encode-reply/jsonrpc@1/stream/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 403
+          }
+        },
+        "value": 379
+      }
+    },
+    "ffi/core/encode-reply/jsonrpc@1/stream/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 427
+          }
+        },
+        "value": 398
+      }
+    },
+    "ffi/core/encode-reply/jsonrpc@1/stream/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 907
+          }
+        },
+        "value": 779
+      }
+    },
+    "ffi/core/encode-reply/jsonrpc@1/stream/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 8587
+          }
+        },
+        "value": 65888
+      }
+    },
+    "ffi/core/encode-request/comline.call@2/message/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 362
+          }
+        },
+        "value": 329
+      }
+    },
+    "ffi/core/encode-request/comline.call@2/message/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 386
+          }
+        },
+        "value": 348
+      }
+    },
+    "ffi/core/encode-request/comline.call@2/message/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 866
+          }
+        },
+        "value": 729
+      }
+    },
+    "ffi/core/encode-request/comline.call@2/message/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 8546
+          }
+        },
+        "value": 65838
+      }
+    },
+    "ffi/core/encode-request/comline.call@2/stream/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 439
+          }
+        },
+        "value": 395
+      }
+    },
+    "ffi/core/encode-request/comline.call@2/stream/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 463
+          }
+        },
+        "value": 414
+      }
+    },
+    "ffi/core/encode-request/comline.call@2/stream/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 943
+          }
+        },
+        "value": 795
+      }
+    },
+    "ffi/core/encode-request/comline.call@2/stream/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 8623
+          }
+        },
+        "value": 65904
+      }
+    },
+    "ffi/core/encode-request/jsonrpc@1/message/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 541
+          }
+        },
+        "value": 503
+      }
+    },
+    "ffi/core/encode-request/jsonrpc@1/message/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 565
+          }
+        },
+        "value": 522
+      }
+    },
+    "ffi/core/encode-request/jsonrpc@1/message/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1045
+          }
+        },
+        "value": 903
+      }
+    },
+    "ffi/core/encode-request/jsonrpc@1/message/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 8725
+          }
+        },
+        "value": 66012
+      }
+    },
+    "ffi/core/encode-request/jsonrpc@1/stream/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 618
+          }
+        },
+        "value": 569
+      }
+    },
+    "ffi/core/encode-request/jsonrpc@1/stream/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 642
+          }
+        },
+        "value": 588
+      }
+    },
+    "ffi/core/encode-request/jsonrpc@1/stream/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1122
+          }
+        },
+        "value": 969
+      }
+    },
+    "ffi/core/encode-request/jsonrpc@1/stream/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 8802
+          }
+        },
+        "value": 66078
+      }
+    },
+    "ffi/core/feed/comline.call@2/message/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 133
+          }
+        },
+        "value": 159
+      }
+    },
+    "ffi/core/feed/comline.call@2/message/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 133
+          }
+        },
+        "value": 159
+      }
+    },
+    "ffi/core/feed/comline.call@2/message/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 133
+          }
+        },
+        "value": 159
+      }
+    },
+    "ffi/core/feed/comline.call@2/message/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 133
+          }
+        },
+        "value": 159
+      }
+    },
+    "ffi/core/feed/comline.call@2/stream/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 142
+          }
+        },
+        "value": 168
+      }
+    },
+    "ffi/core/feed/comline.call@2/stream/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 142
+          }
+        },
+        "value": 168
+      }
+    },
+    "ffi/core/feed/comline.call@2/stream/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 142
+          }
+        },
+        "value": 168
+      }
+    },
+    "ffi/core/feed/comline.call@2/stream/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 142
+          }
+        },
+        "value": 168
+      }
+    },
+    "ffi/core/feed/jsonrpc@1/message/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1296
+          }
+        },
+        "value": 1469
+      }
+    },
+    "ffi/core/feed/jsonrpc@1/message/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1836
+          }
+        },
+        "value": 2114
+      }
+    },
+    "ffi/core/feed/jsonrpc@1/message/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 10476
+          }
+        },
+        "value": 12434
+      }
+    },
+    "ffi/core/feed/jsonrpc@1/message/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 148716
+          }
+        },
+        "value": 177554
+      }
+    },
+    "ffi/core/feed/jsonrpc@1/stream/16": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1389
+          }
+        },
+        "value": 1575
+      }
+    },
+    "ffi/core/feed/jsonrpc@1/stream/256": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1929
+          }
+        },
+        "value": 2220
+      }
+    },
+    "ffi/core/feed/jsonrpc@1/stream/4096": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 10569
+          }
+        },
+        "value": 12540
+      }
+    },
+    "ffi/core/feed/jsonrpc@1/stream/65536": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 148809
+          }
+        },
+        "value": 177660
+      }
+    },
+    "ffi/core/handshake-check": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 87
+          }
+        },
+        "value": 96
+      }
+    },
+    "ffi/core/handshake-check-out": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 117
+          }
+        },
+        "value": 126
+      }
+    },
+    "ffi/core/handshake-encode": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 527
+          }
+        },
+        "value": 471
+      }
+    },
+    "ffi/core/name-hash": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 98
+          }
+        },
+        "value": 76
       }
     },
     "format/decode/enum-heavy/comline.packed@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1241
+          }
+        },
         "value": 1472
       }
     },
     "format/decode/enum-heavy/json@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 11350
+          }
+        },
         "value": 13022
       }
     },
     "format/decode/enum-heavy/msgpack@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 6561
+          }
+        },
         "value": 7221
       }
     },
     "format/decode/large-array/comline.packed@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 29277
+          }
+        },
         "value": 37280
       }
     },
     "format/decode/large-array/json@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1624173
+          }
+        },
         "value": 1884421
       }
     },
     "format/decode/large-array/msgpack@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 291978
+          }
+        },
         "value": 321245
       }
     },
     "format/decode/nested/comline.packed@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 2185
+          }
+        },
         "value": 2360
       }
     },
     "format/decode/nested/json@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 11382
+          }
+        },
         "value": 12918
       }
     },
     "format/decode/nested/msgpack@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 3341
+          }
+        },
         "value": 3526
       }
     },
     "format/decode/small-scalar/comline.packed@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 86
+          }
+        },
         "value": 85
       }
     },
     "format/decode/small-scalar/json@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 2092
+          }
+        },
         "value": 2416
       }
     },
     "format/decode/small-scalar/msgpack@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 408
+          }
+        },
         "value": 432
       }
     },
     "format/decode/string-heavy/comline.packed@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 3351
+          }
+        },
         "value": 3498
       }
     },
     "format/decode/string-heavy/json@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 9428
+          }
+        },
         "value": 10300
       }
     },
     "format/decode/string-heavy/msgpack@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 3836
+          }
+        },
         "value": 3986
       }
     },
     "format/encode/enum-heavy/comline.packed@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 3207
+          }
+        },
         "value": 3043
       }
     },
     "format/encode/enum-heavy/json@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 18880
+          }
+        },
         "value": 18350
       }
     },
     "format/encode/enum-heavy/msgpack@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 9041
+          }
+        },
         "value": 8927
       }
     },
     "format/encode/large-array/comline.packed@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 252207
+          }
+        },
         "value": 234208
       }
     },
     "format/encode/large-array/json@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 3246059
+          }
+        },
         "value": 3103712
       }
     },
     "format/encode/large-array/msgpack@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1253537
+          }
+        },
         "value": 1200868
       }
     },
     "format/encode/nested/comline.packed@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 2219
+          }
+        },
         "value": 2045
       }
     },
     "format/encode/nested/json@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 20695
+          }
+        },
         "value": 19991
       }
     },
     "format/encode/nested/msgpack@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 5278
+          }
+        },
         "value": 5099
       }
     },
     "format/encode/small-scalar/comline.packed@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 372
+          }
+        },
         "value": 334
       }
     },
     "format/encode/small-scalar/json@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 4081
+          }
+        },
         "value": 3944
       }
     },
     "format/encode/small-scalar/msgpack@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1232
+          }
+        },
         "value": 1195
       }
     },
     "format/encode/string-heavy/comline.packed@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1669
+          }
+        },
         "value": 1634
       }
     },
     "format/encode/string-heavy/json@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 11656
+          }
+        },
         "value": 12124
       }
     },
     "format/encode/string-heavy/msgpack@1": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 3864
+          }
+        },
         "value": 3789
       }
     },
     "handshake/check": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 18
+          }
+        },
         "value": 15
       }
     },
     "handshake/decode": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 43
+          }
+        },
         "value": 43
       }
     },
     "handshake/encode": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 368
+          }
+        },
         "value": 330
       }
     },
     "handshake2/answer": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 4499
+          }
+        },
         "value": 4718
       }
     },
     "handshake2/decode": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1732
+          }
+        },
         "value": 1893
       }
     },
     "handshake2/encode": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 2122
+          }
+        },
         "value": 1961
       }
     },
     "observers/client-call/counter": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1725
+          }
+        },
         "value": 1691
       }
     },
     "observers/client-call/events": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1967
+          }
+        },
         "value": 1968
       }
     },
     "observers/client-call/none": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1689
+          }
+        },
         "value": 1643
       }
     },
     "observers/client-call/payload": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 2044
+          }
+        },
         "value": 2042
       }
     },
     "observers/connection-call/counter": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 2332
+          }
+        },
         "value": 2310
       }
     },
     "observers/connection-call/events": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 2577
+          }
+        },
         "value": 2567
       }
     },
     "observers/connection-call/none": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 2299
+          }
+        },
         "value": 2289
       }
     },
     "observers/connection-call/payload": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 2652
+          }
+        },
         "value": 2638
       }
     },
     "observers/connection-serve-one/counter": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1322
+          }
+        },
         "value": 1341
       }
     },
     "observers/connection-serve-one/events": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1535
+          }
+        },
         "value": 1584
       }
     },
     "observers/connection-serve-one/none": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1278
+          }
+        },
         "value": 1318
       }
     },
     "observers/connection-serve-one/payload": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1609
+          }
+        },
         "value": 1657
       }
     },
     "observers/server-serve-one/counter": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 874
+          }
+        },
         "value": 906
       }
     },
     "observers/server-serve-one/events": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1067
+          }
+        },
         "value": 1095
       }
     },
     "observers/server-serve-one/none": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 832
+          }
+        },
         "value": 847
       }
     },
     "observers/server-serve-one/payload": {
       "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1141
+          }
+        },
         "value": 1166
       }
     }
   },
-  "commit": "7371482283ad9646e1efa750bbf5a0e2ddb891fe",
+  "commit": "cf134016acfab3f64dfe04fe61b036456f8e65a2",
   "format": 2,
-  "run": "https://github.com/ComlineProject/runtime/actions/runs/51584632796",
+  "run": "https://github.com/ComlineProject/runtime/actions/runs/51630407050",
   "toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)"
 }
