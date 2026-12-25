@@ -176,6 +176,13 @@ pub enum Recovery {
     /// The reply, `len` bytes, was over the transport's limit: a fault was
     /// sent instead.
     ReplyTooLarge { len: usize },
+
+    /// The request arrived while as many as the connection allows were being
+    /// handled inside one another
+    /// ([`Connection::set_max_nested`](crate::connection::Connection::set_max_nested)):
+    /// its handler didn't run. The caller hears a fault, or nothing if its
+    /// frame said the call was one-way.
+    NestedTooDeep,
 }
 
 /// Counts what happens on the connections it observes: bytes and frames
@@ -201,7 +208,7 @@ pub struct Counter {
     pub requests: u64,
 
     /// Failures recovered from: refused params, failed handlers, unknown
-    /// calls, replies too large to send.
+    /// calls, replies too large to send, requests nested too deep.
     pub recovered: u64,
 
     /// Frames that couldn't be read, and stale replies dropped.

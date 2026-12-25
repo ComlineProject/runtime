@@ -106,6 +106,6 @@ pub use asynchronous::{
     Answer, AsyncConnection, AsyncConnectionBuilder, AsyncDispatch, AsyncHandle, AsyncPeer,
     BoxFuture, ConnectionOptions, OwnedOutcome, Timer, WeakHandle,
 };
-pub use blocking::{Connection, ConnectionBuilder, Handle};
+pub use blocking::{Connection, ConnectionBuilder, Handle, DEFAULT_MAX_NESTED};
 pub use extensions::Extensions;
 pub use state::{Event, State};

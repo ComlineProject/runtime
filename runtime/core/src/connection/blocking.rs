@@ -20,6 +20,14 @@ mod builder;
 
 pub use builder::ConnectionBuilder;
 
+/// How many of the peer's requests a [`Connection`] handles inside one
+/// another, unless it's set up otherwise
+/// ([`ConnectionBuilder::max_nested`], [`Connection::set_max_nested`]).
+///
+/// Each one takes stack: on a 2 MiB thread, Rust's default, this leaves
+/// 64 KiB for each.
+pub const DEFAULT_MAX_NESTED: usize = 32;
+
 /// One end of a connection, over a blocking [`Transport`]. Generic over the
 /// [`ConnectionEnvelope`]; defaults to `comline.call@2`.
 ///
@@ -33,6 +41,12 @@ pub use builder::ConnectionBuilder;
 /// request that made it. To call the peer from another thread or task while
 /// this one serves, use the async driver
 /// ([`AsyncConnection`](crate::connection::AsyncConnection)).
+///
+/// **Nested requests are limited.** While a handler waits on a call to the
+/// peer, the peer's next request is handled inside it, on the same stack.
+/// Past [`DEFAULT_MAX_NESTED`] of them ([`set_max_nested`](Self::set_max_nested)
+/// sets another limit) a request is answered with a fault and its handler
+/// doesn't run, so the peer doesn't decide how much stack is used.
 ///
 /// An [`Observer`] watches it when one is set, before its handshake
 /// ([`builder`](Self::builder)); the default, `()`, observes nothing and
@@ -58,6 +72,8 @@ struct Link<T, W, F, O> {
     recv: Vec<u8>,
     body: Vec<u8>,
     observer: O,
+    /// How many of the peer's requests may be handled inside one another.
+    max_nested: usize,
 }
 
 /// This side's providers, by protocol number.
@@ -140,6 +156,10 @@ where
 pub struct Handle<'a, T, W, F, O = ()> {
     link: &'a mut Link<T, W, F, O>,
     providers: &'a Providers<T, W, F, O>,
+    /// How many requests are being handled, this handler's included. Passed
+    /// down instead of counted on the link, so a handler that panics can't
+    /// leave it wrong.
+    nested: usize,
 }
 
 impl<T: Transport, W: WireFormat> Connection<T, W, Call2Envelope> {
@@ -238,7 +258,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Connection
             }
             Err(error) => return Err(self.link.transport_failed(error)),
         }
-        self.link.handle_frame(&self.providers)?;
+        self.link.handle_frame(&self.providers, 0)?;
         Ok(true)
     }
 
@@ -246,6 +266,18 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Connection
     pub fn serve(&mut self) -> Result<(), RuntimeError> {
         while self.serve_one()? {}
         Ok(())
+    }
+
+    /// Handle at most `limit` of the peer's requests inside one another
+    /// (at least 1), instead of [`DEFAULT_MAX_NESTED`]. Only a request that
+    /// arrives while a handler waits on a call to the peer nests.
+    ///
+    /// Past it, a request is answered with a fault, or dropped if its frame
+    /// says it's one-way, without running its handler, and an observer hears
+    /// [`Recovery::NestedTooDeep`]. The connection goes on. Raise it only as
+    /// far as the stack of the thread that serves allows.
+    pub fn set_max_nested(&mut self, limit: usize) {
+        self.link.max_nested = limit.max(1);
     }
 
     /// The underlying transport, e.g. to close it or read its peer address.
@@ -288,7 +320,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Peer
         params: &P,
     ) -> Result<(Outcome<'_>, &W), RuntimeError> {
         self.link
-            .call(&self.providers, protocol, call, params, None)
+            .call(&self.providers, 0, protocol, call, params, None)
     }
 
     fn call_with_timeout<P: Serialize + ?Sized>(
@@ -299,7 +331,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Peer
         timeout: Duration,
     ) -> Result<(Outcome<'_>, &W), RuntimeError> {
         self.link
-            .call(&self.providers, protocol, call, params, Some(timeout))
+            .call(&self.providers, 0, protocol, call, params, Some(timeout))
     }
 
     fn notify<P: Serialize + ?Sized>(
@@ -335,7 +367,8 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Peer
         call: Call,
         params: &P,
     ) -> Result<(Outcome<'_>, &W), RuntimeError> {
-        self.link.call(self.providers, protocol, call, params, None)
+        self.link
+            .call(self.providers, self.nested, protocol, call, params, None)
     }
 
     fn call_with_timeout<P: Serialize + ?Sized>(
@@ -345,8 +378,14 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Peer
         params: &P,
         timeout: Duration,
     ) -> Result<(Outcome<'_>, &W), RuntimeError> {
-        self.link
-            .call(self.providers, protocol, call, params, Some(timeout))
+        self.link.call(
+            self.providers,
+            self.nested,
+            protocol,
+            call,
+            params,
+            Some(timeout),
+        )
     }
 
     fn notify<P: Serialize + ?Sized>(
@@ -364,9 +403,11 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Peer
 }
 
 impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W, F, O> {
+    /// Call the peer, from inside `nested` of its requests.
     fn call<P: Serialize + ?Sized>(
         &mut self,
         providers: &Providers<T, W, F, O>,
+        nested: usize,
         protocol: ProtocolNumber,
         call: Call,
         params: &P,
@@ -379,7 +420,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W,
             return Err(self.call_failed(Some(request_id), error));
         }
         self.sent();
-        self.wait(providers, request_id, timeout)?;
+        self.wait(providers, nested, request_id, timeout)?;
         match self.envelope.decode(&self.recv) {
             Some(Frame::Reply { outcome, .. }) => {
                 observe::emit(
@@ -515,6 +556,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W,
     fn wait(
         &mut self,
         providers: &Providers<T, W, F, O>,
+        nested: usize,
         request_id: u64,
         timeout: Option<Duration>,
     ) -> Result<(), RuntimeError> {
@@ -543,7 +585,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W,
                     return Err(self.call_failed(Some(request_id), error));
                 }
             }
-            match self.handle_frame(providers) {
+            match self.handle_frame(providers, nested) {
                 Ok(Some(id)) if id == request_id => return Ok(()),
                 Ok(_) => {}
                 Err(error) => return Err(self.call_failed(Some(request_id), error)),
@@ -552,10 +594,12 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W,
     }
 
     /// Act on the frame in `self.recv`: serve a request, or report which
-    /// waiting call a reply completes (leaving it in `self.recv`).
+    /// waiting call a reply completes (leaving it in `self.recv`). `nested`
+    /// of the peer's requests are being handled already.
     fn handle_frame(
         &mut self,
         providers: &Providers<T, W, F, O>,
+        nested: usize,
     ) -> Result<Option<u64>, RuntimeError> {
         // A handler may receive frames of its own (a nested call), so the
         // request's bytes move out of `recv` while it runs.
@@ -566,7 +610,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W,
                 request,
                 one_way,
             }) => self
-                .serve_request(providers, protocol, request, one_way)
+                .serve_request(providers, nested, protocol, request, one_way)
                 .map(|()| None),
             Ok(Event::Reply { request_id, .. }) => Ok(Some(request_id)),
             Ok(Event::Stale) => {
@@ -589,6 +633,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W,
     fn serve_request(
         &mut self,
         providers: &Providers<T, W, F, O>,
+        nested: usize,
         protocol: Option<ProtocolNumber>,
         request: Request<'_>,
         one_way: bool,
@@ -613,13 +658,18 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W,
                 call,
             },
         );
-        let (outcome, recovery) = {
+        let (outcome, recovery) = if nested >= self.max_nested && target.is_some() {
+            // One level deeper takes more stack, and the peer decides how
+            // many there are.
+            (OutcomeKind::Fault, Some(Recovery::NestedTooDeep))
+        } else {
             let mut reply = Reply::new(&mut body);
             let dispatched = match target {
                 Some((_, provider, index)) => {
                     let mut handle = Handle {
                         link: self,
                         providers,
+                        nested: nested + 1,
                     };
                     provider.dispatch(Kind::Id(index), request.params, &mut reply, &mut handle)
                 }
