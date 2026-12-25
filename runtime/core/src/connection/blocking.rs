@@ -658,27 +658,25 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W,
                 call,
             },
         );
-        let (outcome, recovery) = if nested >= self.max_nested && target.is_some() {
+        let (outcome, recovery) = match target {
+            Some((_, provider, index)) if nested < self.max_nested => {
+                let mut reply = Reply::new(&mut body);
+                let mut handle = Handle {
+                    link: self,
+                    providers,
+                    nested: nested + 1,
+                };
+                let dispatched =
+                    provider.dispatch(Kind::Id(index), request.params, &mut reply, &mut handle);
+                observe::settle(dispatched, &reply)
+            }
             // One level deeper takes more stack, and the peer decides how
             // many there are.
-            (OutcomeKind::Fault, Some(Recovery::NestedTooDeep))
-        } else {
-            let mut reply = Reply::new(&mut body);
-            let dispatched = match target {
-                Some((_, provider, index)) => {
-                    let mut handle = Handle {
-                        link: self,
-                        providers,
-                        nested: nested + 1,
-                    };
-                    provider.dispatch(Kind::Id(index), request.params, &mut reply, &mut handle)
-                }
-                // A protocol or call this side doesn't provide: the caller
-                // hears a fault, as for an unknown call (see
-                // `Server::serve_one`).
-                None => Err(RuntimeError::UnknownCall),
-            };
-            observe::settle(dispatched, &reply)
+            Some(_) => (OutcomeKind::Fault, Some(Recovery::NestedTooDeep)),
+            // A protocol or call this side doesn't provide: the caller
+            // hears a fault, as for an unknown call (see
+            // `Server::serve_one`).
+            None => (OutcomeKind::Fault, Some(Recovery::UnknownCall)),
         };
         if let Some(recovery) = recovery {
             observe::emit(
