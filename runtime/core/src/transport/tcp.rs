@@ -195,8 +195,12 @@ impl Transport for Tcp {
     /// Sets a read timeout for the length-prefix and body reads, then
     /// clears it. A timeout part-way through a frame keeps what was read,
     /// for the next receive to resume.
+    ///
+    /// A zero `timeout` is the shortest the socket has, since it refuses
+    /// zero itself: it takes what has arrived.
     fn recv_timeout(&mut self, buf: &mut Vec<u8>, timeout: Duration) -> Result<bool, RuntimeError> {
         self.open(TransportOp::Recv)?;
+        let timeout = timeout.max(Duration::from_nanos(1));
         self.stream.set_read_timeout(Some(timeout)).map_err(|e| {
             self.os_error = e.raw_os_error();
             RuntimeError::io(TransportOp::Recv, &e)
