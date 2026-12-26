@@ -319,11 +319,13 @@ pub struct Support {
 
 /// What running one case against a runtime gave. `NotImplemented` is an
 /// envelope or format it doesn't ship.
-#[cfg(feature = "std")]
+#[cfg(feature = "langsframew")]
 pub use langsframew_runner::Outcome;
 
-/// `langsframew_runner`'s, which needs `std`.
-#[cfg(not(feature = "std"))]
+/// What running one case against a runtime gave, the same as
+/// `langsframew_runner`'s. `NotImplemented` is an envelope or format it
+/// doesn't ship.
+#[cfg(not(feature = "langsframew"))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     Pass,
