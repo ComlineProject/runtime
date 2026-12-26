@@ -38,10 +38,15 @@ pub trait Peer {
     where
         P: Serialize + ?Sized;
 
-    /// [`call`](Self::call), but give up after `timeout` with
-    /// [`RuntimeError::Timeout`]. Honoured by transports that override
-    /// [`Transport::recv_timeout`](crate::transport::Transport::recv_timeout)
+    /// [`call`](Self::call), but give up after `timeout` in all, sending the
+    /// request and waiting for the reply, with [`RuntimeError::Timeout`].
+    /// Honoured by transports that override
+    /// [`Transport::send_timeout`](crate::transport::Transport::send_timeout)
+    /// and [`Transport::recv_timeout`](crate::transport::Transport::recv_timeout),
     /// and on `std`; elsewhere it waits.
+    ///
+    /// On a blocking connection, a request sent only in part closes the
+    /// transport: the next call then says so.
     fn call_with_timeout<P>(
         &mut self,
         protocol: ProtocolNumber,
