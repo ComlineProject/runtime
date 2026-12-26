@@ -13,7 +13,7 @@ use crate::contract::{
     TransportOp, WireFormat,
 };
 
-use super::driver::{Command, Shared};
+use super::driver::{lock, Command, Shared};
 use super::peer::{AsyncPeer, OwnedOutcome};
 
 /// A handle to an [`AsyncConnection`](crate::connection::AsyncConnection): call the peer from any task. Cheap
@@ -72,7 +72,7 @@ where
     /// The future holds no handle, so it doesn't keep the connection alive:
     /// take it, drop the handle, and await how it ended.
     pub fn closed(&self) -> impl Future<Output = Result<(), RuntimeError>> + Send + 'static {
-        let mut calls = self.shared.calls.lock().unwrap();
+        let mut calls = lock(&self.shared.calls);
         let ending = match calls.outcome {
             Some(outcome) => Err(outcome),
             None => {
@@ -114,7 +114,7 @@ where
         expects_reply: bool,
     ) -> Result<Option<Started<W, F>>, RuntimeError> {
         let mut frame = Vec::new();
-        let mut calls = self.shared.calls.lock().unwrap();
+        let mut calls = lock(&self.shared.calls);
         if calls.ended_by.is_some() {
             return Err(calls.ended(TransportOp::Send));
         }
@@ -161,7 +161,7 @@ where
         {
             // The driver is gone; `waiting`'s guard cleans up, and takes
             // the lock, so it's released first.
-            let error = self.shared.calls.lock().unwrap().ended(TransportOp::Send);
+            let error = lock(&self.shared.calls).ended(TransportOp::Send);
             return Err(error);
         }
         Ok(waiting)
@@ -187,7 +187,7 @@ where
             };
             // A dropped sender means the connection ended.
             let reply =
-                reply.map_err(|_| guard.shared.calls.lock().unwrap().ended(TransportOp::Recv))?;
+                reply.map_err(|_| lock(&guard.shared.calls).ended(TransportOp::Recv))?;
             guard.done = true;
             Ok(reply)
         }
@@ -242,7 +242,7 @@ where
     }
 
     fn extensions(&self) -> MutexGuard<'_, Extensions> {
-        self.shared.extensions.lock().unwrap()
+        lock(&self.shared.extensions)
     }
 }
 
@@ -261,7 +261,7 @@ struct Waiting<W, F> {
 impl<W, F> Drop for Waiting<W, F> {
     fn drop(&mut self) {
         if !self.done {
-            let mut calls = self.shared.calls.lock().unwrap();
+            let mut calls = lock(&self.shared.calls);
             calls.state.abandon(self.request_id);
             calls.waiting.remove(&self.request_id);
         }

@@ -11,6 +11,7 @@ use crate::contract::{
 use crate::handshake::v2::Negotiated;
 use crate::handshake::{Handshake, Handshake1};
 use crate::observe::{self, Direction, Observation, Observer, Recovery};
+use crate::panics;
 use crate::transport::{TimeLimit, Transport};
 
 use crate::connection::extensions::Extensions;
@@ -675,8 +676,9 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W,
                     providers,
                     nested: nested + 1,
                 };
-                let dispatched =
-                    provider.dispatch(Kind::Id(index), request.params, &mut reply, &mut handle);
+                let dispatched = panics::catch(|| {
+                    provider.dispatch(Kind::Id(index), request.params, &mut reply, &mut handle)
+                });
                 observe::settle(dispatched, &reply)
             }
             // One level deeper takes more stack, and the peer decides how

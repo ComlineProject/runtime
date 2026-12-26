@@ -206,13 +206,15 @@ pub trait AsyncPeer: Send + Sync {
     fn caller_gone(&self) -> impl Future<Output = ()> + Send;
 
     /// Typed data the application keeps on this connection. A lock: drop
-    /// the guard before awaiting.
+    /// the guard before awaiting. A handler that panicked holding it doesn't
+    /// stop others from taking it.
     fn extensions(&self) -> MutexGuard<'_, Extensions>;
 }
 
 /// The provider side of a protocol on an [`AsyncConnection`](crate::connection::AsyncConnection): the async
 /// counterpart of [`Dispatch`](crate::contract::Dispatch). The generated
-/// `<Proto>AsyncDispatcher` implements it.
+/// `<Proto>AsyncDispatcher` implements it. A handler that panics fails its own
+/// call, as described there.
 pub trait AsyncDispatch: Send + Sync + 'static {
     /// The protocol's function names, in declaration order.
     fn calls(&self) -> &'static [&'static str];

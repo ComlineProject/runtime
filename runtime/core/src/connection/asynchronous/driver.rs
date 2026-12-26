@@ -1,13 +1,14 @@
 use std::collections::VecDeque;
+use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::task::{Context, Poll};
 
 use alloc::collections::BTreeMap;
 use futures_channel::{mpsc, oneshot};
 use futures_util::stream::FuturesUnordered;
-use futures_util::StreamExt;
+use futures_util::{FutureExt, StreamExt};
 
 use crate::connection::blocking::call_index;
 use crate::connection::{Event, Extensions, State};
@@ -42,6 +43,14 @@ pub(super) struct Shared<W, F> {
     /// What [`caller_gone`](super::AsyncPeer::caller_gone) waits on.
     pub(super) gone: Gone,
     pub(super) unsent: Unsent,
+}
+
+/// Lock what a handler may have panicked holding. The calls stay whole: only
+/// a call's own params, encoded before anything is recorded, can panic there.
+/// The extensions are the application's, like the rest of what its handlers
+/// share.
+pub(super) fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl<W, F> Shared<W, F> {
@@ -93,7 +102,7 @@ pub(super) struct End<W, F>(pub(super) Arc<Shared<W, F>>);
 
 impl<W, F> End<W, F> {
     pub(super) fn finish(&self, cause: TransportCause, outcome: Result<(), RuntimeError>) {
-        self.0.calls.lock().unwrap().finish(cause, outcome);
+        lock(&self.0.calls).finish(cause, outcome);
         self.0.gone.set();
     }
 }
@@ -331,7 +340,7 @@ where
     /// something else is told.
     fn peer_left(&mut self) {
         self.peer_gone = true;
-        let mut calls = self.shared.calls.lock().unwrap();
+        let mut calls = lock(&self.shared.calls);
         calls.ended_by = Some(TransportCause::Closed);
         // Dropping the senders fails the calls still waiting.
         calls.waiting.clear();
@@ -361,7 +370,7 @@ where
     /// lost unseen.
     fn receive(&mut self, frame: &[u8]) -> Result<(), RuntimeError> {
         let full = self.is_full();
-        let mut calls = self.shared.calls.lock().unwrap();
+        let mut calls = lock(&self.shared.calls);
         match calls.state.receive(&self.shared.envelope, frame)? {
             Event::Reply {
                 request_id,
@@ -486,9 +495,11 @@ where
                 from_handler: true,
                 owns: false,
             };
-            provider
-                .dispatch(Kind::Id(index), incoming.params, peer)
+            // A panic fails this call, not the connection. As `panics::catch`.
+            AssertUnwindSafe(provider.dispatch(Kind::Id(index), incoming.params, peer))
+                .catch_unwind()
                 .await
+                .unwrap_or(Err(RuntimeError::Provider))
                 .unwrap_or_else(|_| Answer::fault())
         }
         // A protocol or call this side doesn't have: the caller
