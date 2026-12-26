@@ -104,7 +104,8 @@ where
     }
 
     /// Frame a call and queue it for sending. One over the connection's
-    /// limit is [`RuntimeError::FrameTooLarge`], with nothing spent.
+    /// limit is [`RuntimeError::FrameTooLarge`], and one that finds too much
+    /// queued already is [`RuntimeError::Busy`], either with nothing spent.
     fn start<P: Serialize + ?Sized>(
         &self,
         protocol: ProtocolNumber,
@@ -116,6 +117,9 @@ where
         let mut calls = self.shared.calls.lock().unwrap();
         if calls.ended_by.is_some() {
             return Err(calls.ended(TransportOp::Send));
+        }
+        if self.shared.unsent.is_full() {
+            return Err(RuntimeError::Busy);
         }
         let request_id = calls.state.encode_request(
             &self.shared.envelope,
@@ -147,6 +151,7 @@ where
             };
             (guard, rx)
         });
+        self.shared.unsent.add(frame.len());
         drop(calls);
         if self
             .shared

@@ -90,8 +90,12 @@ pub enum RuntimeError {
     FrameTooLarge,
     
     /// The call wasn't made: this side already waits on as many calls as its
-    /// [`State`](crate::connection::State) has room for. Nothing was written
-    /// and no request id was spent.
+    /// [`State`](crate::connection::State) has room for, or an async
+    /// connection has as much waiting to be sent as it may. Nothing was
+    /// written and no request id was spent.
+    ///
+    /// As what ended an async connection: the peer sent more requests than may
+    /// be unanswered, and couldn't be told.
     Busy,
     
     /// The frame didn't fit the fixed buffer it was written into
