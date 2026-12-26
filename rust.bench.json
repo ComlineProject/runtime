@@ -17,13 +17,13 @@
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 1689
+            "value": 1699
           },
           "i586-linux": {
-            "value": 2233
+            "value": 2239
           }
         },
-        "value": 1643
+        "value": 1656
       }
     },
     "drivers/connection-call": {
@@ -43,13 +43,13 @@
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 1243
+            "value": 1242
           },
           "i586-linux": {
-            "value": 2043
+            "value": 2042
           }
         },
-        "value": 1280
+        "value": 1281
       }
     },
     "drivers/server-serve-one": {
@@ -1993,52 +1993,52 @@
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 1725
+            "value": 1727
           },
           "i586-linux": {
-            "value": 2427
+            "value": 2419
           }
         },
-        "value": 1691
+        "value": 1700
       }
     },
     "observers/client-call/events": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 1967
+            "value": 1975
           },
           "i586-linux": {
-            "value": 2695
+            "value": 2714
           }
         },
-        "value": 1968
+        "value": 1974
       }
     },
     "observers/client-call/none": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 1689
+            "value": 1699
           },
           "i586-linux": {
-            "value": 2229
+            "value": 2237
           }
         },
-        "value": 1643
+        "value": 1656
       }
     },
     "observers/client-call/payload": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 2044
+            "value": 2052
           },
           "i586-linux": {
-            "value": 2803
+            "value": 2818
           }
         },
-        "value": 2042
+        "value": 2046
       }
     },
     "observers/connection-call/counter": {
@@ -2097,10 +2097,10 @@
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 1343
+            "value": 1344
           },
           "i586-linux": {
-            "value": 2141
+            "value": 2143
           }
         },
         "value": 1353
@@ -2110,39 +2110,39 @@
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 1541
+            "value": 1542
           },
           "i586-linux": {
-            "value": 2487
+            "value": 2494
           }
         },
-        "value": 1583
+        "value": 1585
       }
     },
     "observers/connection-serve-one/none": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 1282
+            "value": 1281
           },
           "i586-linux": {
-            "value": 2104
+            "value": 2098
           }
         },
-        "value": 1321
+        "value": 1324
       }
     },
     "observers/connection-serve-one/payload": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 1615
+            "value": 1616
           },
           "i586-linux": {
-            "value": 2598
+            "value": 2605
           }
         },
-        "value": 1653
+        "value": 1656
       }
     },
     "observers/server-serve-one/counter": {
@@ -2152,23 +2152,23 @@
             "value": 874
           },
           "i586-linux": {
-            "value": 1626
+            "value": 1623
           }
         },
-        "value": 906
+        "value": 908
       }
     },
     "observers/server-serve-one/events": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 1067
+            "value": 1069
           },
           "i586-linux": {
-            "value": 1828
+            "value": 1838
           }
         },
-        "value": 1095
+        "value": 1094
       }
     },
     "observers/server-serve-one/none": {
@@ -2188,18 +2188,18 @@
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 1141
+            "value": 1143
           },
           "i586-linux": {
-            "value": 1933
+            "value": 1943
           }
         },
-        "value": 1166
+        "value": 1165
       }
     }
   },
-  "commit": "92726f8f19151ba7cf2e08acf4d4e3d093556e4d",
+  "commit": "e2e7775abd2a5a8135d9a277b1855c64d3ac5678",
   "format": 2,
-  "run": "https://github.com/ComlineProject/runtime/actions/runs/51934939078",
+  "run": "https://github.com/ComlineProject/runtime/actions/runs/51939602514",
   "toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)"
 }
