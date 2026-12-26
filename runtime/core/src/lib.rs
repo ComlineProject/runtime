@@ -43,6 +43,10 @@ pub mod serve;
 #[cfg(feature = "alloc")]
 pub mod transport;
 
+// Keeps a handler's panic from ending its connection.
+#[cfg(feature = "alloc")]
+mod panics;
+
 // What a generated `validate()` reports, and the `Validate` trait it implements.
 #[cfg(feature = "alloc")]
 pub mod validation;

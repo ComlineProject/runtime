@@ -169,6 +169,10 @@ pub enum Recovery {
     /// fault.
     HandlerFailed(RuntimeError),
 
+    /// The handler, or its dispatcher, panicked. The caller hears a fault.
+    /// Needs `std`: without it, a panic isn't caught.
+    HandlerPanicked,
+
     /// This side provides no such protocol or call: the caller hears a
     /// fault.
     UnknownCall,
@@ -207,8 +211,9 @@ pub struct Counter {
     /// Requests from the peer.
     pub requests: u64,
 
-    /// Failures recovered from: refused params, failed handlers, unknown
-    /// calls, replies too large to send, requests nested too deep.
+    /// Failures recovered from: refused params, handlers that failed or
+    /// panicked, unknown calls, replies too large to send, requests nested too
+    /// deep.
     pub recovered: u64,
 
     /// Frames that couldn't be read, and stale replies dropped.
@@ -260,18 +265,20 @@ pub(crate) fn emit<O: Observer>(
     }
 }
 
-/// What a call comes to once its dispatcher returned `dispatched`: the
+/// What a call comes to once its dispatcher returned `dispatched`, or, with
+/// `None`, panicked: the
 /// outcome to answer with, and what the driver recovered from, if anything.
 #[inline(always)]
 pub(crate) fn settle(
-    dispatched: Result<(), RuntimeError>,
+    dispatched: Option<Result<(), RuntimeError>>,
     reply: &Reply<'_>,
 ) -> (OutcomeKind, Option<Recovery>) {
     match dispatched {
-        Ok(()) => (reply.outcome(), reply.error().map(Recovery::ParamsRefused)),
+        Some(Ok(())) => (reply.outcome(), reply.error().map(Recovery::ParamsRefused)),
         // Also what a dispatcher returns for a call id it doesn't have.
-        Err(RuntimeError::UnknownCall) => (OutcomeKind::Fault, Some(Recovery::UnknownCall)),
-        Err(error) => (OutcomeKind::Fault, Some(Recovery::HandlerFailed(error))),
+        Some(Err(RuntimeError::UnknownCall)) => (OutcomeKind::Fault, Some(Recovery::UnknownCall)),
+        Some(Err(error)) => (OutcomeKind::Fault, Some(Recovery::HandlerFailed(error))),
+        None => (OutcomeKind::Fault, Some(Recovery::HandlerPanicked)),
     }
 }
 

@@ -35,6 +35,10 @@ pub struct Client<T, W, F = Call1Envelope, O = ()> {
     format: W,
     envelope: F,
     next_id: u64,
+    /// A reply to an earlier call may still arrive: one that timed out, or a
+    /// one-way one, whose provider answers it with a fault when it fails
+    /// (see `Server::serve_one`).
+    strays: bool,
     request: Vec<u8>,
     response: Vec<u8>,
     id: ConnectionId,
@@ -157,6 +161,7 @@ impl<T: Transport, W: WireFormat, F: Envelope, O: Observer> ClientBuilder<T, W, 
             format: self.format,
             envelope: self.envelope,
             next_id: 0,
+            strays: false,
             request: Vec::new(),
             response: Vec::new(),
             id: next_connection_id(),
@@ -239,26 +244,37 @@ impl<T: Transport, W: WireFormat, F: Envelope, O: Observer> Client<T, W, F, O> {
         let request_id = self.frame_call(call, params, false)?;
         self.send(request_id, limit.left())?;
 
-        self.response.clear();
-        let received = match limit.left() {
-            None => self.transport.recv(&mut self.response).map(|()| true),
-            Some(left) => self.transport.recv_timeout(&mut self.response, left),
-        };
-        match received {
-            Ok(true) => observe::emit(
-                &mut self.observer,
-                self.id,
-                observe::frame::<O>(Direction::Received, &self.response),
-            ),
-            Ok(false) => return Err(self.call_failed(Some(request_id), RuntimeError::Timeout)),
-            Err(error) => {
-                let error = self.transport_failed(error);
-                return Err(self.call_failed(Some(request_id), error));
+        loop {
+            self.response.clear();
+            let received = match limit.left() {
+                None => self.transport.recv(&mut self.response).map(|()| true),
+                Some(left) => self.transport.recv_timeout(&mut self.response, left),
+            };
+            match received {
+                Ok(true) => observe::emit(
+                    &mut self.observer,
+                    self.id,
+                    observe::frame::<O>(Direction::Received, &self.response),
+                ),
+                Ok(false) => {
+                    self.strays = true;
+                    return Err(self.call_failed(Some(request_id), RuntimeError::Timeout));
+                }
+                Err(error) => {
+                    let error = self.transport_failed(error);
+                    return Err(self.call_failed(Some(request_id), error));
+                }
             }
+            if !(self.strays && self.is_stray(request_id)) {
+                break;
+            }
+            observe::emit(&mut self.observer, self.id, Observation::StaleReply);
         }
 
         let error = match self.envelope.decode_response(&self.response) {
             Some((echoed, outcome)) if echoed == request_id => {
+                // Replies come in order: any stray came before this one.
+                self.strays = false;
                 observe::emit(
                     &mut self.observer,
                     self.id,
@@ -269,8 +285,8 @@ impl<T: Transport, W: WireFormat, F: Envelope, O: Observer> Client<T, W, F, O> {
                 );
                 return Ok((outcome, &self.format));
             }
-            // One outstanding call at a time, so a mismatched id is a stale or
-            // corrupt frame, not reordering.
+            // One outstanding call at a time, and strays were skipped above, so
+            // a mismatched id is a corrupt frame.
             Some(_) => RuntimeError::Envelope,
             None if self.envelope.is_peer_refusal(&self.response) => RuntimeError::PeerRefused,
             None => RuntimeError::Envelope,
@@ -303,7 +319,16 @@ impl<T: Transport, W: WireFormat, F: Envelope, O: Observer> Client<T, W, F, O> {
         P: Serialize + ?Sized,
     {
         let request_id = self.frame_call(call.into(), params, true)?;
+        self.strays = true;
         self.send(request_id, None)
+    }
+
+    /// Whether the frame in `self.response` replies to a call made before
+    /// `request_id`.
+    fn is_stray(&self, request_id: u64) -> bool {
+        self.envelope
+            .decode_response(&self.response)
+            .is_some_and(|(echoed, _)| echoed < request_id)
     }
 
     /// Frame a call into `self.request` and return its request id. One over
