@@ -270,6 +270,10 @@ jobs:
   # - thumbv6m: no atomic read-modify-write, and no unaligned reads; its code
   #   runs on a Cortex-M3, as no Cortex-M0 board of QEMU's has the memory
   # - riscv32imc: no atomic instructions at all; the core has none either
+  # - armv4t: Arm as of 1994, no atomics, and unaligned reads made to fault
+  # - armebv7r: big-endian with no OS, on a Cortex-R5
+  #
+  # `nightly`: the target has no prebuilt `core`, so that builds it.
   claims_bare:
     name: claims (${{ matrix.target }})
     runs-on: ubuntu-24.04
@@ -290,11 +294,22 @@ jobs:
             triple: riscv32imc-unknown-none-elf
             packages: qemu-system-misc
             machine: qemu-system-riscv32 -M virt -bios none -cpu rv32,a=false,f=false,d=false,zawrs=false,zfa=false
+          - target: armv4t-none
+            triple: armv4t-none-eabi
+            packages: qemu-system-arm
+            machine: qemu-system-arm -M versatilepb -cpu ti925t
+            nightly: nightly-2026-08-26
+          - target: armebv7r-none
+            triple: armebv7r-none-eabi
+            packages: qemu-system-arm
+            machine: qemu-system-arm -M versatilepb -cpu cortex-r5
+            nightly: nightly-2026-08-26
     env:
       TARGET: ${{ matrix.target }}
       TRIPLE: ${{ matrix.triple }}
       PACKAGES: ${{ matrix.packages }}
       MACHINE: ${{ matrix.machine }}
+      NIGHTLY: ${{ matrix.nightly }}
     steps:
       - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
         with:
@@ -307,11 +322,21 @@ jobs:
           key: ${{ matrix.target }}
       - name: Toolchain and QEMU
         run: |
-          rustup target add "$TRIPLE"
+          if [ -n "$NIGHTLY" ]; then
+            rustup toolchain install "$NIGHTLY" --profile minimal --component rust-src
+          else
+            rustup target add "$TRIPLE"
+          fi
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends "$PACKAGES"
       - name: Build
-        run: cargo build --locked --release -p comline-reference --no-default-features --target "$TRIPLE"
+        run: |
+          set -- build --locked --release -p comline-reference --no-default-features --target "$TRIPLE"
+          if [ -n "$NIGHTLY" ]; then
+            cargo "+$NIGHTLY" "$@" -Z build-std=core,alloc
+          else
+            cargo "$@"
+          fi
       - name: Conformance
         timeout-minutes: 10
         run: |
@@ -356,7 +381,7 @@ jobs:
           mkdir -p reports
           jq -s --arg commit "$GITHUB_SHA" '{ format: 1, commit: $commit, subjects: map(.subjects[]) }' \
             claims/*.json > reports/rust.claims.json
-          test "$(jq '.subjects | length' reports/rust.claims.json)" = 12
+          test "$(jq '.subjects | length' reports/rust.claims.json)" = 14
       - uses: Kinflou/langsframew/.github/actions/publish-report@2637d7d2365be4631e1484ae30772f10634b81e9 # v0.7.0
         with:
           reports: reports/rust.claims.json

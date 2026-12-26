@@ -17,6 +17,11 @@ Callgrind, through Gungraun; run them with
 (they need Valgrind, and `gungraun-runner` at the version the dev-dependency
 pins).
 
+Every bench target sets `COUNT_COPIES_AS_LOOPS`
+([`definitions/mod.rs`](runtime/core/benches/definitions/mod.rs)): without it,
+glibc on x86_64 copies large payloads with one repeated instruction, which
+Callgrind counts once per byte. A new bench target sets it too.
+
 On every pull request, CI ([`bench.yml`](.github/workflows/bench.yml)) runs
 every bench target (`BENCH_TARGETS` in it) on the base and on the head, and
 **fails if any benchmark's instruction count grows by more than 1%**, the

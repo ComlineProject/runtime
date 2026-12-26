@@ -3,8 +3,9 @@
 Coverage-guided fuzz targets (`cargo-fuzz`, libFuzzer) against
 `comline-runtime` and the conformance crate's `TypeSeed`: the Rust runtime is
 the reference every other runtime is checked against, so its decoders must be
-strict, canonical and panic-free. Two more fuzz the C ABI over it
-(`comline-runtime-ffi`), which every non-Rust runtime is built on.
+strict, canonical and panic-free. Three more fuzz the C ABI over it
+(`comline-runtime-ffi`), which every non-Rust runtime is built on, and
+`sizes_vs_core` the sizes the compiler computes.
 [`conformance/tests/properties.rs`](../conformance/tests/properties.rs)
 covers the structured side with `proptest` (round trips over random types and
 values), and [`conformance/tests/payload.rs`](../conformance/tests/payload.rs)
@@ -114,7 +115,7 @@ room), then operations: this side's `start`, `encode_request`,
 handshake, agreeing or not, and requests and replies the core's envelopes
 write, or raw bytes); flipped bytes; and deliveries, which feed what arrived
 in arbitrary chunks (stream mode) or a message at a time. The checks are
-[`ffi/tests/common/drive.rs`](../ffi/tests/common/drive.rs), which
+[`ffi/tests/common/drive/`](../ffi/tests/common/drive/mod.rs), which
 [`ffi/tests/differential.rs`](../ffi/tests/differential.rs) also runs on
 proptest's sequences; the input grammar is [`src/ffi.rs`](src/ffi.rs).
 
@@ -162,7 +163,7 @@ are `artifacts/`.
 
 - **Every pull request:** each target runs for 60 seconds, seeded from the
   vectors.
-- **Nightly:**
+- **Every push to `main`, nightly, and by hand:**
   - each target runs for 10 minutes on a corpus cached between runs, with a
     process on every core of the runner (libFuzzer's `-fork=N`, which merges
     what each process finds into the corpus);
@@ -173,21 +174,22 @@ are `artifacts/`.
   unless one with that title is already open. It doesn't block anyone's pull
   request.
 
-- **Both:** the `sizes` job runs `tests/sizes.rs`, the proptest twin of
+- **All of them:** the `sizes` job runs `tests/sizes.rs`, the proptest twin of
   `sizes_vs_core` and the tiers too large for a vector: on a pull request at
-  proptest's default count, nightly with `PROPTEST_CASES=20000`.
+  proptest's default count, otherwise with `PROPTEST_CASES=20000`.
 
 Every run writes [`rust.fuzz.json`](#the-report) as an artifact and to its
-summary. The nightly run, or a manual one from `main`, also commits it to the
+summary. A push to `main`, or a manual run there, also commits it to the
 [`reports`](https://github.com/ComlineProject/runtime/tree/reports) branch,
-where the docs read it:
+where the docs and the Observatory read it:
 `https://raw.githubusercontent.com/ComlineProject/runtime/reports/rust.fuzz.json`.
-Runs elsewhere, pull requests included, do a dry run of that publish.
+The nightly run doesn't, so each version there is a change to the code. Runs
+elsewhere, pull requests included, do a dry run of that publish.
 
 ## The report
 
-`rust.fuzz.json`, written by the Observatory's shared
-[`report-fuzz`](https://github.com/ComlineProject/observatory/tree/main/.github/actions/report-fuzz)
+`rust.fuzz.json`, written by langsframew's
+[`report-fuzz`](https://github.com/Kinflou/langsframew/tree/main/.github/actions/report-fuzz)
 action (its `fuzz` kind):
 
 ```json
@@ -244,13 +246,15 @@ action (its `fuzz` kind):
 3. **For a runtime or seed bug:**
    - fix it, with a unit test where the bug is;
    - add the minimized input to `reference_cases()` in
-     [`conformance/src/lib.rs`](../conformance/src/lib.rs) as a `found-*` case
-     (`found_cases()`), such as `format-json/found-f64-exact-digits`. Its
-     expected bytes, value or refusal come from the reference like every other
-     case.
-   - bless the vectors: `CONFORMANCE_BLESS=1 cargo test -p comline-runtime-conformance`.
+     [`conformance/src/reference/`](../conformance/src/reference/mod.rs) as a
+     `found-*` case (a format's go in `found_cases()`), such as
+     `format-json/found-f64-exact-digits`. Its expected bytes, value or refusal
+     come from the reference like every other case.
+   - write it into the vectors with
+     `CONFORMANCE_BLESS=1 cargo test -p comline-runtime-conformance`, and
+     [propose it to the specification](../conformance/README.md#where-the-vectors-come-from).
 
-   From then on every runtime checks the case on every run.
+   Every runtime that vendors the version with the case checks it on every run.
 4. **For behaviour that is intended but was implicit,** pin it with a
    vector, as `format-packed/reject-count-past-input` does.
 

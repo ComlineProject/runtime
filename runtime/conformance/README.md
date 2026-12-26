@@ -101,7 +101,7 @@ test on each (`x86_64-linux`, `aarch64-linux`, `aarch64-macos`,
 failing one included, and publishes them all as `rust.claims.json`.
 
 With no operating system (`thumbv7em-none`, `thumbv6m-none`,
-`riscv32imc-none`) the test can't run, so
+`riscv32imc-none`, `armv4t-none`, `armebv7r-none`) the test can't run, so
 [`examples/claims.rs`](examples/claims.rs) asks the corpus's questions of
 [`comline-reference`](../reference/README.md#on-bare-metal) on an emulated
 core, and judges the answers on the host. There the runtime has no `std`, so

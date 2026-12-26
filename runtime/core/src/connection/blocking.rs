@@ -11,7 +11,8 @@ use crate::contract::{
 use crate::handshake::v2::Negotiated;
 use crate::handshake::{Handshake, Handshake1};
 use crate::observe::{self, Direction, Observation, Observer, Recovery};
-use crate::transport::Transport;
+use crate::panics;
+use crate::transport::{TimeLimit, Transport};
 
 use crate::connection::extensions::Extensions;
 use crate::connection::state::{Event, State};
@@ -19,6 +20,14 @@ use crate::connection::state::{Event, State};
 mod builder;
 
 pub use builder::ConnectionBuilder;
+
+/// How many of the peer's requests a [`Connection`] handles inside one
+/// another, unless it's set up otherwise
+/// ([`ConnectionBuilder::max_nested`], [`Connection::set_max_nested`]).
+///
+/// Each one takes stack: on a 2 MiB thread, Rust's default, this leaves
+/// 64 KiB for each.
+pub const DEFAULT_MAX_NESTED: usize = 32;
 
 /// One end of a connection, over a blocking [`Transport`]. Generic over the
 /// [`ConnectionEnvelope`]; defaults to `comline.call@2`.
@@ -33,6 +42,19 @@ pub use builder::ConnectionBuilder;
 /// request that made it. To call the peer from another thread or task while
 /// this one serves, use the async driver
 /// ([`AsyncConnection`](crate::connection::AsyncConnection)).
+///
+/// Nor does it read while it sends. When both ends send more than the
+/// medium's buffers hold at the same time, each waits for the other to read:
+/// for good, unless a timeout ends it
+/// ([`call_with_timeout`](Peer::call_with_timeout), or the transport's own,
+/// as [`Tcp::with_send_timeout`](crate::transport::Tcp::with_send_timeout)).
+/// The async driver reads while it sends.
+///
+/// **Nested requests are limited.** While a handler waits on a call to the
+/// peer, the peer's next request is handled inside it, on the same stack.
+/// Past [`DEFAULT_MAX_NESTED`] of them ([`set_max_nested`](Self::set_max_nested)
+/// sets another limit) a request is answered with a fault and its handler
+/// doesn't run, so the peer doesn't decide how much stack is used.
 ///
 /// An [`Observer`] watches it when one is set, before its handshake
 /// ([`builder`](Self::builder)); the default, `()`, observes nothing and
@@ -58,6 +80,8 @@ struct Link<T, W, F, O> {
     recv: Vec<u8>,
     body: Vec<u8>,
     observer: O,
+    /// How many of the peer's requests may be handled inside one another.
+    max_nested: usize,
 }
 
 /// This side's providers, by protocol number.
@@ -140,6 +164,10 @@ where
 pub struct Handle<'a, T, W, F, O = ()> {
     link: &'a mut Link<T, W, F, O>,
     providers: &'a Providers<T, W, F, O>,
+    /// How many requests are being handled, this handler's included. Passed
+    /// down instead of counted on the link, so a handler that panics can't
+    /// leave it wrong.
+    nested: usize,
 }
 
 impl<T: Transport, W: WireFormat> Connection<T, W, Call2Envelope> {
@@ -238,7 +266,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Connection
             }
             Err(error) => return Err(self.link.transport_failed(error)),
         }
-        self.link.handle_frame(&self.providers)?;
+        self.link.handle_frame(&self.providers, 0)?;
         Ok(true)
     }
 
@@ -246,6 +274,18 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Connection
     pub fn serve(&mut self) -> Result<(), RuntimeError> {
         while self.serve_one()? {}
         Ok(())
+    }
+
+    /// Handle at most `limit` of the peer's requests inside one another
+    /// (at least 1), instead of [`DEFAULT_MAX_NESTED`]. Only a request that
+    /// arrives while a handler waits on a call to the peer nests.
+    ///
+    /// Past it, a request is answered with a fault, or dropped if its frame
+    /// says it's one-way, without running its handler, and an observer hears
+    /// [`Recovery::NestedTooDeep`]. The connection goes on. Raise it only as
+    /// far as the stack of the thread that serves allows.
+    pub fn set_max_nested(&mut self, limit: usize) {
+        self.link.max_nested = limit.max(1);
     }
 
     /// The underlying transport, e.g. to close it or read its peer address.
@@ -288,7 +328,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Peer
         params: &P,
     ) -> Result<(Outcome<'_>, &W), RuntimeError> {
         self.link
-            .call(&self.providers, protocol, call, params, None)
+            .call(&self.providers, 0, protocol, call, params, None)
     }
 
     fn call_with_timeout<P: Serialize + ?Sized>(
@@ -299,7 +339,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Peer
         timeout: Duration,
     ) -> Result<(Outcome<'_>, &W), RuntimeError> {
         self.link
-            .call(&self.providers, protocol, call, params, Some(timeout))
+            .call(&self.providers, 0, protocol, call, params, Some(timeout))
     }
 
     fn notify<P: Serialize + ?Sized>(
@@ -335,7 +375,8 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Peer
         call: Call,
         params: &P,
     ) -> Result<(Outcome<'_>, &W), RuntimeError> {
-        self.link.call(self.providers, protocol, call, params, None)
+        self.link
+            .call(self.providers, self.nested, protocol, call, params, None)
     }
 
     fn call_with_timeout<P: Serialize + ?Sized>(
@@ -345,8 +386,14 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Peer
         params: &P,
         timeout: Duration,
     ) -> Result<(Outcome<'_>, &W), RuntimeError> {
-        self.link
-            .call(self.providers, protocol, call, params, Some(timeout))
+        self.link.call(
+            self.providers,
+            self.nested,
+            protocol,
+            call,
+            params,
+            Some(timeout),
+        )
     }
 
     fn notify<P: Serialize + ?Sized>(
@@ -364,22 +411,29 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Peer
 }
 
 impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W, F, O> {
+    /// Call the peer, from inside `nested` of its requests.
     fn call<P: Serialize + ?Sized>(
         &mut self,
         providers: &Providers<T, W, F, O>,
+        nested: usize,
         protocol: ProtocolNumber,
         call: Call,
         params: &P,
         timeout: Option<Duration>,
     ) -> Result<(Outcome<'_>, &W), RuntimeError> {
+        let limit = TimeLimit::start(timeout);
         let request_id = self.frame_call(protocol, call, params, true)?;
-        if let Err(error) = self.transport.send(&self.send) {
+        let sent = match limit.left() {
+            None => self.transport.send(&self.send),
+            Some(left) => self.transport.send_timeout(&self.send, left),
+        };
+        if let Err(error) = sent {
             self.state.abandon(request_id);
             let error = self.transport_failed(error);
             return Err(self.call_failed(Some(request_id), error));
         }
         self.sent();
-        self.wait(providers, request_id, timeout)?;
+        self.wait(providers, nested, request_id, limit)?;
         match self.envelope.decode(&self.recv) {
             Some(Frame::Reply { outcome, .. }) => {
                 observe::emit(
@@ -512,24 +566,22 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W,
 
     /// Read frames, serving the peer's requests, until the reply to
     /// `request_id` is in `self.recv`.
+    ///
+    /// The time is checked here before each read, not only by the read:
+    /// serving a request takes time too, and a read that finds a frame
+    /// waiting doesn't time out.
     fn wait(
         &mut self,
         providers: &Providers<T, W, F, O>,
+        nested: usize,
         request_id: u64,
-        timeout: Option<Duration>,
+        limit: TimeLimit,
     ) -> Result<(), RuntimeError> {
-        #[cfg(feature = "std")]
-        let deadline = timeout.map(|t| std::time::Instant::now() + t);
         loop {
-            let received = match timeout {
+            let received = match limit.left() {
                 None => self.transport.recv(&mut self.recv).map(|()| true),
-                Some(_timeout) => {
-                    #[cfg(feature = "std")]
-                    let _timeout = deadline
-                        .unwrap()
-                        .saturating_duration_since(std::time::Instant::now());
-                    self.transport.recv_timeout(&mut self.recv, _timeout)
-                }
+                Some(left) if left.is_zero() => Ok(false),
+                Some(left) => self.transport.recv_timeout(&mut self.recv, left),
             };
             match received {
                 Ok(true) => self.received(),
@@ -543,7 +595,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W,
                     return Err(self.call_failed(Some(request_id), error));
                 }
             }
-            match self.handle_frame(providers) {
+            match self.handle_frame(providers, nested) {
                 Ok(Some(id)) if id == request_id => return Ok(()),
                 Ok(_) => {}
                 Err(error) => return Err(self.call_failed(Some(request_id), error)),
@@ -552,10 +604,12 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W,
     }
 
     /// Act on the frame in `self.recv`: serve a request, or report which
-    /// waiting call a reply completes (leaving it in `self.recv`).
+    /// waiting call a reply completes (leaving it in `self.recv`). `nested`
+    /// of the peer's requests are being handled already.
     fn handle_frame(
         &mut self,
         providers: &Providers<T, W, F, O>,
+        nested: usize,
     ) -> Result<Option<u64>, RuntimeError> {
         // A handler may receive frames of its own (a nested call), so the
         // request's bytes move out of `recv` while it runs.
@@ -566,7 +620,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W,
                 request,
                 one_way,
             }) => self
-                .serve_request(providers, protocol, request, one_way)
+                .serve_request(providers, nested, protocol, request, one_way)
                 .map(|()| None),
             Ok(Event::Reply { request_id, .. }) => Ok(Some(request_id)),
             Ok(Event::Stale) => {
@@ -589,6 +643,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W,
     fn serve_request(
         &mut self,
         providers: &Providers<T, W, F, O>,
+        nested: usize,
         protocol: Option<ProtocolNumber>,
         request: Request<'_>,
         one_way: bool,
@@ -613,22 +668,26 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W,
                 call,
             },
         );
-        let (outcome, recovery) = {
-            let mut reply = Reply::new(&mut body);
-            let dispatched = match target {
-                Some((_, provider, index)) => {
-                    let mut handle = Handle {
-                        link: self,
-                        providers,
-                    };
+        let (outcome, recovery) = match target {
+            Some((_, provider, index)) if nested < self.max_nested => {
+                let mut reply = Reply::new(&mut body);
+                let mut handle = Handle {
+                    link: self,
+                    providers,
+                    nested: nested + 1,
+                };
+                let dispatched = panics::catch(|| {
                     provider.dispatch(Kind::Id(index), request.params, &mut reply, &mut handle)
-                }
-                // A protocol or call this side doesn't provide: the caller
-                // hears a fault, as for an unknown call (see
-                // `Server::serve_one`).
-                None => Err(RuntimeError::UnknownCall),
-            };
-            observe::settle(dispatched, &reply)
+                });
+                observe::settle(dispatched, &reply)
+            }
+            // One level deeper takes more stack, and the peer decides how
+            // many there are.
+            Some(_) => (OutcomeKind::Fault, Some(Recovery::NestedTooDeep)),
+            // A protocol or call this side doesn't provide: the caller
+            // hears a fault, as for an unknown call (see
+            // `Server::serve_one`).
+            None => (OutcomeKind::Fault, Some(Recovery::UnknownCall)),
         };
         if let Some(recovery) = recovery {
             observe::emit(

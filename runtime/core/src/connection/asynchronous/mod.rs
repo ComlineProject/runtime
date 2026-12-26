@@ -1,9 +1,12 @@
+mod backlog;
 mod builder;
 mod driver;
+mod gone;
 mod handle;
 mod options;
 mod peer;
 
+pub use backlog::Backlog;
 pub use builder::AsyncConnectionBuilder;
 pub use handle::{AsyncHandle, WeakHandle};
 pub use options::ConnectionOptions;
@@ -29,7 +32,9 @@ use crate::handshake::v2::Negotiated;
 use crate::handshake::{AsyncHandshake, Handshake1};
 use crate::transport::AsyncTransport;
 
+use backlog::{Held, Unsent};
 use driver::{Calls, Command, Driver, End, Providers, Shared};
+use gone::Gone;
 
 /// One end of a connection, driven by a future: register what this side
 /// provides with [`provide`](Self::provide), take [`handle`](Self::handle)s
@@ -57,6 +62,7 @@ pub struct AsyncConnection<T, W, F = Call2Envelope> {
     handed_out: AtomicBool,
     providers: Providers<W, F>,
     limit: usize,
+    max_unanswered: Backlog,
     /// What the connection's handshake agreed, when it negotiated protocol by
     /// protocol (`comline.handshake@2`): what [`provide`](Self::provide) checks against.
     agreed: Option<Negotiated>,
@@ -115,6 +121,8 @@ where
             handlers_waiting: AtomicUsize::new(0),
             timer: OnceLock::new(),
             max_frame: AtomicUsize::new(DEFAULT_MAX_FRAME),
+            gone: Gone::default(),
+            unsent: Unsent::new(Backlog::DEFAULT),
         });
         Self {
             transport,
@@ -124,6 +132,7 @@ where
             handed_out: AtomicBool::new(false),
             providers: Vec::new(),
             limit: 1,
+            max_unanswered: Backlog::DEFAULT,
             agreed: None,
         }
     }
@@ -233,6 +242,41 @@ where
         self.shared.max_frame.store(max_frame, Ordering::Relaxed);
     }
 
+    /// How many of the peer's requests may be unanswered, and how many bytes
+    /// of them; by default [`Backlog::DEFAULT`]. One counts from its arrival
+    /// until its reply is written, so this covers a peer that sends faster
+    /// than its requests are handled, and one that doesn't read the replies.
+    ///
+    /// Over it, once the handlers have had a turn:
+    ///
+    /// - A request is answered with a fault, and its handler doesn't run. The
+    ///   caller hears [`RuntimeError::Provider`], as for any fault: the
+    ///   envelopes have no way yet to say that this side is busy.
+    /// - A one-way request that the envelope marks as one (`jsonrpc@1` does)
+    ///   ends the connection, and [`run`](Self::run) returns
+    ///   [`RuntimeError::Busy`]: nobody could be told that it was lost.
+    ///   `comline.call@2` and `@3` don't mark them, so there it's answered with
+    ///   a fault that its caller ignores, and **is lost**.
+    /// - A peer that doesn't read the faults either ends the connection the
+    ///   same way, once 1 MiB of them wait.
+    ///
+    /// Replies are read all the while, so a handler that calls the peer back
+    /// doesn't get stuck. More handlers than this don't run at once, whatever
+    /// [`concurrent`](Self::concurrent) says.
+    pub fn set_max_unanswered(&mut self, max: Backlog) {
+        self.max_unanswered = max;
+    }
+
+    /// How much of this side's own, calls and notifications, may wait to be
+    /// sent; by default [`Backlog::DEFAULT`]. Over it, a call or a
+    /// notification is [`RuntimeError::Busy`]: nothing is queued, and the
+    /// connection keeps working.
+    ///
+    /// Before [`run`](Self::run) starts nothing is sent, so all of it waits.
+    pub fn set_max_unsent(&mut self, max: Backlog) {
+        self.shared.unsent.set_max(max);
+    }
+
     /// A handle to call the peer with, from any task. Calls made before
     /// [`run`](Self::run) starts are sent once it does. It keeps the
     /// connection alive: once every handle taken is gone, `run` sends
@@ -272,6 +316,8 @@ where
     /// receive (a frame over its limit is [`RuntimeError::FrameTooLarge`]),
     /// a received frame is malformed ([`RuntimeError::Envelope`]), or the
     /// peer says it couldn't read a request ([`RuntimeError::PeerRefused`]).
+    /// A peer that goes too far past the limit on its requests is
+    /// [`RuntimeError::Busy`] ([`set_max_unanswered`](Self::set_max_unanswered)).
     /// A send that finds the peer gone ([`RuntimeError::is_closed`]) ends it
     /// as a closed stream does.
     ///
@@ -280,6 +326,14 @@ where
     /// finish, and their replies are sent if the peer still takes them.
     /// Calls to the peer fail from then on, so a handler calling it back
     /// doesn't wait forever.
+    ///
+    /// **Handlers are told** that nobody waits for them any more
+    /// ([`AsyncPeer::caller_gone`]), however the connection ends. When the
+    /// peer closed, `run` returns only once they have finished, so one that
+    /// waits on something else forever keeps it from returning: await
+    /// `caller_gone` beside such a wait. When this side closes, or the
+    /// connection fails, they get one more turn, and are dropped at the next
+    /// `await` that has to wait.
     ///
     /// Calls still waiting, and any made after, then fail with
     /// [`RuntimeError::Transport`], whose cause says why it ended:
@@ -301,6 +355,9 @@ where
             queue: VecDeque::new(),
             running: FuturesUnordered::new(),
             outbox: VecDeque::new(),
+            unanswered: Held::default(),
+            max_unanswered: self.max_unanswered,
+            refusals: 0,
             unflushed: false,
             closing: unheld,
             peer_gone: false,

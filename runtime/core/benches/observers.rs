@@ -17,7 +17,7 @@
 
 use std::hint::black_box;
 
-use gungraun::{library_benchmark, library_benchmark_group, main};
+use gungraun::{library_benchmark, library_benchmark_group, main, LibraryBenchmarkConfig};
 
 use comline_runtime::contract::{ConnectionId, Outcome, Peer};
 use comline_runtime::observe::{Counter, Observation, Observer};
@@ -25,7 +25,7 @@ use comline_runtime::observe::{Counter, Observation, Observer};
 mod definitions;
 mod scripted;
 
-use definitions::{Reading, CONNECTION_PROTOCOL};
+use definitions::{Reading, CONNECTION_PROTOCOL, COUNT_COPIES_AS_LOOPS};
 use scripted::{
     calling, client, record_call, server, serving, Scripted, ScriptedClient, ScriptedConnection,
     ScriptedServer,
@@ -182,4 +182,8 @@ library_benchmark_group!(
     ]
 );
 
-main!(library_benchmark_groups = [observers]);
+main!(
+    config = LibraryBenchmarkConfig::default()
+        .env(COUNT_COPIES_AS_LOOPS.0, COUNT_COPIES_AS_LOOPS.1),
+    library_benchmark_groups = [observers]
+);

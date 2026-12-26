@@ -3,7 +3,7 @@ use std::time::Duration;
 use crate::contract::stream::DEFAULT_MAX_FRAME;
 use crate::handshake::DEFAULT_HANDSHAKE_TIMEOUT;
 
-use super::Timer;
+use super::{Backlog, Timer};
 
 /// How an [`AsyncConnection`](super::AsyncConnection) is set up before its
 /// handshake runs, as a value: what a package's generated `connect`,
@@ -22,22 +22,27 @@ use super::Timer;
 ///
 /// The default has no [`timer`](Self::timer), so no deadline: the handshake
 /// gets [`DEFAULT_HANDSHAKE_TIMEOUT`] only once there's a clock to count it
-/// on. Frames are held to [`DEFAULT_MAX_FRAME`].
+/// on. Frames are held to [`DEFAULT_MAX_FRAME`], and what piles up on either
+/// side to [`Backlog::DEFAULT`].
 #[derive(Clone)]
 pub struct ConnectionOptions {
     pub(super) timer: Option<Timer>,
     pub(super) handshake_timeout: Option<Duration>,
     pub(super) max_frame: usize,
+    pub(super) max_unanswered: Backlog,
+    pub(super) max_unsent: Backlog,
 }
 
 impl ConnectionOptions {
     /// The defaults: no timer, [`DEFAULT_HANDSHAKE_TIMEOUT`],
-    /// [`DEFAULT_MAX_FRAME`].
+    /// [`DEFAULT_MAX_FRAME`], [`Backlog::DEFAULT`] both ways.
     pub fn new() -> Self {
         Self {
             timer: None,
             handshake_timeout: Some(DEFAULT_HANDSHAKE_TIMEOUT),
             max_frame: DEFAULT_MAX_FRAME,
+            max_unanswered: Backlog::DEFAULT,
+            max_unsent: Backlog::DEFAULT,
         }
     }
 
@@ -64,6 +69,20 @@ impl ConnectionOptions {
         self.max_frame = max_frame;
         self
     }
+
+    /// How many of the peer's requests may be unanswered, as
+    /// [`AsyncConnection::set_max_unanswered`](super::AsyncConnection::set_max_unanswered).
+    pub fn max_unanswered(mut self, max: Backlog) -> Self {
+        self.max_unanswered = max;
+        self
+    }
+
+    /// How much of this side's own may wait to be sent, as
+    /// [`AsyncConnection::set_max_unsent`](super::AsyncConnection::set_max_unsent).
+    pub fn max_unsent(mut self, max: Backlog) -> Self {
+        self.max_unsent = max;
+        self
+    }
 }
 
 impl Default for ConnectionOptions {
@@ -78,6 +97,8 @@ impl core::fmt::Debug for ConnectionOptions {
             .field("timer", &self.timer.is_some())
             .field("handshake_timeout", &self.handshake_timeout)
             .field("max_frame", &self.max_frame)
+            .field("max_unanswered", &self.max_unanswered)
+            .field("max_unsent", &self.max_unsent)
             .finish()
     }
 }

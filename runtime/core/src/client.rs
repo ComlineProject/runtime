@@ -23,7 +23,7 @@ use crate::contract::{
 };
 use crate::handshake::{self, Facts, Handshake, Handshake1};
 use crate::observe::{self, Direction, Observation, Observer};
-use crate::transport::Transport;
+use crate::transport::{TimeLimit, Transport};
 
 /// A calling endpoint bound to one transport. Generic over the [`Envelope`];
 /// defaults to the `comline.call` envelope.
@@ -35,6 +35,10 @@ pub struct Client<T, W, F = Call1Envelope, O = ()> {
     format: W,
     envelope: F,
     next_id: u64,
+    /// A reply to an earlier call may still arrive: one that timed out, or a
+    /// one-way one, whose provider answers it with a fault when it fails
+    /// (see `Server::serve_one`).
+    strays: bool,
     request: Vec<u8>,
     response: Vec<u8>,
     id: ConnectionId,
@@ -157,6 +161,7 @@ impl<T: Transport, W: WireFormat, F: Envelope, O: Observer> ClientBuilder<T, W, 
             format: self.format,
             envelope: self.envelope,
             next_id: 0,
+            strays: false,
             request: Vec::new(),
             response: Vec::new(),
             id: next_connection_id(),
@@ -205,10 +210,14 @@ impl<T: Transport, W: WireFormat, F: Envelope, O: Observer> Client<T, W, F, O> {
         self.request_response(call.into(), params, None)
     }
 
-    /// [`call`](Self::call), but give up after `timeout` waiting for the
-    /// response — `Err(RuntimeError::Timeout)`. What a generated stub emits for
-    /// a `@timeout_ms` function annotation. Honoured only by transports that
-    /// override [`Transport::recv_timeout`] (the `std` ones do); others block.
+    /// [`call`](Self::call), but give up after `timeout` in all, sending the
+    /// request and waiting for the response — `Err(RuntimeError::Timeout)`.
+    /// What a generated stub emits for a `@timeout_ms` function annotation.
+    /// Honoured only by transports that override [`Transport::send_timeout`]
+    /// and [`Transport::recv_timeout`] (the `std` ones do); others block.
+    ///
+    /// A request sent only in part closes the transport
+    /// ([`Transport::send_timeout`]): the next call then says so.
     pub fn call_with_timeout<C, P>(
         &mut self,
         call: C,
@@ -231,29 +240,41 @@ impl<T: Transport, W: WireFormat, F: Envelope, O: Observer> Client<T, W, F, O> {
     where
         P: Serialize + ?Sized,
     {
+        let limit = TimeLimit::start(timeout);
         let request_id = self.frame_call(call, params, false)?;
-        self.send(request_id)?;
+        self.send(request_id, limit.left())?;
 
-        self.response.clear();
-        let received = match timeout {
-            None => self.transport.recv(&mut self.response).map(|()| true),
-            Some(d) => self.transport.recv_timeout(&mut self.response, d),
-        };
-        match received {
-            Ok(true) => observe::emit(
-                &mut self.observer,
-                self.id,
-                observe::frame::<O>(Direction::Received, &self.response),
-            ),
-            Ok(false) => return Err(self.call_failed(Some(request_id), RuntimeError::Timeout)),
-            Err(error) => {
-                let error = self.transport_failed(error);
-                return Err(self.call_failed(Some(request_id), error));
+        loop {
+            self.response.clear();
+            let received = match limit.left() {
+                None => self.transport.recv(&mut self.response).map(|()| true),
+                Some(left) => self.transport.recv_timeout(&mut self.response, left),
+            };
+            match received {
+                Ok(true) => observe::emit(
+                    &mut self.observer,
+                    self.id,
+                    observe::frame::<O>(Direction::Received, &self.response),
+                ),
+                Ok(false) => {
+                    self.strays = true;
+                    return Err(self.call_failed(Some(request_id), RuntimeError::Timeout));
+                }
+                Err(error) => {
+                    let error = self.transport_failed(error);
+                    return Err(self.call_failed(Some(request_id), error));
+                }
             }
+            if !(self.strays && self.is_stray(request_id)) {
+                break;
+            }
+            observe::emit(&mut self.observer, self.id, Observation::StaleReply);
         }
 
         let error = match self.envelope.decode_response(&self.response) {
             Some((echoed, outcome)) if echoed == request_id => {
+                // Replies come in order: any stray came before this one.
+                self.strays = false;
                 observe::emit(
                     &mut self.observer,
                     self.id,
@@ -264,8 +285,8 @@ impl<T: Transport, W: WireFormat, F: Envelope, O: Observer> Client<T, W, F, O> {
                 );
                 return Ok((outcome, &self.format));
             }
-            // One outstanding call at a time, so a mismatched id is a stale or
-            // corrupt frame, not reordering.
+            // One outstanding call at a time, and strays were skipped above, so
+            // a mismatched id is a corrupt frame.
             Some(_) => RuntimeError::Envelope,
             None if self.envelope.is_peer_refusal(&self.response) => RuntimeError::PeerRefused,
             None => RuntimeError::Envelope,
@@ -298,7 +319,16 @@ impl<T: Transport, W: WireFormat, F: Envelope, O: Observer> Client<T, W, F, O> {
         P: Serialize + ?Sized,
     {
         let request_id = self.frame_call(call.into(), params, true)?;
-        self.send(request_id)
+        self.strays = true;
+        self.send(request_id, None)
+    }
+
+    /// Whether the frame in `self.response` replies to a call made before
+    /// `request_id`.
+    fn is_stray(&self, request_id: u64) -> bool {
+        self.envelope
+            .decode_response(&self.response)
+            .is_some_and(|(echoed, _)| echoed < request_id)
     }
 
     /// Frame a call into `self.request` and return its request id. One over
@@ -339,9 +369,13 @@ impl<T: Transport, W: WireFormat, F: Envelope, O: Observer> Client<T, W, F, O> {
         Ok(request_id)
     }
 
-    /// Send the call framed as `request_id`.
-    fn send(&mut self, request_id: u64) -> Result<(), RuntimeError> {
-        if let Err(error) = self.transport.send(&self.request) {
+    /// Send the call framed as `request_id`, within `left`.
+    fn send(&mut self, request_id: u64, left: Option<Duration>) -> Result<(), RuntimeError> {
+        let sent = match left {
+            None => self.transport.send(&self.request),
+            Some(left) => self.transport.send_timeout(&self.request, left),
+        };
+        if let Err(error) = sent {
             let error = self.transport_failed(error);
             return Err(self.call_failed(Some(request_id), error));
         }

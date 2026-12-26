@@ -27,7 +27,7 @@ use linked_list_allocator::Heap;
 
 // The vector table: the stack, the reset handler, and one handler for every
 // fault.
-#[cfg(target_arch = "arm")]
+#[cfg(machine = "mps2")]
 global_asm!(
     ".section .first, \"a\", %progbits",
     ".word stack_top",
@@ -35,6 +35,26 @@ global_asm!(
     ".rept 14",
     ".word {fault}",
     ".endr",
+    ".text",
+    start = sym start,
+    fault = sym fault,
+);
+
+// Classic Arm: the vectors are instructions, reset's first.
+#[cfg(machine = "versatile")]
+global_asm!(
+    ".section .first, \"ax\", %progbits",
+    ".arm",
+    "b 1f",
+    ".rept 7",
+    "b 2f",
+    ".endr",
+    "1: ldr sp, =stack_top",
+    "bl {start}",
+    // The mode a fault runs in has a stack of its own, not set until here.
+    "2: ldr sp, =stack_top",
+    "bl {fault}",
+    ".ltorg",
     ".text",
     start = sym start,
     fault = sym fault,
@@ -62,11 +82,25 @@ extern "C" fn start() -> ! {
     // Thumb v6-M code runs on a Cortex-M3 here, which reads unaligned words
     // where a Cortex-M0 faults. `CCR.UNALIGN_TRP` makes it fault too. (Of the
     // Arm targets, v6-M is the one without atomic read-modify-write.)
-    #[cfg(all(target_arch = "arm", not(target_has_atomic = "ptr")))]
+    #[cfg(all(machine = "mps2", not(target_has_atomic = "ptr")))]
     // SAFETY: the Configuration and Control Register, on every v7-M core.
     unsafe {
         let ccr = 0xe000_ed14 as *mut u32;
         ccr.write_volatile(ccr.read_volatile() | 1 << 3);
+    }
+
+    // An Armv4T core reads an unaligned word rotated, silently: `SCTLR.A` makes
+    // it fault instead, so a wrong one is seen.
+    #[cfg(all(machine = "versatile", not(target_has_atomic = "ptr")))]
+    // SAFETY: the system control register, in the privileged mode of reset.
+    unsafe {
+        asm!(
+            "mrc p15, 0, {0}, c1, c0, 0",
+            "orr {0}, {0}, #2",
+            "mcr p15, 0, {0}, c1, c0, 0",
+            out(reg) _,
+            options(nostack),
+        );
     }
 
     // SAFETY: the linker script keeps this range for the heap alone, and
@@ -134,11 +168,16 @@ const STDERR: usize = 8;
 /// # Safety
 ///
 /// `arg` is what `op` takes: for all but `SYS_EXIT`, the address of its
-/// arguments, whose own pointers are good for what it reads and writes.
+/// arguments ([`words`]), whose own pointers are good for what it reads and
+/// writes.
 unsafe fn semihosting(op: usize, arg: usize) -> isize {
     let result;
-    #[cfg(target_arch = "arm")]
+    #[cfg(machine = "mps2")]
     asm!("bkpt #0xab", inlateout("r0") op => result, in("r1") arg, options(nostack));
+    // In Arm state it is a supervisor call, whose return address QEMU may put
+    // in `lr`.
+    #[cfg(machine = "versatile")]
+    asm!("svc #0x123456", inlateout("r0") op => result, in("r1") arg, out("lr") _, options(nostack));
     // These three instructions, uncompressed and in one page, are the call.
     #[cfg(target_arch = "riscv32")]
     asm!(
@@ -156,16 +195,22 @@ unsafe fn semihosting(op: usize, arg: usize) -> isize {
     result
 }
 
+/// A call's arguments as QEMU reads them: its Arm is little-endian there,
+/// whatever the core has been set to.
+fn words(args: [usize; 3]) -> [usize; 3] {
+    args.map(usize::to_le)
+}
+
 fn open(mode: usize) -> usize {
     let name = c":tt";
-    let args = [name.as_ptr() as usize, mode, name.to_bytes().len()];
+    let args = words([name.as_ptr() as usize, mode, name.to_bytes().len()]);
     // SAFETY: a C string and its length.
     unsafe { semihosting(SYS_OPEN, args.as_ptr() as usize) as usize }
 }
 
 /// How much of `into` was filled: 0 when stdin has ended.
 fn read(stdin: usize, into: &mut [u8]) -> usize {
-    let args = [stdin, into.as_mut_ptr() as usize, into.len()];
+    let args = words([stdin, into.as_mut_ptr() as usize, into.len()]);
     // SAFETY: `into` is writable for its length.
     let left = unsafe { semihosting(SYS_READ, args.as_ptr() as usize) };
     match usize::try_from(left) {
@@ -176,7 +221,7 @@ fn read(stdin: usize, into: &mut [u8]) -> usize {
 
 fn write(stream: usize, mut bytes: &[u8]) -> Result<(), fmt::Error> {
     while !bytes.is_empty() {
-        let args = [stream, bytes.as_ptr() as usize, bytes.len()];
+        let args = words([stream, bytes.as_ptr() as usize, bytes.len()]);
         // SAFETY: `bytes` is readable for its length.
         let left = unsafe { semihosting(SYS_WRITE, args.as_ptr() as usize) };
         match usize::try_from(left) {

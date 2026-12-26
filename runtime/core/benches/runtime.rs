@@ -19,7 +19,7 @@
 
 use std::hint::black_box;
 
-use gungraun::{library_benchmark, library_benchmark_group, main};
+use gungraun::{library_benchmark, library_benchmark_group, main, LibraryBenchmarkConfig};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
@@ -515,4 +515,8 @@ library_benchmark_group!(
     benchmarks = [connection_step]
 );
 
-main!(library_benchmark_groups = [formats, envelopes, handshake, handshake2, connection]);
+main!(
+    config = LibraryBenchmarkConfig::default()
+        .env(COUNT_COPIES_AS_LOOPS.0, COUNT_COPIES_AS_LOOPS.1),
+    library_benchmark_groups = [formats, envelopes, handshake, handshake2, connection]
+);
