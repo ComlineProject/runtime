@@ -23,16 +23,16 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # The workspace's toolchain matrix (stable, beta, nightly on ubuntu-24.04),
-  # stable on the other platforms, and stable on the ubuntu-26.04 canary
-  # (which may fail without failing the run): the org's reusable workflow.
+  # The workspace on stable: on ubuntu-24.04, on the other platforms, and on
+  # the ubuntu-26.04 canary (which may fail without failing the run): the org's
+  # reusable workflow. toolchains.yml tests beta, nightly and Apple silicon.
   # `--locked` on every build and test also checks Cargo.lock matches the
   # manifests, which a separate `cargo metadata --locked` step used to.
   ci:
     name: ci
     permissions:
       contents: read
-    uses: ComlineProject/.github/.github/workflows/rust-ci.yml@782bd6404bb9053ac5c50bb84fdedd15852e2632 # 2026-12-24
+    uses: ComlineProject/.github/.github/workflows/rust-ci.yml@1b17b628f69d8a613507009f25db731fea19bb4d # 2026-12-24
     with:
       build-args: --locked
       test-args: --locked
@@ -151,8 +151,8 @@ jobs:
   # Linux's): the header, the libraries (`.dll`/`.lib` on Windows, `.dylib`
   # on macOS), the Rust replay, the C harness (clang on macOS and Windows;
   # no sanitizers on Windows) and the Node harness. Not in a container: the
-  # images are Linux. On a pull request, macos-15-intel stands in for macos-15,
-  # as in the shared workflow above, whose README says why.
+  # images are Linux. The Mac is an Intel one, as in the shared workflow above,
+  # whose README says why; toolchains.yml runs the C harness on Apple silicon.
   ffi_platforms:
     name: ffi (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -163,7 +163,7 @@ jobs:
         include:
           - os: windows-2025
             cc: clang
-          - os: ${{ github.event_name == 'pull_request' && 'macos-15-intel' || 'macos-15' }}
+          - os: macos-15-intel
             cc: clang
           - os: ubuntu-24.04-arm
             cc: gcc
