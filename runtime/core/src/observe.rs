@@ -291,6 +291,10 @@ pub struct Counter {
 }
 
 impl Observer for Counter {
+    /// Always inlined: a driver knows which observation it makes, so all that's
+    /// left of this at each is the count it adds to. Left to the compiler, some
+    /// of them are a call instead, which costs several times more.
+    #[inline(always)]
     fn observe(&mut self, _: ConnectionId, observation: &Observation<'_>) {
         match *observation {
             Observation::Frame {
