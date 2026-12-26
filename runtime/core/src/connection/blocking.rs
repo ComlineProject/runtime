@@ -11,7 +11,7 @@ use crate::contract::{
 use crate::handshake::v2::Negotiated;
 use crate::handshake::{Handshake, Handshake1};
 use crate::observe::{self, Direction, Observation, Observer, Recovery};
-use crate::transport::Transport;
+use crate::transport::{TimeLimit, Transport};
 
 use crate::connection::extensions::Extensions;
 use crate::connection::state::{Event, State};
@@ -33,6 +33,13 @@ pub use builder::ConnectionBuilder;
 /// request that made it. To call the peer from another thread or task while
 /// this one serves, use the async driver
 /// ([`AsyncConnection`](crate::connection::AsyncConnection)).
+///
+/// Nor does it read while it sends. When both ends send more than the
+/// medium's buffers hold at the same time, each waits for the other to read:
+/// for good, unless a timeout ends it
+/// ([`call_with_timeout`](Peer::call_with_timeout), or the transport's own,
+/// as [`Tcp::with_send_timeout`](crate::transport::Tcp::with_send_timeout)).
+/// The async driver reads while it sends.
 ///
 /// An [`Observer`] watches it when one is set, before its handshake
 /// ([`builder`](Self::builder)); the default, `()`, observes nothing and
@@ -372,14 +379,19 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W,
         params: &P,
         timeout: Option<Duration>,
     ) -> Result<(Outcome<'_>, &W), RuntimeError> {
+        let limit = TimeLimit::start(timeout);
         let request_id = self.frame_call(protocol, call, params, true)?;
-        if let Err(error) = self.transport.send(&self.send) {
+        let sent = match limit.left() {
+            None => self.transport.send(&self.send),
+            Some(left) => self.transport.send_timeout(&self.send, left),
+        };
+        if let Err(error) = sent {
             self.state.abandon(request_id);
             let error = self.transport_failed(error);
             return Err(self.call_failed(Some(request_id), error));
         }
         self.sent();
-        self.wait(providers, request_id, timeout)?;
+        self.wait(providers, request_id, limit)?;
         match self.envelope.decode(&self.recv) {
             Some(Frame::Reply { outcome, .. }) => {
                 observe::emit(
@@ -520,25 +532,13 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W,
         &mut self,
         providers: &Providers<T, W, F, O>,
         request_id: u64,
-        timeout: Option<Duration>,
+        limit: TimeLimit,
     ) -> Result<(), RuntimeError> {
-        // `None` for a timeout too long to count to, too.
-        #[cfg(feature = "std")]
-        let deadline = timeout.and_then(|t| std::time::Instant::now().checked_add(t));
         loop {
-            let received = match timeout {
+            let received = match limit.left() {
                 None => self.transport.recv(&mut self.recv).map(|()| true),
-                Some(left) => {
-                    #[cfg(feature = "std")]
-                    let left = deadline.map_or(left, |deadline| {
-                        deadline.saturating_duration_since(std::time::Instant::now())
-                    });
-                    if left.is_zero() {
-                        Ok(false)
-                    } else {
-                        self.transport.recv_timeout(&mut self.recv, left)
-                    }
-                }
+                Some(left) if left.is_zero() => Ok(false),
+                Some(left) => self.transport.recv_timeout(&mut self.recv, left),
             };
             match received {
                 Ok(true) => self.received(),
