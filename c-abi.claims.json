@@ -1,5 +1,5 @@
 {
-  "commit": "0f7945f12c4652e052c7ca7a8f2f28b4076fec5f",
+  "commit": "087ef5680d92a7da357a74ec749dc67d94a34c84",
   "format": 1,
   "subjects": [
     {
@@ -85,6 +85,12 @@
             "envelope-jsonrpc/reject-request-scalar-params",
             "envelope-jsonrpc/reject-request-null-id",
             "envelope-jsonrpc/reject-response-result-and-error",
+            "envelope-jsonrpc/reject-response-null-result-and-error",
+            "envelope-jsonrpc/reject-response-result-and-null-error",
+            "envelope-jsonrpc/reject-response-null-error",
+            "envelope-jsonrpc/reject-response-error-list",
+            "envelope-jsonrpc/reject-response-list",
+            "envelope-jsonrpc/reject-request-list",
             "envelope-jsonrpc/reject-response-error-without-message",
             "envelope-jsonrpc/reject-response-without-version",
             "envelope-jsonrpc/accept-request-params-null",
@@ -125,6 +131,8 @@
             "envelope-jsonrpc/reject-peer-refusal-without-id",
             "envelope-jsonrpc/reject-peer-refusal-result",
             "envelope-jsonrpc/reject-peer-refusal-result-and-error",
+            "envelope-jsonrpc/reject-peer-refusal-null-result-and-error",
+            "envelope-jsonrpc/reject-peer-refusal-error-list",
             "envelope-jsonrpc/reject-peer-refusal-without-message",
             "envelope-jsonrpc/reject-peer-refusal-other-version",
             "envelope-jsonrpc/reject-peer-refusal-repeated-id"
@@ -385,6 +393,12 @@
             "envelope-jsonrpc/reject-request-scalar-params",
             "envelope-jsonrpc/reject-request-null-id",
             "envelope-jsonrpc/reject-response-result-and-error",
+            "envelope-jsonrpc/reject-response-null-result-and-error",
+            "envelope-jsonrpc/reject-response-result-and-null-error",
+            "envelope-jsonrpc/reject-response-null-error",
+            "envelope-jsonrpc/reject-response-error-list",
+            "envelope-jsonrpc/reject-response-list",
+            "envelope-jsonrpc/reject-request-list",
             "envelope-jsonrpc/reject-response-error-without-message",
             "envelope-jsonrpc/reject-response-without-version",
             "envelope-jsonrpc/accept-request-params-null",
@@ -425,6 +439,8 @@
             "envelope-jsonrpc/reject-peer-refusal-without-id",
             "envelope-jsonrpc/reject-peer-refusal-result",
             "envelope-jsonrpc/reject-peer-refusal-result-and-error",
+            "envelope-jsonrpc/reject-peer-refusal-null-result-and-error",
+            "envelope-jsonrpc/reject-peer-refusal-error-list",
             "envelope-jsonrpc/reject-peer-refusal-without-message",
             "envelope-jsonrpc/reject-peer-refusal-other-version",
             "envelope-jsonrpc/reject-peer-refusal-repeated-id"
