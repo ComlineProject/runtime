@@ -7,7 +7,10 @@
 //!
 //! Running is langsframew's (`langsframew-runner`), which knows nothing of
 //! Comline; this module is what the wire corpus brings to it: the cases, the
-//! ops protocol's questions and answers, and the profiles' facts.
+//! ops protocol's questions and answers, and the profiles' facts. Without the
+//! `langsframew` feature only that is here, and the caller runs the
+//! implementation: [`questions`], [`Question::request`], [`parse_reply`],
+//! [`judge`] and [`prove`].
 //!
 //! An implementation is anything that answers the ops protocol's questions
 //! (see [`Implementation`]): `comline-runtime` in process ([`InProcess`]), or
@@ -34,17 +37,20 @@
 //! ```
 
 use std::collections::BTreeMap;
+#[cfg(feature = "langsframew")]
 use std::io::{BufRead, Write};
 use std::path::Path;
 
-use langsframew_runner::{passed, Reply};
+#[cfg(feature = "langsframew")]
+use langsframew_runner::Reply;
+#[cfg(feature = "langsframew")]
 pub use langsframew_runner::{run_all, Implementation, Lines, Request};
 
 use serde::Deserialize;
 use serde_json::{json, Value as Json};
 
 use crate::{
-    answer, case_envelope, fact_shown, hex, json_equal, to_json, Answer, Case, Compare, EncodeIn, Expect, Hex,
+    case_envelope, fact_shown, hex, json_equal, to_json, Answer, Case, Compare, EncodeIn, Expect, Hex,
     Input, Op, SizeIn,
 };
 use crate::{Fact, Outcome, Profile, Vectors};
@@ -226,6 +232,28 @@ pub fn prove<'a>(
         .collect()
 }
 
+/// The cases a fact names, when every one exists and passed; else why not.
+fn passed<'a>(
+    proven_by: &[String],
+    case: impl Fn(&str) -> Option<&'a Case>,
+    outcomes: &BTreeMap<String, Outcome>,
+) -> Result<Vec<&'a Case>, String> {
+    proven_by
+        .iter()
+        .map(|id| {
+            let c = case(id).ok_or_else(|| format!("names unknown case `{id}`"))?;
+            match outcomes.get(id) {
+                Some(Outcome::Pass) => Ok(c),
+                Some(Outcome::Fail(_)) => Err(format!("case `{id}` failed")),
+                Some(Outcome::NotImplemented(what)) => {
+                    Err(format!("case `{id}` not implemented: {what}"))
+                }
+                None => Err(format!("case `{id}` wasn't run")),
+            }
+        })
+        .collect()
+}
+
 // --- Questions and answers ---
 
 /// One question to an implementation: an op request of the ops protocol.
@@ -238,14 +266,21 @@ pub struct Question {
     pub bytes: Option<Vec<u8>>,
 }
 
-impl Request for Question {
+impl Question {
     /// The request line's object, with `id`.
-    fn request(&self, id: Json) -> Json {
+    pub fn request(&self, id: Json) -> Json {
         let mut request = json!({ "id": id, "op": self.op, "input": self.input });
         if let Some(bytes) = &self.bytes {
             request["bytes"] = json!(Hex(bytes.clone()));
         }
         request
+    }
+}
+
+#[cfg(feature = "langsframew")]
+impl Request for Question {
+    fn request(&self, id: Json) -> Json {
+        Question::request(self, id)
     }
 }
 
@@ -278,6 +313,7 @@ pub fn parse_reply(reply: &Json) -> Result<(Json, Answer), String> {
     Ok((id, answer))
 }
 
+#[cfg(feature = "langsframew")]
 impl Reply for Answer {
     fn parse(reply: &Json) -> Result<(Json, Self), String> {
         parse_reply(reply)
@@ -488,6 +524,7 @@ pub fn byte_diff(got: &[u8], want: &[u8]) -> String {
 
 // --- Implementations ---
 
+#[cfg(feature = "langsframew")]
 impl langsframew_runner::Case for Case {
     type Question = Question;
     type Answer = Answer;
@@ -506,19 +543,22 @@ impl langsframew_runner::Case for Case {
 }
 
 /// `comline-runtime` itself, in process: the reference.
+#[cfg(feature = "langsframew")]
 pub struct InProcess;
 
+#[cfg(feature = "langsframew")]
 impl Implementation<Question, Answer> for InProcess {
     fn answer(&mut self, questions: &[Question]) -> Result<Vec<Answer>, String> {
         Ok(questions
             .iter()
-            .map(|q| answer(q.op, &q.input, q.bytes.as_deref()))
+            .map(|q| crate::answer(q.op, &q.input, q.bytes.as_deref()))
             .collect())
     }
 }
 
 /// Asks an implementation over [`Lines`] `version`: the reply's `version`
 /// object (`protocol`, `ops`, `formats`, `envelopes`).
+#[cfg(feature = "langsframew")]
 pub fn version<W: Write, R: BufRead>(lines: &mut Lines<W, R>) -> Result<Json, String> {
     let reply = lines.round_trip(&json!({ "id": "version", "op": "version" }))?;
     reply

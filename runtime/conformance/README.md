@@ -125,7 +125,10 @@ Other crates depend on this one by git rev
 - `questions(case)`, `judge(case, answers)` and `byte_diff(got, expected)`;
 - the `Implementation` trait, with `InProcess` (`comline-runtime`) and
   `Lines` (any reader and writer speaking the ops protocol, such as a
-  child process's stdout and stdin); `run_all(cases, implementation)`.
+  child process's stdout and stdin); `run_all(cases, implementation)`. These
+  come with the `langsframew` feature, on by default. Without it (`std`
+  alone) a caller runs the implementation itself, as `comline conformance`
+  does: `Question::request` and `parse_reply` are the ops protocol's lines.
 
 [`comline-reference`](../reference/README.md) is `comline-runtime` as a
 process speaking the ops protocol, for comparing another runtime with the
