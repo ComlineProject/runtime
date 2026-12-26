@@ -1,8 +1,12 @@
 package cases
 
-// How a type is named once it is imported. A qualified reference starts with
-// a name a `use` brought into scope, as in Rust, or with a root (`package`,
-// `parent`, `self`, `std`, a dependency). Rule and decision:
+import "strings"
+
+// How what another schema declares is named: a type, a constant (a size, a
+// value), an error after `!`, a validator. One rule for all of them (core#298),
+// which the cases show with types first and then with the others. A qualified
+// reference starts with a name a `use` brought into scope, as in Rust, or with
+// a root (`package`, `parent`, `self`, `std`, a dependency). Rule and decision:
 // https://comlineproject.github.io/docs/proposals/use-paths-and-groups/relative-use/#qualified-references
 //
 //   - A whole-namespace `use` brings in only its name: after
@@ -12,8 +16,8 @@ package cases
 //   - A `use` of an item, `{ ... }` or `*` brings in the names it lists: after
 //     `use package::types::User`, a bare `User` and not `types::User`, which is
 //     `reference::qualifier-not-in-scope`. Fix: write `User`.
-//   - A full path works in a type position with no `use`: `package::`,
-//     `parent::`, `self::`, `std::` and a dependency's name are roots.
+//   - A full path works with no `use`: `package::`, `parent::`, `self::`,
+//     `std::` and a dependency's name are roots.
 //   - A path goes down from a name in scope: `billing::api::Invoice` after
 //     `use package::billing`.
 //   - A qualified reference is frozen as its resolved path, so each way of
@@ -29,12 +33,18 @@ package cases
 //     until the name is used; a use of it is `reference::ambiguous` (core#179),
 //     as in Rust. A declaration or a `use` of the name decides it. Fix: `use`
 //     the one you mean by its name, or write its path.
-//   - `parent::` and `self::` mean in a type position what they mean in a `use`.
+//   - `parent::` and `self::` mean in a reference what they mean in a `use`.
+//   - A schema has each error it throws by the error's own name, whichever way
+//     a function writes it, so throwing two errors of one name, or one with the
+//     name of something else in the schema, is `reference::defined-twice` too.
+//     Fix: rename one where it is declared.
 //
 // Every error is reported, not only the first. A name or a qualifier that
 // nothing declares is `reference::not-in-scope` or
 // `reference::qualifier-not-in-scope` as well; only the fix differs, as a fix
-// that adds a `use` is offered only where a declaration exists somewhere.
+// that adds a `use` is offered only where a declaration exists somewhere. A
+// path that starts at a name in scope and ends at nothing is
+// `reference::not-in-scope`.
 //
 // A refused reference is an error at once, with the likely rewrite as its
 // fix. The fix isn't part of what a case holds a compiler to (a diagnostic is
@@ -98,6 +108,106 @@ _refGreeting: """
 	    text: char[max 64]
 	}
 	"""
+
+// The other kinds of name, by what the cases call them. `name` is what `common`
+// declares as `declares`, and `text` writes a reference where one goes. `decoy`
+// is another `name`, in a schema that sorts before `common`. It doesn't fit
+// where `text` writes it (a string for a size, a struct for an error, a
+// validator of another type), so a case builds only where its spelling reaches
+// `common`'s.
+_refKinds: {
+	constant: {
+		name:     "LIMIT"
+		declares: "const LIMIT: u32 = 64"
+		decoy:    "const LIMIT: string = \"none\""
+		_ref:     string
+		text:     "struct Doc {\n    title: char[max \(_ref)]\n}"
+		protocols: {}
+	}
+	error: {
+		name:     "Failed"
+		declares: "error Failed {\n    message = \"failed\"\n}"
+		decoy:    "struct Failed {\n    id: u32\n}"
+		_ref:     string
+		text:     "protocol Api {\n    function get(id: u32) -> u32 ! \(_ref);\n}"
+		protocols: Api: given_up: []
+	}
+	validator: {
+		name:     "Short"
+		declares: "validator Short for string {\n    validate {\n        assert(value.length <= 8, \"too long\")\n    }\n}"
+		decoy:    "validator Short for u32 {\n    validate {\n        assert(value <= 8, \"too big\")\n    }\n}"
+		_ref:     string
+		text:     "struct Doc {\n    @validators = [\(_ref)()]\n    title: char[max 64]\n}"
+		protocols: {}
+	}
+}
+
+// Each way of writing `common`'s `_name`, with the `use` it needs.
+_refSpellings: {
+	_name: string
+	"item-bare": {use: "use package::common::\(_name)", ref: _name}
+	"alias-bare": {use: "use package::common::\(_name) as Renamed", ref: "Renamed"}
+	"glob-bare": {use: "use package::common::*", ref: _name}
+	"namespace-qualified": {use: "use package::common", ref: "common::\(_name)"}
+	"namespace-alias-qualified": {use: "use package::common as c", ref: "c::\(_name)"}
+	"full-package": {use: "", ref: "package::common::\(_name)"}
+}
+
+// Each way of writing a name that isn't in scope: the error, and in the
+// description why and the fix.
+_refRefusals: {
+	_name: string
+	"namespace-bare-refused": {
+		use:   "use package::common"
+		ref:   _name
+		error: "reference::not-in-scope"
+		why:   "a bare \(_name) is not in scope: the use brings in only common (fix, offered because \(_name) is declared in common: add use package::common::\(_name), or write common::\(_name))"
+	}
+	"item-qualified-refused": {
+		use:   "use package::common::\(_name)"
+		ref:   "common::\(_name)"
+		error: "reference::qualifier-not-in-scope"
+		why:   "common is not in scope (fix: write \(_name))"
+	}
+	"nowhere-bare-refused": {
+		use:   "use package::common"
+		ref:   "Nowhere"
+		error: "reference::not-in-scope"
+		why:   "a bare Nowhere that nothing declares is not in scope (no fix that adds a use is offered)"
+	}
+	"undeclared-refused": {
+		use:   "use package::common"
+		ref:   "common::Nowhere"
+		error: "reference::not-in-scope"
+		why:   "common::Nowhere, which common doesn't declare, is not in scope"
+	}
+}
+
+// Where a constant is a value, not a size: each with `_ref` for one.
+_refValues: {
+	_ref:    string
+	default: "struct Doc {\n    count: u32 = \(_ref)\n}"
+	value:   "const MOST: u32 = \(_ref)"
+	argument: """
+		validator Max for string {
+		    most: u32
+		    validate {
+		        assert(value.length <= params.most, "too long")
+		    }
+		}
+
+		struct Doc {
+		    @validators = [Max(most = \(_ref))]
+		    title: char[max 64]
+		}
+		"""
+}
+
+_refPlaces: {
+	default:  "field's default"
+	value:    "constant's value"
+	argument: "validator's argument"
+}
 
 groups: references: {
 	// A whole-namespace `use` brings in only its name.
@@ -264,6 +374,16 @@ groups: references: {
 		}
 		build: "app"
 		expect: {builds: false, errors: ["reference::qualifier-not-in-scope"]}
+	}
+
+	"namespace-undeclared-refused": {
+		about: "after use package::types, types::Nowhere, which types doesn't declare, is not in scope"
+		packages: app: schemas: {
+			types: _refTypes
+			api:   "use package::types\n\n" + (_refHolder & {_ref: "types::Nowhere"}).text
+		}
+		build: "app"
+		expect: {builds: false, errors: ["reference::not-in-scope"]}
 	}
 
 	// A name defined twice is an error, as in Rust: a local declaration with
@@ -570,5 +690,160 @@ groups: references: {
 			}
 			warnings: ["unverified::bounded-size"]
 		}
+	}
+
+	// A constant, an error after `!` and a validator are named by the same
+	// rule: each spelling reaches the declaration in `common`, and not the
+	// decoy in `archive`.
+	for kind, k in _refKinds {
+		for spelling, s in _refSpellings & {_name: k.name} {
+			let after = [if s.use != "" {"after \(s.use), "}, ""][0]
+			"\(kind)-\(spelling)": {
+				about: after + "\(s.ref) reaches the \(kind) common::\(k.name)"
+				packages: app: schemas: {
+					archive: k.decoy
+					common:  k.declares
+					api:     strings.TrimSpace(s.use + "\n\n" + (k & {_ref: s.ref}).text)
+				}
+				build: "app"
+				expect: {builds: true, protocols: k.protocols}
+			}
+		}
+		"\(kind)-full-dependency": {
+			about: "a dependency's greeting::common::\(k.name) reaches its \(kind), with no use"
+			packages: {
+				greeting: schemas: common: k.declares
+				app: {
+					schemas: {
+						common: k.decoy
+						api:    (k & {_ref: "greeting::common::\(k.name)"}).text
+					}
+					dependencies: greeting: {}
+				}
+			}
+			build: "app"
+			expect: {builds: true, protocols: k.protocols}
+		}
+		for spelling, s in _refRefusals & {_name: k.name} {
+			"\(kind)-\(spelling)": {
+				about: "after \(s.use), \(s.why)"
+				packages: app: schemas: {
+					common: k.declares
+					api:    s.use + "\n\n" + (k & {_ref: s.ref}).text
+				}
+				build: "app"
+				expect: {builds: false, errors: [s.error]}
+			}
+		}
+		"\(kind)-glob-ambiguous-refused": {
+			about: "after use package::a::* and use package::b::*, which both declare \(k.name), a bare \(k.name) is ambiguous (fix: use package::a::\(k.name) or use package::b::\(k.name), whichever is meant, or write its path)"
+			packages: app: schemas: {
+				a:   k.declares
+				b:   k.declares
+				api: "use package::a::*\nuse package::b::*\n\n" + (k & {_ref: k.name}).text
+			}
+			build: "app"
+			expect: {builds: false, errors: ["reference::ambiguous"]}
+		}
+	}
+
+	// A constant's name is one wherever a value is written, not only as a size.
+	for place, text in _refValues & {_ref: "common::LIMIT"} {
+		"constant-as-\(place)": {
+			about: "after use package::common, common::LIMIT as a \(_refPlaces[place]) reaches the constant"
+			packages: app: schemas: {
+				archive: _refKinds.constant.decoy
+				common:  _refKinds.constant.declares
+				api:     "use package::common\n\n" + text
+			}
+			build: "app"
+			expect: {builds: true, protocols: {}}
+		}
+	}
+	for place, text in _refValues & {_ref: "LIMIT"} {
+		"constant-as-\(place)-refused": {
+			about: "after use package::common, a bare LIMIT as a \(_refPlaces[place]) is not in scope (fix, offered because LIMIT is declared in common: add use package::common::LIMIT, or write common::LIMIT)"
+			packages: app: schemas: {
+				common: _refKinds.constant.declares
+				api:    "use package::common\n\n" + text
+			}
+			build: "app"
+			expect: {builds: false, errors: ["reference::not-in-scope"]}
+		}
+	}
+	"values-not-names": {
+		about: "an enum's variant, an integer type's bound and the word default name no constant: nothing has to be in scope for them"
+		packages: app: schemas: {
+			roles: "enum Role {\n    Admin\n    Guest\n}"
+			api: """
+				use package::roles
+
+				struct Doc {
+				    role: roles::Role = Guest
+				    top: u64 = u32::MAX
+				    count: u32 = default
+				    title: char[max u8::MAX]
+				}
+				"""
+		}
+		build: "app"
+		expect: {builds: true, protocols: {}}
+	}
+	"validator-full-std": {
+		about: "std::validators::StringBounds in @validators needs no use"
+		packages: app: schemas: api: """
+			struct Doc {
+			    @validators = [std::validators::StringBounds(min_chars = 1, max_chars = 8)]
+			    title: char[max 8]
+			}
+			"""
+		build: "app"
+		expect: {builds: true, protocols: {}}
+	}
+
+	// A schema has each error it throws by the error's own name.
+	"error-by-two-names": {
+		about: "after use package::common and use package::common::Failed, Failed and common::Failed are one error"
+		packages: app: schemas: {
+			common: _refKinds.error.declares
+			api: """
+				use package::common
+				use package::common::Failed
+
+				protocol Api {
+				    function get(id: u32) -> u32 ! Failed;
+				    function last() -> u32 ! common::Failed;
+				}
+				"""
+		}
+		build: "app"
+		expect: {builds: true, protocols: Api: given_up: []}
+	}
+	"error-defined-twice-refused": {
+		about: "a::Failed and b::Failed, both thrown in one schema, define Failed twice there (fix: rename one where it is declared)"
+		packages: app: schemas: {
+			a: _refKinds.error.declares
+			b: _refKinds.error.declares
+			api: """
+				use package::a
+				use package::b
+
+				protocol Api {
+				    function get(id: u32) -> u32 ! a::Failed;
+				    function last() -> u32 ! b::Failed;
+				}
+				"""
+		}
+		build: "app"
+		expect: {builds: false, errors: ["reference::defined-twice"]}
+	}
+	"error-defined-twice-local-refused": {
+		about: "common::Failed, thrown in a schema that declares a struct Failed, defines Failed twice there (fix: rename one where it is declared)"
+		packages: app: schemas: {
+			common: _refKinds.error.declares
+			api:    "use package::common\n\nstruct Failed {\n    id: u32\n}\n\n" + (_refKinds.error & {_ref: "common::Failed"}).text
+		}
+		build: "app"
+		expect: {builds: false, errors: ["reference::defined-twice"]}
 	}
 }

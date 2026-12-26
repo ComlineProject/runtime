@@ -7,7 +7,7 @@ names they share. A runtime, a third-party format, envelope or handshake, or a
 tool implements against this repository, and pins it like any other
 dependency. Comline's own runtimes do the same.
 
-Version: **0.20** ([`VERSION`](VERSION)). While Comline is in its early days
+The version is in [`VERSION`](VERSION). While Comline is in its early days
 (0.x), a minor version may change anything, and the change is named in the
 pull request that makes it and in [the changes](CHANGELOG.md).
 
