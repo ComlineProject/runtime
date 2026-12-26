@@ -7,9 +7,12 @@ use super::shape::{Shaped, StructShape};
 use super::BufWriter;
 use crate::contract::{BufMut, RuntimeError, SerializationCause, WireFormat};
 
+mod ser;
+
 /// [`WireFormat`] over MessagePack (`rmp-serde`): compact, `serde`-native,
 /// borrows on decode. Structs encode positionally (array form) — the
-/// append-only call/field discipline keeps both ends in step.
+/// append-only call/field discipline keeps both ends in step. A byte array is
+/// an array of integers, never `bin`, whichever way `serde` hands it over.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct MsgPack;
 
@@ -25,7 +28,7 @@ impl WireFormat for MsgPack {
     ) -> Result<(), RuntimeError> {
         let mut serializer = rmp_serde::Serializer::new(BufWriter(out));
         value
-            .serialize(&mut serializer)
+            .serialize(ser::Serializer(&mut serializer))
             .map_err(|e| encode_error_of(&e))
     }
 
