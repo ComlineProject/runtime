@@ -100,6 +100,12 @@ impl Shape for Vec<Sample> {
     }
 }
 
+impl Shape for ByteArray {
+    fn make() -> Self {
+        byte_array()
+    }
+}
+
 impl Shape for Job {
     fn make() -> Self {
         enum_heavy()
@@ -147,6 +153,7 @@ shape_benches!(encode_small_scalar, decode_small_scalar, Reading);
 shape_benches!(encode_string_heavy, decode_string_heavy, Profile);
 shape_benches!(encode_nested, decode_nested, Order);
 shape_benches!(encode_large_array, decode_large_array, Vec<Sample>);
+shape_benches!(encode_byte_array, decode_byte_array, ByteArray);
 shape_benches!(encode_enum_heavy, decode_enum_heavy, Job);
 
 library_benchmark_group!(
@@ -156,6 +163,7 @@ library_benchmark_group!(
         encode_string_heavy, decode_string_heavy,
         encode_nested, decode_nested,
         encode_large_array, decode_large_array,
+        encode_byte_array, decode_byte_array,
         encode_enum_heavy, decode_enum_heavy,
     ]
 );
