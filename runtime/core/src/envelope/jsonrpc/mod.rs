@@ -25,8 +25,12 @@ mod tests;
 /// checked: writing it costs every frame the same, and a peer refuses what it
 /// can't read. So bytes given to `encode_request_body` or a reply must be one
 /// JSON value, and params an array, an object or nothing. Anything else is a
-/// frame a peer refuses or, if it's still JSON (`[],"x":1`), one where what
-/// follows the first value is read as other members and lost.
+/// frame a peer refuses or, if it's still JSON, one where what follows the
+/// first value is read as other members. Those are ignored (`[],"x":1`), except
+/// an `id` in a one-way call, which has none of its own: the params `[],"id":1`
+/// make it a call that gets an answer, and an end waiting on its own call 1
+/// takes that answer for its reply. The peer can't tell such a frame from a
+/// call, so check params that come from someone else before passing them on.
 ///
 /// Request:  `{"jsonrpc":"2.0","method":<name>,"params":<params>,"id":<n>}`,
 ///           without `params` when there are none
