@@ -22,8 +22,11 @@ const WORK: Call = Call::new(0, "work");
 const SHORT: Duration = Duration::from_millis(200);
 /// Well past `SHORT`: what takes this long is stuck.
 const STUCK: Duration = Duration::from_secs(20);
-/// More than a loopback socket's buffers hold.
+/// More than a loopback socket's buffers hold, except on Windows, which
+/// takes a frame this size whole and makes the next one wait.
 const LARGE: usize = 15 << 20;
+/// So this many can't all be sent to a peer that doesn't read.
+const SENDS: usize = 5;
 
 const SHUT: RuntimeError = RuntimeError::Transport {
     cause: TransportCause::Shut,
@@ -68,31 +71,39 @@ fn large_call(conn: &mut impl Peer) -> Result<(), RuntimeError> {
         .map(|_| ())
 }
 
+/// Large calls to a peer that doesn't read: each times out, until one is cut
+/// part-way through its frame, after which the stream is of no more use.
+fn calls_end_in_shut(mut call: impl FnMut() -> Result<(), RuntimeError>) {
+    assert_eq!(call(), Err(RuntimeError::Timeout));
+    for _ in 1..SENDS {
+        match call() {
+            Err(RuntimeError::Timeout) => {}
+            ended => return assert_eq!(ended, Err(SHUT)),
+        }
+    }
+    panic!("it's still open");
+}
+
 #[test]
 fn a_connections_call_covers_sending() {
     let (ours, _theirs) = tcp();
-    let (called, next) = within(move || {
+    within(move || {
         let mut conn = Connection::new_unverified(ours, Packed);
-        let called = large_call(&mut conn);
-        (called, conn.notify(PROTOCOL, WORK, &()))
+        calls_end_in_shut(|| large_call(&mut conn));
     });
-    assert_eq!(called, Err(RuntimeError::Timeout));
-    // Part of the frame went out, so the stream is of no more use.
-    assert_eq!(next, Err(SHUT));
 }
 
 #[test]
 fn a_clients_call_covers_sending() {
     let (ours, _theirs) = tcp();
-    let (called, next) = within(move || {
+    within(move || {
         let mut client = Client::new_unverified(ours, Packed);
-        let called = client
-            .call_with_timeout(WORK, &"x".repeat(LARGE), SHORT)
-            .map(|_| ());
-        (called, client.call(WORK, &()).map(|_| ()))
+        calls_end_in_shut(|| {
+            client
+                .call_with_timeout(WORK, &"x".repeat(LARGE), SHORT)
+                .map(|_| ())
+        });
     });
-    assert_eq!(called, Err(RuntimeError::Timeout));
-    assert_eq!(next, Err(SHUT));
 }
 
 /// Each end sends, and neither reads.
@@ -114,12 +125,10 @@ fn two_large_calls_at_once_end() {
 fn a_server_gives_up_on_a_reply_nobody_reads() {
     let (ours, theirs) = tcp();
     let mut ours = ours.with_send_timeout(Some(SHORT));
-    let asked = thread::spawn(move || {
-        let mut client = Client::new_unverified(theirs, Packed);
+    let mut client = Client::new_unverified(theirs, Packed);
+    for _ in 0..SENDS {
         client.notify(WORK, &()).unwrap();
-        client
-    });
-    let _client = asked.join().unwrap();
+    }
     let served = within(move || Server::new(Large, Packed).serve_unverified(&mut ours));
     assert_eq!(served, Err(RuntimeError::Timeout));
 }
@@ -127,19 +136,22 @@ fn a_server_gives_up_on_a_reply_nobody_reads() {
 #[test]
 fn a_connection_gives_up_on_a_reply_nobody_reads() {
     let (ours, mut theirs) = tcp();
-    let mut request = Vec::new();
-    State::default()
-        .encode_request(
-            &Call2Envelope,
-            PROTOCOL,
-            WORK,
-            &(),
-            &Packed,
-            true,
-            &mut request,
-        )
-        .unwrap();
-    theirs.send(&request).unwrap();
+    let mut state = State::unordered();
+    for _ in 0..SENDS {
+        let mut request = Vec::new();
+        state
+            .encode_request(
+                &Call2Envelope,
+                PROTOCOL,
+                WORK,
+                &(),
+                &Packed,
+                true,
+                &mut request,
+            )
+            .unwrap();
+        theirs.send(&request).unwrap();
+    }
 
     let served = within(move || {
         let ours = ours.with_send_timeout(Some(SHORT));
@@ -156,7 +168,8 @@ fn the_shorter_limit_applies() {
     let (ours, _theirs) = tcp();
     let sent = within(move || {
         let mut ours = ours.with_send_timeout(Some(SHORT));
-        ours.send_timeout(&vec![0; LARGE], Duration::MAX)
+        let frame = vec![0; LARGE];
+        (0..SENDS).try_for_each(|_| ours.send_timeout(&frame, Duration::MAX))
     });
     assert_eq!(sent, Err(RuntimeError::Timeout));
 }
