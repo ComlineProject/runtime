@@ -225,52 +225,52 @@
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 1242
+            "value": 1245
           },
           "i586-linux": {
-            "value": 1876
+            "value": 1870
           }
         },
-        "value": 1413
+        "value": 1405
       }
     },
     "envelope/decode/jsonrpc@1/256": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 1782
+            "value": 1785
           },
           "i586-linux": {
-            "value": 3226
+            "value": 3220
           }
         },
-        "value": 2058
+        "value": 2050
       }
     },
     "envelope/decode/jsonrpc@1/4096": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 10422
+            "value": 10425
           },
           "i586-linux": {
-            "value": 24826
+            "value": 24820
           }
         },
-        "value": 12378
+        "value": 12370
       }
     },
     "envelope/decode/jsonrpc@1/65536": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 148662
+            "value": 148665
           },
           "i586-linux": {
-            "value": 370426
+            "value": 370420
           }
         },
-        "value": 177498
+        "value": 177490
       }
     },
     "envelope/encode/comline.call@1/16": {
@@ -436,7 +436,7 @@
             "value": 316
           },
           "i586-linux": {
-            "value": 473
+            "value": 471
           }
         },
         "value": 303
@@ -449,7 +449,7 @@
             "value": 340
           },
           "i586-linux": {
-            "value": 587
+            "value": 585
           }
         },
         "value": 322
@@ -462,7 +462,7 @@
             "value": 820
           },
           "i586-linux": {
-            "value": 1787
+            "value": 1785
           }
         },
         "value": 703
@@ -475,7 +475,7 @@
             "value": 8500
           },
           "i586-linux": {
-            "value": 20981
+            "value": 20979
           }
         },
         "value": 6463
@@ -885,80 +885,80 @@
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 1405
+            "value": 1403
           }
         },
-        "value": 1621
+        "value": 1625
       }
     },
     "ffi/abi/feed/jsonrpc@1/message/256": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 1945
+            "value": 1943
           }
         },
-        "value": 2266
+        "value": 2270
       }
     },
     "ffi/abi/feed/jsonrpc@1/message/4096": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 10585
+            "value": 10583
           }
         },
-        "value": 12586
+        "value": 12590
       }
     },
     "ffi/abi/feed/jsonrpc@1/message/65536": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 148825
+            "value": 148823
           }
         },
-        "value": 177706
+        "value": 177710
       }
     },
     "ffi/abi/feed/jsonrpc@1/stream/16": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 1499
+            "value": 1497
           }
         },
-        "value": 1722
+        "value": 1726
       }
     },
     "ffi/abi/feed/jsonrpc@1/stream/256": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 2039
+            "value": 2037
           }
         },
-        "value": 2367
+        "value": 2371
       }
     },
     "ffi/abi/feed/jsonrpc@1/stream/4096": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 10679
+            "value": 10677
           }
         },
-        "value": 12687
+        "value": 12691
       }
     },
     "ffi/abi/feed/jsonrpc@1/stream/65536": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 148919
+            "value": 148917
           }
         },
-        "value": 177807
+        "value": 177811
       }
     },
     "ffi/abi/handshake-check": {
@@ -1405,80 +1405,80 @@
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 1296
+            "value": 1294
           }
         },
-        "value": 1469
+        "value": 1473
       }
     },
     "ffi/core/feed/jsonrpc@1/message/256": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 1836
+            "value": 1834
           }
         },
-        "value": 2114
+        "value": 2118
       }
     },
     "ffi/core/feed/jsonrpc@1/message/4096": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 10476
+            "value": 10474
           }
         },
-        "value": 12434
+        "value": 12438
       }
     },
     "ffi/core/feed/jsonrpc@1/message/65536": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 148716
+            "value": 148714
           }
         },
-        "value": 177554
+        "value": 177558
       }
     },
     "ffi/core/feed/jsonrpc@1/stream/16": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 1389
+            "value": 1387
           }
         },
-        "value": 1575
+        "value": 1579
       }
     },
     "ffi/core/feed/jsonrpc@1/stream/256": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 1929
+            "value": 1927
           }
         },
-        "value": 2220
+        "value": 2224
       }
     },
     "ffi/core/feed/jsonrpc@1/stream/4096": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 10569
+            "value": 10567
           }
         },
-        "value": 12540
+        "value": 12544
       }
     },
     "ffi/core/feed/jsonrpc@1/stream/65536": {
       "instructions": {
         "targets": {
           "aarch64-linux": {
-            "value": 148809
+            "value": 148807
           }
         },
-        "value": 177660
+        "value": 177664
       }
     },
     "ffi/core/handshake-check": {
@@ -2198,8 +2198,8 @@
       }
     }
   },
-  "commit": "e2e7775abd2a5a8135d9a277b1855c64d3ac5678",
+  "commit": "0f7945f12c4652e052c7ca7a8f2f28b4076fec5f",
   "format": 2,
-  "run": "https://github.com/ComlineProject/runtime/actions/runs/51939602514",
+  "run": "https://github.com/ComlineProject/runtime/actions/runs/51944529063",
   "toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)"
 }
