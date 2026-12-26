@@ -207,7 +207,7 @@ cases with `dependencies`, which are in `acceptance` and `chain`.
 | `bounded` | `bounded_size`: a string or list without a maximum, a type that contains itself without `@max_depth`, a type from another schema of the package that holds one, each unmarked (an error) and marked (given up), a type no protocol reaches (it has to be bounded: an error where it holds a string or list without a maximum, even where the package allows `@unverified`), and the bounded variants |
 | `acceptance` | a dependency's unverified protocols accepted under it in `config.idp`: not at all, exactly, for less, for more; the reasons the consumer is shown; the dependency judged by its own package |
 | `imports` | where a `use` path starts: a package's own schemas only through `package::`, `parent::` or `self::` (a bare path to one is `import::bare-own-schema-path`, in each form of a `use`), a dependency's and `std`'s paths as they were, a path matching nothing (`import::unresolved`), a schema named like a dependency, and the names a dependency can't have |
-| `references` | how a type is named once imported, the Rust model: a whole-namespace `use` brings in only its name (`types::User`, and a bare `User` is `reference::not-in-scope`); a `use` of an item, `{...}` or `*` brings in the names it lists (and `types::User` after it is `reference::qualifier-not-in-scope`); a full path (`package::`, `parent::`, `self::`, `std::`, a dependency's) in a type position with no `use`; a path going down from a name in scope, a dependency's name included; a name defined twice (`reference::defined-twice`) and an alias resolving it; a name two `*`s bring in from different schemas, used (`reference::ambiguous`), unused, and decided by a `use` of it; each spelling reaching the same type, and a package written before the rule unchanged |
+| `references` | how what another schema declares is named, the Rust model, shown with types and then with constants, errors and validators: a whole-namespace `use` brings in only its name (`types::User`, and a bare `User` is `reference::not-in-scope`); a `use` of an item, `{...}` or `*` brings in the names it lists (and `types::User` after it is `reference::qualifier-not-in-scope`); a full path (`package::`, `parent::`, `self::`, `std::`, a dependency's) with no `use`; a path going down from a name in scope, a dependency's name included, and one that ends at nothing; a name defined twice (`reference::defined-twice`) and an alias resolving it; a name two `*`s bring in from different schemas, used (`reference::ambiguous`), unused, and decided by a `use` of it; each spelling reaching the same type, and a package written before the rule unchanged; for a constant (as a size, a default, a constant's value, a validator's argument), an error after `!` and a validator in `@validators`, each spelling and each refusal again; two thrown errors of one name |
 | `connection` | named connection sets (`@connection`): one name and a list, a protocol in two sets, and a package that never writes it; all or nothing (a protocol on a connection left out, in another schema too; a lockstep protocol needn't be annotated, and can't be; a list naming a set twice, or none; a value that isn't a name, a quoted name); a set's name (lowercase snake_case; a keyword of any target or an item of the connection module is fine, since generated code names a set `<set>_connection`, never escaped; a generated name already taken by a schema or a protocol is refused); what a set needs of its wire, `comline.handshake@2` or later with `comline.call@3`, per set (`comline.handshake@1`, `comline.call@2` and handshake `none` refused); a member's `@handshake` agreeing with its set's (name and wire parameters; policy parameters may differ), and a protocol in two sets pinning one; the `connections` table in `config.idp` (a set nothing uses, defaults from the package, a format per set); `annotations.connection.allowed = false` |
 | `chain` | three packages, `c` depending on `b` depending on `a`: a type holding `a`'s unbounded value, used in `c`; the acceptance resolving `b` asks for `a`'s protocols too; and [chains](#chains): the path from `c`'s protocol to `a`'s value with what each package says (only `c` asked, or `b` too through a protocol of its own), two causes of which one is unacknowledged, a marker upstream that satisfies neither `c` nor `b`, and a marked struct that contains itself |
 
@@ -218,9 +218,9 @@ not to the fix). The `reference` codes, in
 
 | Code | When | Fix |
 | --- | --- | --- |
-| `reference::not-in-scope` | a bare name no `use` or declaration of the file brought in: `User` after only `use package::types` | add `use package::types::User`, or write `types::User` |
+| `reference::not-in-scope` | a bare name no `use` or declaration of the file brought in: `User` after only `use package::types`; or a path from a name in scope to nothing: `types::Nowhere` | add `use package::types::User`, or write `types::User` |
 | `reference::qualifier-not-in-scope` | a qualified reference whose first segment is not a name in scope or a root: `types::User` after `use package::types::User` | write `User` (or add the `use` that brings the qualifier in) |
-| `reference::defined-twice` | a name defined twice in a file: a `use`d item and a local declaration of the same name, or two `use`s bringing in the same name | rename one, or import with an alias (`use package::b::User as BUser`) |
+| `reference::defined-twice` | a name defined twice in a file: a `use`d item and a local declaration of the same name, or two `use`s bringing in the same name. An error the schema throws counts by its own name, whichever way a function writes it | rename one, or import with an alias (`use package::b::User as BUser`); a thrown error, where it is declared |
 | `reference::ambiguous` | a name two `*`s bring in from different schemas, where it is used: `User` after `use package::a::*` and `use package::b::*`, both declaring `User`; a declaration or a `use` of the name decides it | `use` the one meant by its name (`use package::b::User`), or write its path |
 
 Both `not-in-scope` codes also cover a name or a qualifier nothing declares
@@ -230,15 +230,17 @@ a case that has two causes lists both codes. A config error (the
 reserved dependency names) stops the build before the schemas are checked, as
 in Rust, so no schema error is reported with it. A `use` that fails to resolve
 (`import::unresolved`) still brings its name into scope, so it never cascades
-into a `reference::not-in-scope` for the name. In a type position `parent::`
-and `self::` mean what they mean in a `use`.
+into a `reference::not-in-scope` for the name. In a reference `parent::` and
+`self::` mean what they mean in a `use`.
 
 Each rule has a passing and a failing variant.
 
-The `references` group is ahead of core: its outcomes are those of the
-[decision](https://github.com/ComlineProject/docs/blob/main/docs/docs/proposals/use-paths-and-groups/relative-use.md#qualified-references),
-which [core#290](https://github.com/ComlineProject/core/issues/290)
-implements, and core's runner fails them until then.
+The `references` group is ahead of core where a constant, an error or a
+validator is named, and where a path ends at nothing:
+[core#298](https://github.com/ComlineProject/core/issues/298) implements those
+cases, and core's runner fails them until then. The rest are those of the
+[decision](https://github.com/ComlineProject/docs/blob/main/docs/docs/proposals/use-paths-and-groups/relative-use.md#qualified-references)
+for types, which core implements.
 
 ### Named connection sets
 

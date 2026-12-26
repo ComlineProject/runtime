@@ -205,6 +205,16 @@ pub(super) fn jsonrpc_peer_refusals() -> Vec<Case> {
             Expect::Reject,
         ),
         case(
+            "reject-peer-refusal-null-result-and-error",
+            br#"{"jsonrpc":"2.0","result":null,"error":{"code":-32700,"message":"x"},"id":null}"#,
+            Expect::Reject,
+        ),
+        case(
+            "reject-peer-refusal-error-list",
+            br#"{"jsonrpc":"2.0","error":[-32700,"x"],"id":null}"#,
+            Expect::Reject,
+        ),
+        case(
             "reject-peer-refusal-without-message",
             br#"{"jsonrpc":"2.0","error":{"code":-32700},"id":null}"#,
             Expect::Reject,

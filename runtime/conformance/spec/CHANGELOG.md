@@ -4,6 +4,39 @@ What each version of the Comline specification ([`VERSION`](VERSION))
 changes, newest first. While Comline is in its early days (0.x), a minor
 version may change anything; see [the spec](README.md#the-spec).
 
+## 0.24
+
+`jsonrpc@1` refuses frames JSON-RPC 2.0 doesn't allow, which a payload that
+isn't one JSON value could make out of a good reply (runtime#206):
+
+- a response with both `result` and `error`, a `null` one too: `null` used to
+  count as absent beside the other. A peer that writes `"result": null` beside
+  its errors, or `"error": null` beside its results, is refused now;
+- an `error` that isn't an object, and a message that isn't one;
+- on a connection, a `method` beside a `result` or an `error`.
+
+New cases for the first two, in a response, a request and a peer's refusal:
+`reject-response-null-result-and-error`, `reject-response-result-and-null-error`,
+`reject-response-null-error`, `reject-response-error-list`,
+`reject-response-list`, `reject-request-list`,
+`reject-peer-refusal-null-result-and-error` and
+`reject-peer-refusal-error-list`. The third has none: a `reject` case can't
+say that a frame is read on a connection. No frame a runtime writes changes.
+
+## 0.23
+
+A constant, an error after `!` and a validator are named by the rule for types
+(core#298): by a name the schema declares or a `use` brings in, or by a path
+from a name in scope or a root. So `common::LIMIT` works after
+`use package::common`, and a bare `LIMIT` doesn't. The `references` group gains
+48 cases, and three refusals are stated:
+
+- a path from a name in scope to nothing (`types::Nowhere`) is
+  `reference::not-in-scope`, a type's too;
+- two errors of one name, both thrown in one schema, are
+  `reference::defined-twice`, whichever way the functions write them;
+- so is a thrown error with the name of something the schema declares.
+
 ## 0.22
 
 `stream`: the default frame limit is 32,767 bytes on a target whose sizes are
