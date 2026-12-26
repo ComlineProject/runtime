@@ -18,6 +18,7 @@ use crate::contract::{
 
 use crate::transport::AsyncTransport;
 
+use super::gone::Gone;
 use super::handle::AsyncHandle;
 use super::peer::{Answer, AsyncDispatch, BoxFuture, OwnedOutcome, Timer};
 
@@ -37,6 +38,8 @@ pub(super) struct Shared<W, F> {
     pub(super) timer: OnceLock<Timer>,
     /// The largest frame this side sends.
     pub(super) max_frame: AtomicUsize,
+    /// What [`caller_gone`](super::AsyncPeer::caller_gone) waits on.
+    pub(super) gone: Gone,
 }
 
 impl<W, F> Shared<W, F> {
@@ -89,6 +92,7 @@ pub(super) struct End<W, F>(pub(super) Arc<Shared<W, F>>);
 impl<W, F> End<W, F> {
     pub(super) fn finish(&self, cause: TransportCause, outcome: Result<(), RuntimeError>) {
         self.0.calls.lock().unwrap().finish(cause, outcome);
+        self.0.gone.set();
     }
 }
 
@@ -173,6 +177,17 @@ where
     F: ConnectionEnvelope + Send + Sync + 'static,
 {
     pub(super) fn poll(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), RuntimeError>> {
+        let ended = self.drive(cx);
+        if let Poll::Ready(Err(_)) = ended {
+            // The connection failed, and the handlers still running are
+            // dropped with it. This is their turn to clean up.
+            self.shared.gone.set();
+            while let Poll::Ready(Some(_)) = self.running.poll_next_unpin(cx) {}
+        }
+        ended
+    }
+
+    fn drive(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), RuntimeError>> {
         loop {
             let mut progressed = false;
 
@@ -182,6 +197,8 @@ where
                     Some(Command::Frame(frame)) => self.outbox.push_back(frame),
                     Some(Command::Close) | None => {
                         self.closing = true;
+                        // Handlers run once more below, before it closes.
+                        self.shared.gone.set();
                         break;
                     }
                 }
@@ -250,13 +267,16 @@ where
     }
 
     /// The peer closed. Calls to it fail, waiting or not, so a handler that
-    /// calls it back ends instead of waiting forever.
+    /// calls it back ends instead of waiting forever, and one that waits on
+    /// something else is told.
     fn peer_left(&mut self) {
         self.peer_gone = true;
         let mut calls = self.shared.calls.lock().unwrap();
         calls.ended_by = Some(TransportCause::Closed);
         // Dropping the senders fails the calls still waiting.
         calls.waiting.clear();
+        drop(calls);
+        self.shared.gone.set();
     }
 
     /// Route one received frame: a reply to its waiting call, a request to

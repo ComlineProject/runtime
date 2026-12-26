@@ -1,5 +1,6 @@
 mod builder;
 mod driver;
+mod gone;
 mod handle;
 mod options;
 mod peer;
@@ -30,6 +31,7 @@ use crate::handshake::{AsyncHandshake, Handshake1};
 use crate::transport::AsyncTransport;
 
 use driver::{Calls, Command, Driver, End, Providers, Shared};
+use gone::Gone;
 
 /// One end of a connection, driven by a future: register what this side
 /// provides with [`provide`](Self::provide), take [`handle`](Self::handle)s
@@ -115,6 +117,7 @@ where
             handlers_waiting: AtomicUsize::new(0),
             timer: OnceLock::new(),
             max_frame: AtomicUsize::new(DEFAULT_MAX_FRAME),
+            gone: Gone::default(),
         });
         Self {
             transport,
@@ -280,6 +283,14 @@ where
     /// finish, and their replies are sent if the peer still takes them.
     /// Calls to the peer fail from then on, so a handler calling it back
     /// doesn't wait forever.
+    ///
+    /// **Handlers are told** that nobody waits for them any more
+    /// ([`AsyncPeer::caller_gone`]), however the connection ends. When the
+    /// peer closed, `run` returns only once they have finished, so one that
+    /// waits on something else forever keeps it from returning: await
+    /// `caller_gone` beside such a wait. When this side closes, or the
+    /// connection fails, they get one more turn, and are dropped at the next
+    /// `await` that has to wait.
     ///
     /// Calls still waiting, and any made after, then fail with
     /// [`RuntimeError::Transport`], whose cause says why it ended:

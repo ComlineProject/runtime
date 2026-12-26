@@ -167,6 +167,37 @@ pub trait AsyncPeer: Send + Sync {
         params: &P,
     ) -> Result<(), RuntimeError>;
 
+    /// Wait until nobody waits for this handler's answer any more: the peer
+    /// closed or died, the connection failed, or this side is closing it. At
+    /// once if that has already happened.
+    ///
+    /// For a handler that waits on something other than the peer: a device,
+    /// a lock, another service. The runtime doesn't stop a handler because
+    /// its peer left, so one whose wait never ends would keep the connection
+    /// from ending. Awaiting both lets it stop, and clean up first:
+    ///
+    /// ```ignore
+    /// select! {
+    ///     frame = device.next_frame() => Ok(frame),
+    ///     _ = peer.caller_gone() => { device.stop(); Err(Stopped) }
+    /// }
+    /// ```
+    ///
+    /// - **Clean up without awaiting.** After the peer closed, the handler
+    ///   may go on for as long as it likes. When this side closes or the
+    ///   connection fails, it is dropped at its next `await` that has to
+    ///   wait.
+    /// - **A one-way call's caller may leave right after sending it,** and
+    ///   the work is still wanted. Don't stop it for this.
+    /// - **It isn't told that the caller gave up on this one call,** by a
+    ///   timeout for instance: the envelopes have no way to say so.
+    /// - **A peer whose machine or network went away** counts as gone only
+    ///   once the transport notices.
+    ///
+    /// Outside a handler, it completes when the peer has gone or the
+    /// connection ends.
+    fn caller_gone(&self) -> impl Future<Output = ()> + Send;
+
     /// Typed data the application keeps on this connection. A lock: drop
     /// the guard before awaiting.
     fn extensions(&self) -> MutexGuard<'_, Extensions>;

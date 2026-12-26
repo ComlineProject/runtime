@@ -66,6 +66,10 @@ future, not as spawned tasks.
   [`timer`](AsyncConnectionBuilder::timer). Without one,
   [`AsyncPeer::call_with_timeout`] waits. Dropping a call's future gives up
   on it too, so the executor's own timeout works as well.
+- **A peer that leaves** doesn't stop the handlers running for it, and
+  [`run`](AsyncConnection::run) waits for them. One that waits on something
+  other than the peer awaits [`AsyncPeer::caller_gone`] beside it, to hear
+  that nobody waits for its answer any more.
 - **Handshake deadline:** with the builder's timer, the handshake has
   [`DEFAULT_HANDSHAKE_TIMEOUT`] in all
   ([`handshake_timeout`](AsyncConnectionBuilder::handshake_timeout) sets

@@ -232,6 +232,10 @@ where
         self.start(protocol, call, params, false).map(|_| ())
     }
 
+    fn caller_gone(&self) -> impl Future<Output = ()> + Send {
+        self.shared.gone.wait()
+    }
+
     fn extensions(&self) -> MutexGuard<'_, Extensions> {
         self.shared.extensions.lock().unwrap()
     }
@@ -334,6 +338,10 @@ where
         params: &P,
     ) -> Result<(), RuntimeError> {
         self.0.notify(protocol, call, params)
+    }
+
+    fn caller_gone(&self) -> impl Future<Output = ()> + Send {
+        self.0.caller_gone()
     }
 
     fn extensions(&self) -> MutexGuard<'_, Extensions> {
