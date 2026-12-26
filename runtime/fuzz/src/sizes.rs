@@ -869,7 +869,7 @@ impl<'s, 'u, 'd> Gen<'s, 'u, 'd> {
                 let soft = self.scale.soft_items().saturating_sub(self.items);
                 let hi = max.unwrap_or(u64::MAX).min(soft);
                 let n = self.length(0, hi);
-                let mut items = Vec::with_capacity(n.min(1 << 16) as usize);
+                let mut items = vec![];
                 for _ in 0..n {
                     match self.value(of)? {
                         Some(item) => items.push(item),
@@ -883,7 +883,7 @@ impl<'s, 'u, 'd> Gen<'s, 'u, 'd> {
                 if *n > self.scale.hard_items() {
                     return Err(Overrun);
                 }
-                let mut items = Vec::with_capacity((*n).min(1 << 16) as usize);
+                let mut items = vec![];
                 for _ in 0..*n {
                     match self.value(of)? {
                         Some(item) => items.push(item),
