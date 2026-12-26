@@ -18,6 +18,7 @@ use crate::contract::{
 
 use crate::transport::AsyncTransport;
 
+use super::backlog::{Backlog, Held, Unsent};
 use super::gone::Gone;
 use super::handle::AsyncHandle;
 use super::peer::{Answer, AsyncDispatch, BoxFuture, OwnedOutcome, Timer};
@@ -40,6 +41,7 @@ pub(super) struct Shared<W, F> {
     pub(super) max_frame: AtomicUsize,
     /// What [`caller_gone`](super::AsyncPeer::caller_gone) waits on.
     pub(super) gone: Gone,
+    pub(super) unsent: Unsent,
 }
 
 impl<W, F> Shared<W, F> {
@@ -154,6 +156,26 @@ pub(super) struct Incoming<W, F> {
     params: Vec<u8>,
 }
 
+/// How many bytes of refusals may wait to be written: past it, the peer isn't
+/// reading them, and the connection ends.
+const MAX_REFUSALS: usize = 1 << 20;
+
+/// A frame waiting to be written, by what it frees once it is.
+pub(super) enum Outgoing {
+    /// A call or notification of this side's.
+    Own(Vec<u8>),
+    /// The answer to a request of the peer's.
+    Reply(Vec<u8>),
+    /// The fault that answers a request over the limit.
+    Refusal(Vec<u8>),
+}
+
+/// A handler that ended: how long its request was, and its reply frame, if any.
+pub(super) struct Served {
+    len: usize,
+    reply: Option<Vec<u8>>,
+}
+
 pub(super) struct Driver<T, W, F> {
     pub(super) transport: T,
     pub(super) shared: Arc<Shared<W, F>>,
@@ -161,9 +183,14 @@ pub(super) struct Driver<T, W, F> {
     pub(super) providers: Providers<W, F>,
     pub(super) limit: usize,
     pub(super) queue: VecDeque<Incoming<W, F>>,
-    /// Handlers running, each yielding its reply frame, if any.
-    pub(super) running: FuturesUnordered<BoxFuture<'static, Option<Vec<u8>>>>,
-    pub(super) outbox: VecDeque<Vec<u8>>,
+    pub(super) running: FuturesUnordered<BoxFuture<'static, Served>>,
+    pub(super) outbox: VecDeque<Outgoing>,
+    /// The peer's requests, from their arrival until their replies are
+    /// written.
+    pub(super) unanswered: Held,
+    pub(super) max_unanswered: Backlog,
+    /// Bytes of [`Refusal`](Outgoing::Refusal)s in `outbox`.
+    pub(super) refusals: usize,
     pub(super) unflushed: bool,
     pub(super) closing: bool,
     /// The peer closed: nothing more to read, but what it sent still runs.
@@ -188,13 +215,16 @@ where
     }
 
     fn drive(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), RuntimeError>> {
+        // Whether the peer's requests are at their limit, and nothing here can
+        // answer one right now.
+        let mut stuck = false;
         loop {
             let mut progressed = false;
 
             while let Poll::Ready(command) = self.commands.poll_next_unpin(cx) {
                 progressed = true;
                 match command {
-                    Some(Command::Frame(frame)) => self.outbox.push_back(frame),
+                    Some(Command::Frame(frame)) => self.outbox.push_back(Outgoing::Own(frame)),
                     Some(Command::Close) | None => {
                         self.closing = true;
                         // Handlers run once more below, before it closes.
@@ -206,10 +236,20 @@ where
 
             if !self.closing && !self.peer_gone {
                 loop {
+                    // At the limit, handlers and writes get a turn before
+                    // anything is refused: a peer that's only fast isn't.
+                    if self.is_full() && !stuck {
+                        break;
+                    }
                     match Pin::new(&mut self.transport).poll_next(cx) {
                         Poll::Ready(Some(Ok(frame))) => {
                             progressed = true;
                             self.receive(&frame)?;
+                            // One at a time while stuck: a reply may have let
+                            // a handler go on.
+                            if stuck {
+                                break;
+                            }
                         }
                         Poll::Ready(Some(Err(error))) => return Poll::Ready(Err(error)),
                         // The peer is gone, but the requests it sent, even
@@ -224,14 +264,24 @@ where
                 }
             }
 
-            progressed |= self.start_queued();
+            let mut worked = self.start_queued();
 
-            while let Poll::Ready(Some(reply)) = self.running.poll_next_unpin(cx) {
-                progressed = true;
-                self.outbox.extend(reply);
+            while let Poll::Ready(Some(served)) = self.running.poll_next_unpin(cx) {
+                worked = true;
+                self.unanswered.bytes -= served.len;
+                match served.reply {
+                    Some(reply) => {
+                        self.unanswered.bytes += reply.len();
+                        self.outbox.push_back(Outgoing::Reply(reply));
+                    }
+                    None => self.unanswered.frames -= 1,
+                }
             }
 
-            match self.poll_write(cx) {
+            let unanswered = self.unanswered.frames;
+            let written = self.poll_write(cx);
+            worked |= self.unanswered.frames < unanswered;
+            match written {
                 Poll::Ready(Ok(())) => {
                     if self.closing {
                         return Pin::new(&mut self.transport).poll_close(cx).map(|_| Ok(()));
@@ -241,13 +291,18 @@ where
                 // it can't take any more is dropped. A reset, or a frame
                 // the transport refused, is an error.
                 Poll::Ready(Err(error)) if error.is_closed() => {
-                    self.outbox.clear();
+                    while let Some(frame) = self.outbox.pop_front() {
+                        self.settle(&frame);
+                    }
                     self.unflushed = false;
                     if !self.peer_gone {
                         self.peer_left();
                     }
                 }
                 Poll::Ready(Err(error)) => return Poll::Ready(Err(error)),
+                Poll::Pending if self.refusals > MAX_REFUSALS => {
+                    return Poll::Ready(Err(RuntimeError::Busy));
+                }
                 Poll::Pending => {}
             }
 
@@ -260,6 +315,11 @@ where
                 return Poll::Ready(Ok(()));
             }
 
+            // Nothing was read when it was full, so it can't wait yet: the
+            // transport hasn't been asked to wake it.
+            let now_stuck = self.is_full() && !worked;
+            progressed |= worked || (now_stuck && !stuck);
+            stuck = now_stuck;
             if !progressed {
                 return Poll::Pending;
             }
@@ -279,9 +339,28 @@ where
         self.shared.gone.set();
     }
 
+    fn is_full(&self) -> bool {
+        self.max_unanswered.is_full(self.unanswered)
+    }
+
+    /// `frame` has been written, or never will be: what it held is free.
+    fn settle(&mut self, frame: &Outgoing) {
+        match frame {
+            Outgoing::Own(frame) => self.shared.unsent.written(frame.len()),
+            Outgoing::Reply(frame) => {
+                self.unanswered.frames -= 1;
+                self.unanswered.bytes -= frame.len();
+            }
+            Outgoing::Refusal(frame) => self.refusals -= frame.len(),
+        }
+    }
+
     /// Route one received frame: a reply to its waiting call, a request to
-    /// the queue.
+    /// the queue, or, over the limit, a fault back to its caller. A one-way
+    /// request has nobody to tell, so it ends the connection instead of being
+    /// lost unseen.
     fn receive(&mut self, frame: &[u8]) -> Result<(), RuntimeError> {
+        let full = self.is_full();
         let mut calls = self.shared.calls.lock().unwrap();
         match calls.state.receive(&self.shared.envelope, frame)? {
             Event::Reply {
@@ -294,6 +373,20 @@ where
                 }
             }
             Event::Stale => {}
+            Event::Request { one_way: true, .. } if full => return Err(RuntimeError::Busy),
+            Event::Request {
+                protocol, request, ..
+            } if full => {
+                let mut refusal = Vec::new();
+                self.shared.envelope.encode_reply(
+                    protocol.unwrap_or_default(),
+                    request.request_id,
+                    &Outcome::Fault,
+                    &mut refusal,
+                );
+                self.refusals += refusal.len();
+                self.outbox.push_back(Outgoing::Refusal(refusal));
+            }
             Event::Request {
                 protocol,
                 request,
@@ -314,6 +407,8 @@ where
                         index,
                     ))
                 });
+                self.unanswered.frames += 1;
+                self.unanswered.bytes += request.params.len();
                 self.queue.push_back(Incoming {
                     protocol: found
                         .as_ref()
@@ -347,47 +442,12 @@ where
         started
     }
 
-    fn serve(&self, incoming: Incoming<W, F>) -> BoxFuture<'static, Option<Vec<u8>>> {
+    fn serve(&self, incoming: Incoming<W, F>) -> BoxFuture<'static, Served> {
         let shared = Arc::clone(&self.shared);
+        let len = incoming.params.len();
         Box::pin(async move {
-            let answer = match incoming.target {
-                Some((provider, index)) => {
-                    let peer = AsyncHandle {
-                        shared: Arc::clone(&shared),
-                        from_handler: true,
-                        owns: false,
-                    };
-                    provider
-                        .dispatch(Kind::Id(index), incoming.params, peer)
-                        .await
-                        .unwrap_or_else(|_| Answer::fault())
-                }
-                // A protocol or call this side doesn't have: the caller
-                // hears a fault.
-                None => Answer::fault(),
-            };
-            if incoming.one_way {
-                return None;
-            }
-            let outcome = answer.to_outcome()?;
-            let mut frame = Vec::new();
-            shared.envelope.encode_reply(
-                incoming.protocol,
-                incoming.request_id,
-                &outcome,
-                &mut frame,
-            );
-            if frame.len() > shared.max_frame() {
-                // Too large to send: the caller hears a fault, not silence.
-                frame.clear();
-                shared.envelope.encode_reply(
-                    incoming.protocol,
-                    incoming.request_id,
-                    &Outcome::Fault,
-                    &mut frame,
-                );
-            }
-            Some(frame)
+            let reply = answer(shared, incoming).await;
+            Served { len, reply }
         })
     }
 
@@ -398,6 +458,8 @@ where
                 other => return other,
             }
             let frame = self.outbox.pop_front().unwrap();
+            self.settle(&frame);
+            let (Outgoing::Own(frame) | Outgoing::Reply(frame) | Outgoing::Refusal(frame)) = frame;
             Pin::new(&mut self.transport).start_send(frame)?;
             self.unflushed = true;
         }
@@ -409,4 +471,47 @@ where
         }
         Poll::Ready(Ok(()))
     }
+}
+
+/// Run `incoming`'s handler, and frame its reply, if it has one.
+async fn answer<W, F>(shared: Arc<Shared<W, F>>, incoming: Incoming<W, F>) -> Option<Vec<u8>>
+where
+    W: WireFormat + Send + Sync + 'static,
+    F: ConnectionEnvelope + Send + Sync + 'static,
+{
+    let answer = match incoming.target {
+        Some((provider, index)) => {
+            let peer = AsyncHandle {
+                shared: Arc::clone(&shared),
+                from_handler: true,
+                owns: false,
+            };
+            provider
+                .dispatch(Kind::Id(index), incoming.params, peer)
+                .await
+                .unwrap_or_else(|_| Answer::fault())
+        }
+        // A protocol or call this side doesn't have: the caller
+        // hears a fault.
+        None => Answer::fault(),
+    };
+    if incoming.one_way {
+        return None;
+    }
+    let outcome = answer.to_outcome()?;
+    let mut frame = Vec::new();
+    shared
+        .envelope
+        .encode_reply(incoming.protocol, incoming.request_id, &outcome, &mut frame);
+    if frame.len() > shared.max_frame() {
+        // Too large to send: the caller hears a fault, not silence.
+        frame.clear();
+        shared.envelope.encode_reply(
+            incoming.protocol,
+            incoming.request_id,
+            &Outcome::Fault,
+            &mut frame,
+        );
+    }
+    Some(frame)
 }

@@ -52,7 +52,7 @@ future, not as spawned tasks.
   [`AsyncHandshake`], a custom one included, as the blocking
   [`Connection`]'s do a [`Handshake`](crate::handshake::Handshake).
   [`builder`](AsyncConnection::builder) sets a connection up before its
-  handshake runs: its clock, the handshake's deadline, its frame limit,
+  handshake runs: its clock, the handshake's deadline, its limits,
   one by one or from a [`ConnectionOptions`], which a package's generated
   `connect`, `accept` and `serve` take.
 - **Providers** implement [`AsyncDispatch`]; their handlers get an
@@ -84,6 +84,12 @@ future, not as spawned tasks.
   handler's reply over it is sent as a fault. A frame over the transport's
   limit arriving from the peer ends [`run`](AsyncConnection::run) with
   that error.
+- **What piles up is limited** too, by default to [`Backlog::DEFAULT`] each
+  way: the peer's requests that aren't answered yet
+  ([`set_max_unanswered`](AsyncConnection::set_max_unanswered)), which past
+  it are refused with a fault, and this side's own frames that aren't sent
+  yet ([`set_max_unsent`](AsyncConnection::set_max_unsent)), past which a
+  call is [`RuntimeError::Busy`](crate::contract::RuntimeError::Busy).
 
 [`Stream`]: futures_util::Stream
 [`Sink`]: futures_util::Sink
@@ -108,7 +114,7 @@ mod tests;
 #[cfg(feature = "async")]
 pub use asynchronous::{
     Answer, AsyncConnection, AsyncConnectionBuilder, AsyncDispatch, AsyncHandle, AsyncPeer,
-    BoxFuture, ConnectionOptions, OwnedOutcome, Timer, WeakHandle,
+    Backlog, BoxFuture, ConnectionOptions, OwnedOutcome, Timer, WeakHandle,
 };
 pub use blocking::{Connection, ConnectionBuilder, Handle};
 pub use extensions::Extensions;

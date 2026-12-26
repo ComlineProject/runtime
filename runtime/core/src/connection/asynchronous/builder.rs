@@ -9,7 +9,7 @@ use crate::handshake::v2::Negotiated;
 use crate::handshake::{AsyncHandshake, Facts};
 use crate::transport::AsyncTransport;
 
-use super::{AsyncConnection, BoxFuture, ConnectionOptions, Timer};
+use super::{AsyncConnection, Backlog, BoxFuture, ConnectionOptions, Timer};
 
 /// An [`AsyncConnection`] before its handshake: what it's set up with
 /// before a single frame moves, so the handshake can run under it.
@@ -27,8 +27,8 @@ use super::{AsyncConnection, BoxFuture, ConnectionOptions, Timer};
 /// ([`handshake_timeout`](Self::handshake_timeout) sets another, or none),
 /// after which it is [`RuntimeError::Timeout`]. Without one it waits as long
 /// as it takes, as a call does: a deadline needs the executor's clock. The
-/// timer and the frame limit carry over to the connection.
-/// [`options`](Self::options) sets all three at once, from a
+/// timer and the limits carry over to the connection.
+/// [`options`](Self::options) sets everything at once, from a
 /// [`ConnectionOptions`].
 pub struct AsyncConnectionBuilder<T, W, F = Call2Envelope> {
     transport: T,
@@ -44,7 +44,7 @@ where
     F: ConnectionEnvelope + Send + Sync + 'static,
 {
     /// Set a connection over `transport` up before its handshake runs: its
-    /// clock, the handshake's deadline, its frame limit.
+    /// clock, the handshake's deadline, its limits.
     pub fn builder(transport: T, format: W, envelope: F) -> AsyncConnectionBuilder<T, W, F> {
         AsyncConnectionBuilder {
             transport,
@@ -88,6 +88,20 @@ where
     /// [`AsyncConnection::set_max_frame`].
     pub fn max_frame(mut self, max_frame: usize) -> Self {
         self.options = self.options.max_frame(max_frame);
+        self
+    }
+
+    /// How many of the peer's requests may be unanswered, as
+    /// [`AsyncConnection::set_max_unanswered`].
+    pub fn max_unanswered(mut self, max: Backlog) -> Self {
+        self.options = self.options.max_unanswered(max);
+        self
+    }
+
+    /// How much of this side's own may wait to be sent, as
+    /// [`AsyncConnection::set_max_unsent`].
+    pub fn max_unsent(mut self, max: Backlog) -> Self {
+        self.options = self.options.max_unsent(max);
         self
     }
 
@@ -139,6 +153,8 @@ where
             conn.set_timer(timer);
         }
         conn.set_max_frame(self.options.max_frame);
+        conn.set_max_unanswered(self.options.max_unanswered);
+        conn.set_max_unsent(self.options.max_unsent);
         conn
     }
 }

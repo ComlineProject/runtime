@@ -141,6 +141,9 @@ pub trait AsyncPeer: Send + Sync {
     /// Call `call` on the peer's `protocol`. The request is sent before the
     /// future is first polled; awaiting it waits for the reply. Dropping the
     /// future gives up on the call, and a late reply is dropped.
+    ///
+    /// [`RuntimeError::Busy`] when too much of this side's waits to be sent
+    /// ([`AsyncConnection::set_max_unsent`](crate::connection::AsyncConnection::set_max_unsent)).
     fn call<P: Serialize + ?Sized>(
         &self,
         protocol: ProtocolNumber,
@@ -160,6 +163,10 @@ pub trait AsyncPeer: Send + Sync {
     ) -> impl Future<Output = Result<OwnedOutcome, RuntimeError>> + Send;
 
     /// Send a one-way call: no reply is awaited.
+    ///
+    /// [`RuntimeError::Busy`], as for [`call`](Self::call), when the peer
+    /// reads slower than this side sends. What to do then is the caller's to
+    /// say: drop this one, merge it with the next, or try again later.
     fn notify<P: Serialize + ?Sized>(
         &self,
         protocol: ProtocolNumber,
