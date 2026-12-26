@@ -288,7 +288,7 @@ impl<D: Dispatch, W: WireFormat, F: Envelope, O: Observer> Server<D, W, F, O> {
     ) -> Result<(), RuntimeError> {
         self.id = next_connection_id();
         let local = Facts::new(ir_hash, self.format.name(), self.envelope.name());
-        handshake::respond(handshake, transport, &local)?;
+        handshake::respond(handshake, transport, &local, &mut self.observer, self.id)?;
         self.serve_calls(transport)
     }
 }

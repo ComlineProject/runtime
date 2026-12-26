@@ -13,10 +13,10 @@ use futures_util::{FutureExt, StreamExt};
 use crate::connection::blocking::call_index;
 use crate::connection::{Event, Extensions, State};
 use crate::contract::{
-    ConnectionEnvelope, ConnectionId, Kind, Outcome, ProtocolNumber, RuntimeError, TransportCause,
-    TransportOp, WireFormat,
+    ConnectionEnvelope, ConnectionId, Kind, Outcome, OutcomeKind, ProtocolNumber, RequestCall,
+    RuntimeError, TransportCause, TransportOp, WireFormat,
 };
-
+use crate::observe::{self, Direction, Observation, Observer, Recovery};
 use crate::transport::AsyncTransport;
 
 use super::backlog::{Backlog, Held, Unsent};
@@ -25,11 +25,11 @@ use super::handle::AsyncHandle;
 use super::peer::{Answer, AsyncDispatch, BoxFuture, OwnedOutcome, Timer};
 
 /// What the driver and every handle share.
-pub(super) struct Shared<W, F> {
+pub(super) struct Shared<W, F, O> {
     pub(super) format: W,
     pub(super) envelope: F,
     pub(super) id: ConnectionId,
-    pub(super) calls: Mutex<Calls>,
+    pub(super) calls: Mutex<Calls<O>>,
     pub(super) commands: mpsc::UnboundedSender<Command>,
     /// The handles that keep the connection alive, and the connection
     /// itself until it runs: the last one gone ends it.
@@ -53,13 +53,24 @@ pub(super) fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
     shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-impl<W, F> Shared<W, F> {
+impl<W, F, O> Shared<W, F, O> {
     pub(super) fn max_frame(&self) -> usize {
         self.max_frame.load(Ordering::Relaxed)
     }
 }
 
-pub(super) struct Calls {
+impl<W, F, O: Observer> Shared<W, F, O> {
+    /// Hand `observation` to the observer, if it observes at all. Takes the
+    /// lock on the calls: what holds it already observes through
+    /// [`Calls::observer`].
+    fn observe(&self, observation: Observation<'_>) {
+        if O::EVENTS {
+            observe::emit(&mut lock(&self.calls).observer, self.id, observation);
+        }
+    }
+}
+
+pub(super) struct Calls<O> {
     pub(super) state: State,
     pub(super) waiting: BTreeMap<u64, oneshot::Sender<OwnedOutcome>>,
     /// Why the connection ended, once it has.
@@ -68,9 +79,12 @@ pub(super) struct Calls {
     pub(super) outcome: Option<Result<(), RuntimeError>>,
     /// Handles' [`closed`](AsyncHandle::closed) futures, waiting on it.
     pub(super) closers: Vec<oneshot::Sender<Result<(), RuntimeError>>>,
+    /// What watches the connection: here, so that what it sees is in order,
+    /// whichever thread it happens on.
+    pub(super) observer: O,
 }
 
-impl Calls {
+impl<O> Calls<O> {
     /// What a call gets once the connection has ended, or its driver is
     /// gone without saying why.
     pub(super) fn ended(&self, op: TransportOp) -> RuntimeError {
@@ -79,17 +93,50 @@ impl Calls {
             op,
         }
     }
+}
+
+impl<O: Observer> Calls<O> {
+    /// Observe a call of this side's failing with `error`, and return it.
+    pub(super) fn call_failed(
+        &mut self,
+        id: ConnectionId,
+        request_id: Option<u64>,
+        error: RuntimeError,
+    ) -> RuntimeError {
+        observe::emit(
+            &mut self.observer,
+            id,
+            Observation::CallFailed { request_id, error },
+        );
+        error
+    }
+
+    /// The connection ended: the calls still waiting fail.
+    fn fail_waiting(&mut self, id: ConnectionId) {
+        let error = self.ended(TransportOp::Recv);
+        // Dropping the senders is what tells the callers.
+        let waiting = std::mem::take(&mut self.waiting);
+        if O::EVENTS {
+            for &request_id in waiting.keys() {
+                self.call_failed(id, Some(request_id), error);
+            }
+        }
+    }
 
     /// The connection ended, with `outcome`: calls still waiting fail, and
     /// every `closed` future resolves. Only the first end counts.
-    fn finish(&mut self, cause: TransportCause, outcome: Result<(), RuntimeError>) {
+    fn finish(
+        &mut self,
+        id: ConnectionId,
+        cause: TransportCause,
+        outcome: Result<(), RuntimeError>,
+    ) {
         if self.outcome.is_some() {
             return;
         }
         self.ended_by = Some(cause);
         self.outcome = Some(outcome);
-        // Dropping the senders fails the calls still waiting.
-        self.waiting.clear();
+        self.fail_waiting(id);
         for closer in self.closers.drain(..) {
             let _ = closer.send(outcome);
         }
@@ -98,16 +145,16 @@ impl Calls {
 
 /// Ends the connection for every handle: with what `run` returned, or,
 /// dropped before that (never run, or `run`'s future dropped), as shut.
-pub(super) struct End<W, F>(pub(super) Arc<Shared<W, F>>);
+pub(super) struct End<W, F, O: Observer>(pub(super) Arc<Shared<W, F, O>>);
 
-impl<W, F> End<W, F> {
+impl<W, F, O: Observer> End<W, F, O> {
     pub(super) fn finish(&self, cause: TransportCause, outcome: Result<(), RuntimeError>) {
-        lock(&self.0.calls).finish(cause, outcome);
+        lock(&self.0.calls).finish(self.0.id, cause, outcome);
         self.0.gone.set();
     }
 }
 
-impl<W, F> Drop for End<W, F> {
+impl<W, F, O: Observer> Drop for End<W, F, O> {
     fn drop(&mut self) {
         self.finish(
             TransportCause::Shut,
@@ -123,21 +170,22 @@ pub(super) enum Command {
 
 /// A protocol's provider, with its handlers' futures boxed so different
 /// protocols' dispatchers fit one table.
-pub(super) trait Provider<W, F>: Send + Sync {
+pub(super) trait Provider<W, F, O>: Send + Sync {
     fn calls(&self) -> &'static [&'static str];
     fn dispatch(
         self: Arc<Self>,
         call: Kind,
         params: Vec<u8>,
-        peer: AsyncHandle<W, F>,
+        peer: AsyncHandle<W, F, O>,
     ) -> BoxFuture<'static, Result<Answer, RuntimeError>>;
 }
 
-impl<D, W, F> Provider<W, F> for D
+impl<D, W, F, O> Provider<W, F, O> for D
 where
     D: AsyncDispatch,
     W: WireFormat + Send + Sync + 'static,
     F: ConnectionEnvelope + Send + Sync + 'static,
+    O: Observer + Send + 'static,
 {
     fn calls(&self) -> &'static [&'static str] {
         AsyncDispatch::calls(self)
@@ -147,21 +195,47 @@ where
         self: Arc<Self>,
         call: Kind,
         params: Vec<u8>,
-        peer: AsyncHandle<W, F>,
+        peer: AsyncHandle<W, F, O>,
     ) -> BoxFuture<'static, Result<Answer, RuntimeError>> {
         Box::pin(async move { AsyncDispatch::dispatch(&*self, call, &params, &peer).await })
     }
 }
 
-pub(super) type Providers<W, F> = Vec<Option<Arc<dyn Provider<W, F>>>>;
+pub(super) type Providers<W, F, O> = Vec<Option<Arc<dyn Provider<W, F, O>>>>;
+
+/// A request's provider: its protocol number, the provider, and the call's
+/// index there.
+type Found<W, F, O> = (ProtocolNumber, Arc<dyn Provider<W, F, O>>, u16);
+
+/// The provider a request is for: by number, or, when the envelope names only
+/// the call, the protocol that has a call by that name.
+fn find<W, F, O>(
+    providers: &Providers<W, F, O>,
+    protocol: Option<ProtocolNumber>,
+    call: RequestCall<'_>,
+) -> Option<Found<W, F, O>> {
+    let numbers = match protocol {
+        Some(number) => usize::from(number)..usize::from(number) + 1,
+        None => 0..providers.len(),
+    };
+    numbers.into_iter().find_map(|number| {
+        let provider = providers.get(number)?.as_ref()?;
+        let index = call_index(call, provider.calls())?;
+        Some((
+            ProtocolNumber::try_from(number).ok()?,
+            Arc::clone(provider),
+            index,
+        ))
+    })
+}
 
 /// A peer request waiting to start.
-pub(super) struct Incoming<W, F> {
+pub(super) struct Incoming<W, F, O> {
     protocol: ProtocolNumber,
     request_id: u64,
     /// The frame asked for no reply.
     one_way: bool,
-    target: Option<(Arc<dyn Provider<W, F>>, u16)>,
+    target: Option<(Arc<dyn Provider<W, F, O>>, u16)>,
     params: Vec<u8>,
 }
 
@@ -185,13 +259,13 @@ pub(super) struct Served {
     reply: Option<Vec<u8>>,
 }
 
-pub(super) struct Driver<T, W, F> {
+pub(super) struct Driver<T, W, F, O> {
     pub(super) transport: T,
-    pub(super) shared: Arc<Shared<W, F>>,
+    pub(super) shared: Arc<Shared<W, F, O>>,
     pub(super) commands: mpsc::UnboundedReceiver<Command>,
-    pub(super) providers: Providers<W, F>,
+    pub(super) providers: Providers<W, F, O>,
     pub(super) limit: usize,
-    pub(super) queue: VecDeque<Incoming<W, F>>,
+    pub(super) queue: VecDeque<Incoming<W, F, O>>,
     pub(super) running: FuturesUnordered<BoxFuture<'static, Served>>,
     pub(super) outbox: VecDeque<Outgoing>,
     /// The peer's requests, from their arrival until their replies are
@@ -206,11 +280,12 @@ pub(super) struct Driver<T, W, F> {
     pub(super) peer_gone: bool,
 }
 
-impl<T, W, F> Driver<T, W, F>
+impl<T, W, F, O> Driver<T, W, F, O>
 where
     T: AsyncTransport,
     W: WireFormat + Send + Sync + 'static,
     F: ConnectionEnvelope + Send + Sync + 'static,
+    O: Observer + Send + 'static,
 {
     pub(super) fn poll(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), RuntimeError>> {
         let ended = self.drive(cx);
@@ -260,7 +335,9 @@ where
                                 break;
                             }
                         }
-                        Poll::Ready(Some(Err(error))) => return Poll::Ready(Err(error)),
+                        Poll::Ready(Some(Err(error))) => {
+                            return Poll::Ready(Err(self.transport_failed(error)));
+                        }
                         // The peer is gone, but the requests it sent, even
                         // with the close, still run.
                         Poll::Ready(None) => {
@@ -308,9 +385,13 @@ where
                         self.peer_left();
                     }
                 }
-                Poll::Ready(Err(error)) => return Poll::Ready(Err(error)),
+                Poll::Ready(Err(error)) => {
+                    return Poll::Ready(Err(self.transport_failed(error)));
+                }
                 Poll::Pending if self.refusals > MAX_REFUSALS => {
-                    return Poll::Ready(Err(RuntimeError::Busy));
+                    let error = RuntimeError::Busy;
+                    self.shared.observe(Observation::CutOff { error });
+                    return Poll::Ready(Err(error));
                 }
                 Poll::Pending => {}
             }
@@ -342,10 +423,19 @@ where
         self.peer_gone = true;
         let mut calls = lock(&self.shared.calls);
         calls.ended_by = Some(TransportCause::Closed);
-        // Dropping the senders fails the calls still waiting.
-        calls.waiting.clear();
+        observe::emit(&mut calls.observer, self.shared.id, Observation::Closed);
+        calls.fail_waiting(self.shared.id);
         drop(calls);
         self.shared.gone.set();
+    }
+
+    /// Observe the transport failing with `error`, and return it.
+    fn transport_failed(&self, error: RuntimeError) -> RuntimeError {
+        self.shared.observe(Observation::TransportFailed {
+            error,
+            os_error: None,
+        });
+        error
     }
 
     fn is_full(&self) -> bool {
@@ -370,52 +460,102 @@ where
     /// lost unseen.
     fn receive(&mut self, frame: &[u8]) -> Result<(), RuntimeError> {
         let full = self.is_full();
+        let id = self.shared.id;
         let mut calls = lock(&self.shared.calls);
-        match calls.state.receive(&self.shared.envelope, frame)? {
+        observe::emit(
+            &mut calls.observer,
+            id,
+            observe::frame::<O>(Direction::Received, frame),
+        );
+
+        let event = match calls.state.receive(&self.shared.envelope, frame) {
+            Ok(event) => event,
+            Err(error) => {
+                observe::emit(&mut calls.observer, id, Observation::FrameRefused { error });
+                return Err(error);
+            }
+        };
+        match event {
             Event::Reply {
                 request_id,
                 outcome,
             } => {
+                observe::emit(
+                    &mut calls.observer,
+                    id,
+                    Observation::ReplyReceived {
+                        request_id,
+                        outcome: outcome.kind(),
+                    },
+                );
                 if let Some(waiter) = calls.waiting.remove(&request_id) {
                     // The caller may have given up meanwhile.
                     let _ = waiter.send(outcome.into());
                 }
             }
-            Event::Stale => {}
-            Event::Request { one_way: true, .. } if full => return Err(RuntimeError::Busy),
-            Event::Request {
-                protocol, request, ..
-            } if full => {
-                let mut refusal = Vec::new();
-                self.shared.envelope.encode_reply(
-                    protocol.unwrap_or_default(),
-                    request.request_id,
-                    &Outcome::Fault,
-                    &mut refusal,
-                );
-                self.refusals += refusal.len();
-                self.outbox.push_back(Outgoing::Refusal(refusal));
+            Event::Stale => {
+                observe::emit(&mut calls.observer, id, Observation::StaleReply);
             }
             Event::Request {
                 protocol,
                 request,
                 one_way,
             } => {
-                // By number, or, when the envelope names only the call, the
-                // protocol that has a call by that name.
-                let numbers = match protocol {
-                    Some(number) => usize::from(number)..usize::from(number) + 1,
-                    None => 0..self.providers.len(),
+                let request_id = request.request_id;
+                // One over the limit is looked up only to say what it was for.
+                let found = if full && !O::EVENTS {
+                    None
+                } else {
+                    find(&self.providers, protocol, request.call)
                 };
-                let found = numbers.into_iter().find_map(|number| {
-                    let provider = self.providers.get(number)?.as_ref()?;
-                    let index = call_index(request.call, provider.calls())?;
-                    Some((
-                        ProtocolNumber::try_from(number).ok()?,
-                        Arc::clone(provider),
-                        index,
-                    ))
-                });
+                if O::EVENTS {
+                    let call = match (&found, request.call) {
+                        (Some((.., index)), _) => Some(*index),
+                        (None, RequestCall::Id(id)) => Some(id),
+                        (None, RequestCall::Name(_)) => None,
+                    };
+                    let requested = Observation::RequestReceived {
+                        request_id,
+                        protocol: found.as_ref().map(|(number, ..)| *number).or(protocol),
+                        call,
+                    };
+                    observe::emit(&mut calls.observer, id, requested);
+                }
+
+                if full && one_way {
+                    let error = RuntimeError::Busy;
+                    observe::emit(&mut calls.observer, id, Observation::CutOff { error });
+                    return Err(error);
+                }
+                if full {
+                    observe::emit(
+                        &mut calls.observer,
+                        id,
+                        Observation::Recovered {
+                            request_id,
+                            recovery: Recovery::TooManyUnanswered,
+                        },
+                    );
+                    observe::emit(
+                        &mut calls.observer,
+                        id,
+                        Observation::Handled {
+                            request_id,
+                            outcome: OutcomeKind::Fault,
+                        },
+                    );
+                    let mut refusal = Vec::new();
+                    self.shared.envelope.encode_reply(
+                        protocol.unwrap_or_default(),
+                        request_id,
+                        &Outcome::Fault,
+                        &mut refusal,
+                    );
+                    self.refusals += refusal.len();
+                    self.outbox.push_back(Outgoing::Refusal(refusal));
+                    return Ok(());
+                }
+
                 self.unanswered.frames += 1;
                 self.unanswered.bytes += request.params.len();
                 self.queue.push_back(Incoming {
@@ -424,7 +564,7 @@ where
                         .map(|(number, ..)| *number)
                         .or(protocol)
                         .unwrap_or_default(),
-                    request_id: request.request_id,
+                    request_id,
                     one_way,
                     target: found.map(|(_, provider, index)| (provider, index)),
                     params: request.params.to_vec(),
@@ -451,7 +591,7 @@ where
         started
     }
 
-    fn serve(&self, incoming: Incoming<W, F>) -> BoxFuture<'static, Served> {
+    fn serve(&self, incoming: Incoming<W, F, O>) -> BoxFuture<'static, Served> {
         let shared = Arc::clone(&self.shared);
         let len = incoming.params.len();
         Box::pin(async move {
@@ -469,6 +609,8 @@ where
             let frame = self.outbox.pop_front().unwrap();
             self.settle(&frame);
             let (Outgoing::Own(frame) | Outgoing::Reply(frame) | Outgoing::Refusal(frame)) = frame;
+            self.shared
+                .observe(observe::frame::<O>(Direction::Sent, &frame));
             Pin::new(&mut self.transport).start_send(frame)?;
             self.unflushed = true;
         }
@@ -483,12 +625,17 @@ where
 }
 
 /// Run `incoming`'s handler, and frame its reply, if it has one.
-async fn answer<W, F>(shared: Arc<Shared<W, F>>, incoming: Incoming<W, F>) -> Option<Vec<u8>>
+async fn answer<W, F, O>(
+    shared: Arc<Shared<W, F, O>>,
+    incoming: Incoming<W, F, O>,
+) -> Option<Vec<u8>>
 where
     W: WireFormat + Send + Sync + 'static,
     F: ConnectionEnvelope + Send + Sync + 'static,
+    O: Observer + Send + 'static,
 {
-    let answer = match incoming.target {
+    let request_id = incoming.request_id;
+    let (answer, recovery) = match incoming.target {
         Some((provider, index)) => {
             let peer = AsyncHandle {
                 shared: Arc::clone(&shared),
@@ -496,16 +643,38 @@ where
                 owns: false,
             };
             // A panic fails this call, not the connection. As `panics::catch`.
-            AssertUnwindSafe(provider.dispatch(Kind::Id(index), incoming.params, peer))
-                .catch_unwind()
-                .await
-                .unwrap_or(Err(RuntimeError::Provider))
-                .unwrap_or_else(|_| Answer::fault())
+            let dispatched =
+                AssertUnwindSafe(provider.dispatch(Kind::Id(index), incoming.params, peer))
+                    .catch_unwind()
+                    .await;
+            match dispatched {
+                Ok(Ok(answer)) => {
+                    let refused = answer.error().map(Recovery::ParamsRefused);
+                    (answer, refused)
+                }
+                Ok(Err(error)) => (Answer::fault(), Some(observe::failure(Some(error)))),
+                Err(_) => (Answer::fault(), Some(observe::failure(None))),
+            }
         }
         // A protocol or call this side doesn't have: the caller
         // hears a fault.
-        None => Answer::fault(),
+        None => (Answer::fault(), Some(Recovery::UnknownCall)),
     };
+    if let Some(recovery) = recovery {
+        shared.observe(Observation::Recovered {
+            request_id,
+            recovery,
+        });
+    }
+    shared.observe(Observation::Handled {
+        request_id,
+        outcome: if incoming.one_way {
+            OutcomeKind::None
+        } else {
+            answer.outcome()
+        },
+    });
+
     if incoming.one_way {
         return None;
     }
@@ -513,16 +682,17 @@ where
     let mut frame = Vec::new();
     shared
         .envelope
-        .encode_reply(incoming.protocol, incoming.request_id, &outcome, &mut frame);
+        .encode_reply(incoming.protocol, request_id, &outcome, &mut frame);
     if frame.len() > shared.max_frame() {
         // Too large to send: the caller hears a fault, not silence.
+        shared.observe(Observation::Recovered {
+            request_id,
+            recovery: Recovery::ReplyTooLarge { len: frame.len() },
+        });
         frame.clear();
-        shared.envelope.encode_reply(
-            incoming.protocol,
-            incoming.request_id,
-            &Outcome::Fault,
-            &mut frame,
-        );
+        shared
+            .envelope
+            .encode_reply(incoming.protocol, request_id, &Outcome::Fault, &mut frame);
     }
     Some(frame)
 }

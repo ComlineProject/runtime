@@ -90,6 +90,9 @@ future, not as spawned tasks.
   it are refused with a fault, and this side's own frames that aren't sent
   yet ([`set_max_unsent`](AsyncConnection::set_max_unsent)), past which a
   call is [`RuntimeError::Busy`](crate::contract::RuntimeError::Busy).
+- **Observed** by an [`Observer`](crate::observe::Observer) when the builder is
+  given [one](AsyncConnectionBuilder::observer): the handshake, every frame and
+  call, and what the driver recovers from.
 
 [`Stream`]: futures_util::Stream
 [`Sink`]: futures_util::Sink

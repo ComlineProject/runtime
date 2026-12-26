@@ -120,7 +120,8 @@ pub struct ClientBuilder<T, W, F = Call1Envelope, O = ()> {
 }
 
 impl<T: Transport, W: WireFormat, F: Envelope, O: Observer> ClientBuilder<T, W, F, O> {
-    /// Watch the client with `observer`, in place of one set before.
+    /// Watch the client with `observer`, its handshake included, in place of
+    /// one set before.
     ///
     /// The client owns it ([`Client::observer`]), and a handshake that fails
     /// leaves no client: pass `&mut observer` to keep it either way.
@@ -145,17 +146,24 @@ impl<T: Transport, W: WireFormat, F: Envelope, O: Observer> ClientBuilder<T, W, 
         ir_hash: u64,
     ) -> Result<Client<T, W, F, O>, RuntimeError> {
         let local = Facts::new(ir_hash, self.format.name(), self.envelope.name());
-        handshake::initiate(handshake, &mut self.transport, &local)?;
-        Ok(self.build())
+        let id = next_connection_id();
+        handshake::initiate(
+            handshake,
+            &mut self.transport,
+            &local,
+            &mut self.observer,
+            id,
+        )?;
+        Ok(self.build(id))
     }
 
     /// The client **without a handshake**, as
     /// [`new_unverified`](Client::new_unverified).
     pub fn unverified(self) -> Client<T, W, F, O> {
-        self.build()
+        self.build(next_connection_id())
     }
 
-    fn build(self) -> Client<T, W, F, O> {
+    fn build(self, id: ConnectionId) -> Client<T, W, F, O> {
         Client {
             transport: self.transport,
             format: self.format,
@@ -164,7 +172,7 @@ impl<T: Transport, W: WireFormat, F: Envelope, O: Observer> ClientBuilder<T, W, 
             strays: false,
             request: Vec::new(),
             response: Vec::new(),
-            id: next_connection_id(),
+            id,
             observer: self.observer,
         }
     }
