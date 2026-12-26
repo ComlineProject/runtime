@@ -512,23 +512,32 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer> Link<T, W,
 
     /// Read frames, serving the peer's requests, until the reply to
     /// `request_id` is in `self.recv`.
+    ///
+    /// The time is checked here before each read, not only by the read:
+    /// serving a request takes time too, and a read that finds a frame
+    /// waiting doesn't time out.
     fn wait(
         &mut self,
         providers: &Providers<T, W, F, O>,
         request_id: u64,
         timeout: Option<Duration>,
     ) -> Result<(), RuntimeError> {
+        // `None` for a timeout too long to count to, too.
         #[cfg(feature = "std")]
-        let deadline = timeout.map(|t| std::time::Instant::now() + t);
+        let deadline = timeout.and_then(|t| std::time::Instant::now().checked_add(t));
         loop {
             let received = match timeout {
                 None => self.transport.recv(&mut self.recv).map(|()| true),
-                Some(_timeout) => {
+                Some(left) => {
                     #[cfg(feature = "std")]
-                    let _timeout = deadline
-                        .unwrap()
-                        .saturating_duration_since(std::time::Instant::now());
-                    self.transport.recv_timeout(&mut self.recv, _timeout)
+                    let left = deadline.map_or(left, |deadline| {
+                        deadline.saturating_duration_since(std::time::Instant::now())
+                    });
+                    if left.is_zero() {
+                        Ok(false)
+                    } else {
+                        self.transport.recv_timeout(&mut self.recv, left)
+                    }
                 }
             };
             match received {
