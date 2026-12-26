@@ -116,9 +116,13 @@ fn two_large_calls_at_once_end() {
         })
     });
     let ended = ends.map(|end| end.join().unwrap());
-    // Whichever times out first closes the stream under the other.
-    assert!(ended.contains(&Err(RuntimeError::Timeout)), "{ended:?}");
-    assert!(ended.iter().all(Result::is_err), "{ended:?}");
+    // Windows may take both frames whole. Then neither end waits to send, and
+    // the calls can succeed: that they ended is all there is to check.
+    if !cfg!(windows) {
+        // Whichever times out first closes the stream under the other.
+        assert!(ended.contains(&Err(RuntimeError::Timeout)), "{ended:?}");
+        assert!(ended.iter().all(Result::is_err), "{ended:?}");
+    }
 }
 
 #[test]
