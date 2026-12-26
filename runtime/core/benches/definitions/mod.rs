@@ -4,8 +4,9 @@
 
 //! The shared benchmark definitions (`runtime/conformance/spec/benches/`), in Rust.
 //!
-//! The format shapes are declared as generated Rust declares types, with plain
-//! `serde` derives, and each function builds the value its shape in
+//! The format shapes are declared as generated Rust declares types, with
+//! `serde` derives and the runtime's adapters where generated code uses them,
+//! and each function builds the value its shape in
 //! `formats.json` holds: the benches measure what generated code runs, so
 //! they encode and decode these types, not the conformance crate's `Value`.
 //! The constants are the envelope, handshake and connection definitions.
@@ -270,6 +271,26 @@ pub fn large_array() -> Vec<Sample> {
             weight: (31 * i % 65536) as u16,
         })
         .collect()
+}
+
+/// `byte-array`: a `u8[]` through the adapters generated code gives it, as the
+/// wrapper around a function's returned `u8[]` has them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ByteArray(
+    #[serde(
+        deserialize_with = "comline_runtime::bounds::decode::bytes",
+        serialize_with = "comline_runtime::bounds::encode::bytes"
+    )]
+    pub Vec<u8>,
+);
+
+/// The number of bytes in `byte-array`.
+pub const BYTE_ARRAY_LEN: usize = 65536;
+
+/// `byte-array`: byte `i` is `31i mod 256`.
+pub fn byte_array() -> ByteArray {
+    ByteArray((0..BYTE_ARRAY_LEN).map(|i| (31 * i % 256) as u8).collect())
 }
 
 /// `enum-heavy`.

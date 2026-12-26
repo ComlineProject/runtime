@@ -4,6 +4,13 @@ What each version of the Comline specification ([`VERSION`](VERSION))
 changes, newest first. While Comline is in its early days (0.x), a minor
 version may change anything; see [the spec](README.md#the-spec).
 
+## 0.25
+
+Benchmarks: a new format shape, `byte-array`, is 64 KiB in one `u8[]`, so a
+runtime that encodes or decodes bytes one at a time shows it (runtime#215). No
+vector changes. A runtime that reports benchmarks gains
+`format/<encode|decode>/byte-array/<format>`.
+
 ## 0.24
 
 `jsonrpc@1` refuses frames JSON-RPC 2.0 doesn't allow, which a payload that
