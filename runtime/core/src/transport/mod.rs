@@ -48,6 +48,23 @@ pub trait Transport {
     /// Send one frame.
     fn send(&mut self, frame: &[u8]) -> Result<(), RuntimeError>;
 
+    /// Send one frame, taking at most `timeout`: past it,
+    /// [`RuntimeError::Timeout`]. A peer that doesn't read makes a send wait
+    /// once the medium's buffers are full.
+    ///
+    /// A frame that was sent in part can't be taken back, and a byte stream
+    /// is out of step past it. So the transport then closes, and later calls
+    /// return [`RuntimeError::Transport`] with
+    /// [`TransportCause::Shut`](crate::contract::TransportCause::Shut). With
+    /// nothing sent, it keeps working.
+    ///
+    /// The default ignores `timeout` and is [`send`](Self::send), as fits a
+    /// transport whose sends never wait, or one with no clock.
+    fn send_timeout(&mut self, frame: &[u8], timeout: Duration) -> Result<(), RuntimeError> {
+        let _ = timeout;
+        self.send(frame)
+    }
+
     /// Receive the next frame into `buf` (the caller clears and reuses it).
     /// [`RuntimeError::closed`] once the peer is gone: what a serve loop
     /// stops on ([`RuntimeError::is_closed`]). Another
@@ -58,7 +75,8 @@ pub trait Transport {
     /// frame was read into `buf`; `Ok(false)` — the timeout elapsed first.
     /// A timeout part-way through a frame keeps what was read, so the next
     /// receive resumes it: the stream stays in step, and the connection
-    /// survives a timed-out call.
+    /// survives a timed-out call. A zero `timeout` takes a frame that has
+    /// arrived already; it isn't an error.
     ///
     /// The default **blocks**, ignoring `timeout` — a transport with no clock
     /// still works, it just can't honour a per-call deadline. `std` transports
@@ -110,6 +128,7 @@ mod asynchronous;
 mod in_memory;
 #[cfg(feature = "std")]
 mod tcp;
+mod time_limit;
 /// Tokio's TCP as an [`AsyncTransport`], and its clock as a [`Timer`](crate::connection::Timer).
 #[cfg(feature = "tokio")]
 pub mod tokio;
@@ -120,3 +139,4 @@ pub use asynchronous::{async_duplex, AsyncInMemory, AsyncTransport};
 pub use in_memory::{duplex, InMemory};
 #[cfg(feature = "std")]
 pub use tcp::Tcp;
+pub(crate) use time_limit::TimeLimit;

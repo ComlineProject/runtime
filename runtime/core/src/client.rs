@@ -23,7 +23,7 @@ use crate::contract::{
 };
 use crate::handshake::{self, Facts, Handshake, Handshake1};
 use crate::observe::{self, Direction, Observation, Observer};
-use crate::transport::Transport;
+use crate::transport::{TimeLimit, Transport};
 
 /// A calling endpoint bound to one transport. Generic over the [`Envelope`];
 /// defaults to the `comline.call` envelope.
@@ -205,10 +205,14 @@ impl<T: Transport, W: WireFormat, F: Envelope, O: Observer> Client<T, W, F, O> {
         self.request_response(call.into(), params, None)
     }
 
-    /// [`call`](Self::call), but give up after `timeout` waiting for the
-    /// response — `Err(RuntimeError::Timeout)`. What a generated stub emits for
-    /// a `@timeout_ms` function annotation. Honoured only by transports that
-    /// override [`Transport::recv_timeout`] (the `std` ones do); others block.
+    /// [`call`](Self::call), but give up after `timeout` in all, sending the
+    /// request and waiting for the response — `Err(RuntimeError::Timeout)`.
+    /// What a generated stub emits for a `@timeout_ms` function annotation.
+    /// Honoured only by transports that override [`Transport::send_timeout`]
+    /// and [`Transport::recv_timeout`] (the `std` ones do); others block.
+    ///
+    /// A request sent only in part closes the transport
+    /// ([`Transport::send_timeout`]): the next call then says so.
     pub fn call_with_timeout<C, P>(
         &mut self,
         call: C,
@@ -231,13 +235,14 @@ impl<T: Transport, W: WireFormat, F: Envelope, O: Observer> Client<T, W, F, O> {
     where
         P: Serialize + ?Sized,
     {
+        let limit = TimeLimit::start(timeout);
         let request_id = self.frame_call(call, params, false)?;
-        self.send(request_id)?;
+        self.send(request_id, limit.left())?;
 
         self.response.clear();
-        let received = match timeout {
+        let received = match limit.left() {
             None => self.transport.recv(&mut self.response).map(|()| true),
-            Some(d) => self.transport.recv_timeout(&mut self.response, d),
+            Some(left) => self.transport.recv_timeout(&mut self.response, left),
         };
         match received {
             Ok(true) => observe::emit(
@@ -298,7 +303,7 @@ impl<T: Transport, W: WireFormat, F: Envelope, O: Observer> Client<T, W, F, O> {
         P: Serialize + ?Sized,
     {
         let request_id = self.frame_call(call.into(), params, true)?;
-        self.send(request_id)
+        self.send(request_id, None)
     }
 
     /// Frame a call into `self.request` and return its request id. One over
@@ -339,9 +344,13 @@ impl<T: Transport, W: WireFormat, F: Envelope, O: Observer> Client<T, W, F, O> {
         Ok(request_id)
     }
 
-    /// Send the call framed as `request_id`.
-    fn send(&mut self, request_id: u64) -> Result<(), RuntimeError> {
-        if let Err(error) = self.transport.send(&self.request) {
+    /// Send the call framed as `request_id`, within `left`.
+    fn send(&mut self, request_id: u64, left: Option<Duration>) -> Result<(), RuntimeError> {
+        let sent = match left {
+            None => self.transport.send(&self.request),
+            Some(left) => self.transport.send_timeout(&self.request, left),
+        };
+        if let Err(error) = sent {
             let error = self.transport_failed(error);
             return Err(self.call_failed(Some(request_id), error));
         }
