@@ -4,9 +4,11 @@ use std::time::Duration;
 
 use futures_util::future::{select, Either};
 
+use crate::connection::extensions::next_connection_id;
 use crate::contract::{Call2Envelope, ConnectionEnvelope, RuntimeError, WireFormat};
 use crate::handshake::v2::Negotiated;
-use crate::handshake::{AsyncHandshake, Facts};
+use crate::handshake::{self, AsyncHandshake, Facts, WatchedAsync};
+use crate::observe::Observer;
 use crate::transport::AsyncTransport;
 
 use super::{AsyncConnection, Backlog, BoxFuture, ConnectionOptions, Timer};
@@ -30,10 +32,11 @@ use super::{AsyncConnection, Backlog, BoxFuture, ConnectionOptions, Timer};
 /// timer and the limits carry over to the connection.
 /// [`options`](Self::options) sets everything at once, from a
 /// [`ConnectionOptions`].
-pub struct AsyncConnectionBuilder<T, W, F = Call2Envelope> {
+pub struct AsyncConnectionBuilder<T, W, F = Call2Envelope, O = ()> {
     transport: T,
     format: W,
     envelope: F,
+    observer: O,
     options: ConnectionOptions,
 }
 
@@ -44,23 +47,46 @@ where
     F: ConnectionEnvelope + Send + Sync + 'static,
 {
     /// Set a connection over `transport` up before its handshake runs: its
-    /// clock, the handshake's deadline, its limits.
+    /// clock, the handshake's deadline, its limits, what observes it.
     pub fn builder(transport: T, format: W, envelope: F) -> AsyncConnectionBuilder<T, W, F> {
         AsyncConnectionBuilder {
             transport,
             format,
             envelope,
+            observer: (),
             options: ConnectionOptions::new(),
         }
     }
 }
 
-impl<T, W, F> AsyncConnectionBuilder<T, W, F>
+impl<T, W, F, O> AsyncConnectionBuilder<T, W, F, O>
 where
     T: AsyncTransport,
     W: WireFormat + Send + Sync + 'static,
     F: ConnectionEnvelope + Send + Sync + 'static,
+    O: Observer + Send + 'static,
 {
+    /// Watch the connection with `observer`, its handshake included, in place
+    /// of one set before. It's called under the connection's lock: see
+    /// [`observe`](crate::observe).
+    ///
+    /// The connection owns it, and its handles reach it
+    /// ([`AsyncHandle::with_observer`](super::AsyncHandle::with_observer)). A
+    /// handshake that fails leaves neither: pass an `Arc<Mutex<_>>` of one to
+    /// keep it either way.
+    pub fn observer<P: Observer + Send + 'static>(
+        self,
+        observer: P,
+    ) -> AsyncConnectionBuilder<T, W, F, P> {
+        AsyncConnectionBuilder {
+            transport: self.transport,
+            format: self.format,
+            envelope: self.envelope,
+            observer,
+            options: self.options,
+        }
+    }
+
     /// Everything [`options`](ConnectionOptions) sets, in place of what
     /// was set before.
     pub fn options(mut self, options: ConnectionOptions) -> Self {
@@ -108,33 +134,47 @@ where
     /// Dial with `handshake` ([`AsyncHandshake::initiate`]), within the
     /// deadline.
     pub async fn connect<H: AsyncHandshake>(
-        mut self,
+        self,
         handshake: &mut H,
         ir_hash: u64,
-    ) -> Result<AsyncConnection<T, W, F>, RuntimeError> {
+    ) -> Result<AsyncConnection<T, W, F, O>, RuntimeError> {
         let deadline = self.deadline();
-        let local = Facts::new(ir_hash, self.format.name(), self.envelope.name());
-        within(deadline, handshake.initiate(&mut self.transport, &local)).await?;
-        Ok(self.build(handshake.agreed().cloned()))
+        let mut opening = self.open();
+        let local = Facts::new(ir_hash, opening.format.name(), opening.envelope.name());
+        handshake::started(
+            &mut opening.watched.observer,
+            opening.watched.id,
+            handshake.name(),
+            &local,
+        );
+        let ran = within(deadline, handshake.initiate(&mut opening.watched, &local)).await;
+        opening.finish(ran, handshake.agreed())
     }
 
     /// Answer with `handshake` ([`AsyncHandshake::respond`]), within the
     /// deadline.
     pub async fn accept<H: AsyncHandshake>(
-        mut self,
+        self,
         handshake: &mut H,
         ir_hash: u64,
-    ) -> Result<AsyncConnection<T, W, F>, RuntimeError> {
+    ) -> Result<AsyncConnection<T, W, F, O>, RuntimeError> {
         let deadline = self.deadline();
-        let local = Facts::new(ir_hash, self.format.name(), self.envelope.name());
-        within(deadline, handshake.respond(&mut self.transport, &local)).await?;
-        Ok(self.build(handshake.agreed().cloned()))
+        let mut opening = self.open();
+        let local = Facts::new(ir_hash, opening.format.name(), opening.envelope.name());
+        handshake::started(
+            &mut opening.watched.observer,
+            opening.watched.id,
+            handshake.name(),
+            &local,
+        );
+        let ran = within(deadline, handshake.respond(&mut opening.watched, &local)).await;
+        opening.finish(ran, handshake.agreed())
     }
 
     /// The connection **without a handshake**, as
     /// [`with_envelope_unverified`](AsyncConnection::with_envelope_unverified).
-    pub fn unverified(self) -> AsyncConnection<T, W, F> {
-        self.build(None)
+    pub fn unverified(self) -> AsyncConnection<T, W, F, O> {
+        self.open().build(None)
     }
 
     /// The handshake's deadline, when there's a clock to count it on.
@@ -145,10 +185,55 @@ where
         }
     }
 
-    fn build(self, agreed: Option<Negotiated>) -> AsyncConnection<T, W, F> {
+    /// Give the connection its id, which its handshake is observed under.
+    fn open(self) -> Opening<T, W, F, O> {
+        Opening {
+            watched: WatchedAsync {
+                inner: self.transport,
+                observer: self.observer,
+                id: next_connection_id(),
+            },
+            format: self.format,
+            envelope: self.envelope,
+            options: self.options,
+        }
+    }
+}
+
+/// A connection while its handshake runs, over a transport its observer sees
+/// the frames of.
+struct Opening<T, W, F, O> {
+    watched: WatchedAsync<T, O>,
+    format: W,
+    envelope: F,
+    options: ConnectionOptions,
+}
+
+impl<T, W, F, O> Opening<T, W, F, O>
+where
+    T: AsyncTransport,
+    W: WireFormat + Send + Sync + 'static,
+    F: ConnectionEnvelope + Send + Sync + 'static,
+    O: Observer + Send + 'static,
+{
+    /// The connection, unless its handshake, which `ran`, failed.
+    fn finish(
+        mut self,
+        ran: Result<(), RuntimeError>,
+        agreed: Option<&Negotiated>,
+    ) -> Result<AsyncConnection<T, W, F, O>, RuntimeError> {
+        handshake::ended(&mut self.watched.observer, self.watched.id, ran, agreed)?;
+        Ok(self.build(agreed.cloned()))
+    }
+
+    fn build(self, agreed: Option<Negotiated>) -> AsyncConnection<T, W, F, O> {
+        let WatchedAsync {
+            inner,
+            observer,
+            id,
+        } = self.watched;
         let mut conn =
-            AsyncConnection::with_envelope_unverified(self.transport, self.format, self.envelope);
-        conn.agreed = agreed;
+            AsyncConnection::open(inner, self.format, self.envelope, observer, id, agreed);
         if let Some(timer) = self.options.timer {
             conn.set_timer(timer);
         }

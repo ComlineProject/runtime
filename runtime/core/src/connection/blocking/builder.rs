@@ -2,7 +2,7 @@ use alloc::vec::Vec;
 
 use crate::connection::extensions::{next_connection_id, Extensions};
 use crate::connection::state::State;
-use crate::contract::{Call2Envelope, ConnectionEnvelope, RuntimeError, WireFormat};
+use crate::contract::{Call2Envelope, ConnectionEnvelope, ConnectionId, RuntimeError, WireFormat};
 use crate::handshake::v2::Negotiated;
 use crate::handshake::{self, Facts, Handshake};
 use crate::observe::Observer;
@@ -46,7 +46,8 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Connection<T, W, F> {
 impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer>
     ConnectionBuilder<T, W, F, O>
 {
-    /// Watch the connection with `observer`, in place of one set before.
+    /// Watch the connection with `observer`, its handshake included, in place
+    /// of one set before.
     ///
     /// The connection owns it ([`Connection::observer`]), and a handshake
     /// that fails leaves no connection: pass `&mut observer` to keep it
@@ -77,8 +78,15 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer>
         ir_hash: u64,
     ) -> Result<Connection<T, W, F, O>, RuntimeError> {
         let local = Facts::new(ir_hash, self.format.name(), self.envelope.name());
-        handshake::initiate(handshake, &mut self.transport, &local)?;
-        Ok(self.build(handshake.agreed().cloned()))
+        let id = next_connection_id();
+        handshake::initiate(
+            handshake,
+            &mut self.transport,
+            &local,
+            &mut self.observer,
+            id,
+        )?;
+        Ok(self.build(id, handshake.agreed().cloned()))
     }
 
     /// Answer with `handshake` ([`Handshake::respond`]), within the
@@ -90,24 +98,31 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer>
         ir_hash: u64,
     ) -> Result<Connection<T, W, F, O>, RuntimeError> {
         let local = Facts::new(ir_hash, self.format.name(), self.envelope.name());
-        handshake::respond(handshake, &mut self.transport, &local)?;
-        Ok(self.build(handshake.agreed().cloned()))
+        let id = next_connection_id();
+        handshake::respond(
+            handshake,
+            &mut self.transport,
+            &local,
+            &mut self.observer,
+            id,
+        )?;
+        Ok(self.build(id, handshake.agreed().cloned()))
     }
 
     /// The connection **without a handshake**: a mismatch then surfaces
     /// later, as a decode or envelope error.
     pub fn unverified(self) -> Connection<T, W, F, O> {
-        self.build(None)
+        self.build(next_connection_id(), None)
     }
 
-    fn build(self, agreed: Option<Negotiated>) -> Connection<T, W, F, O> {
+    fn build(self, id: ConnectionId, agreed: Option<Negotiated>) -> Connection<T, W, F, O> {
         Connection {
             link: Link {
                 transport: self.transport,
                 format: self.format,
                 envelope: self.envelope,
                 state: State::default(),
-                id: next_connection_id(),
+                id,
                 extensions: Extensions::default(),
                 send: Vec::new(),
                 recv: Vec::new(),

@@ -4,10 +4,11 @@
 //! frames sent and received, calls made and answered, requests served, and
 //! the failures the drivers otherwise recover from silently. It can't change
 //! what happens. It's a generic parameter on [`Connection`], [`Server`] and
-//! [`Client`], `()` by default, which observes nothing: every hook sits behind
-//! [`Observer::EVENTS`], so a driver without an observer compiles to what it
-//! did without hooks. [`Connection::builder`], [`Client::builder`] and
-//! [`Server::observed`] set one.
+//! [`Client`], and on [`AsyncConnection`], `()` by default, which observes
+//! nothing: every hook sits behind [`Observer::EVENTS`], so a driver without an
+//! observer compiles to what it did without hooks. [`Connection::builder`],
+//! [`Client::builder`], [`Server::observed`] and [`AsyncConnection::builder`]
+//! set one, before the handshake, which is observed too.
 //!
 //! **No clock.** The runtime never reads the time for an observer.
 //! Observations arrive in the order things happen, and the observer
@@ -24,7 +25,15 @@
 //! **Payloads only on request.** Frame bytes reach only an observer that
 //! sets [`Observer::PAYLOAD`]; any other is never handed them.
 //!
+//! **On an [`AsyncConnection`], under its lock.** Its handles and its driver
+//! run on any thread, so an observation is made holding the lock on the
+//! connection's calls: they arrive one at a time, in the order things
+//! happened. An observer there is short, since the connection's other callers
+//! wait for it, and never calls the connection, which would wait for itself.
+//!
 //! [`Connection`]: crate::connection::Connection
+//! [`AsyncConnection`]: crate::connection::AsyncConnection
+//! [`AsyncConnection::builder`]: crate::connection::AsyncConnection::builder
 //! [`Server`]: crate::serve::Server
 //! [`Client`]: crate::client::Client
 //! [`Connection::builder`]: crate::connection::Connection::builder
@@ -32,6 +41,8 @@
 //! [`Server::observed`]: crate::serve::Server::observed
 
 use crate::contract::{ConnectionId, OutcomeKind, ProtocolNumber, Reply, RuntimeError};
+use crate::handshake::per_protocol::Negotiated;
+use crate::handshake::Facts;
 
 /// What watches a connection. See the [module docs](self).
 pub trait Observer {
@@ -64,6 +75,21 @@ impl<O: Observer> Observer for &mut O {
     }
 }
 
+/// An observer shared: one for several connections, or one the caller still
+/// has when an async handshake is refused, which leaves no connection to read
+/// it from. Each observation takes the lock.
+#[cfg(feature = "std")]
+impl<O: Observer> Observer for std::sync::Arc<std::sync::Mutex<O>> {
+    const EVENTS: bool = O::EVENTS;
+    const PAYLOAD: bool = O::PAYLOAD;
+
+    fn observe(&mut self, connection: ConnectionId, observation: &Observation<'_>) {
+        self.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .observe(connection, observation);
+    }
+}
+
 /// Which way a frame went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
@@ -76,8 +102,27 @@ pub enum Direction {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Observation<'a> {
+    /// The connection's handshake starts: `name` is the handshake's, and
+    /// `local` what this side brings to it. Its frames follow as
+    /// [`Frame`](Self::Frame)s, then [`HandshakeDone`](Self::HandshakeDone) or
+    /// [`HandshakeFailed`](Self::HandshakeFailed). A connection opened without
+    /// one has none of these.
+    HandshakeStarted { name: &'a str, local: &'a Facts<'a> },
+
+    /// The handshake succeeded. `agreed` is what came of each protocol, its
+    /// number and why it was refused if it was, from a handshake that
+    /// negotiates protocol by protocol; `None` from any other.
+    HandshakeDone { agreed: Option<&'a Negotiated> },
+
+    /// The handshake failed: either side refused, the transport failed, or its
+    /// deadline passed ([`RuntimeError::Timeout`]). There is no connection.
+    HandshakeFailed { error: RuntimeError },
+
     /// A whole frame crossed the transport. `bytes` is the frame only for
     /// an observer with [`PAYLOAD`](Observer::PAYLOAD), `None` otherwise.
+    ///
+    /// An async driver observes a frame as sent when it hands it to the
+    /// transport, which may write it later.
     Frame {
         direction: Direction,
         len: usize,
@@ -86,7 +131,8 @@ pub enum Observation<'a> {
 
     /// The transport failed. `os_error` is the operating system's error
     /// number behind it, when the transport has one
-    /// ([`Transport::os_error`](crate::transport::Transport::os_error)).
+    /// ([`Transport::os_error`](crate::transport::Transport::os_error)); an
+    /// async transport has no way to say it.
     TransportFailed {
         error: RuntimeError,
         os_error: Option<i32>,
@@ -99,7 +145,8 @@ pub enum Observation<'a> {
     /// or [`CallFailed`](Self::CallFailed) after it ends it.
     Encoding,
 
-    /// A call was framed and is about to be sent: `len` is its frame's.
+    /// A call was framed and is about to be sent, or on an async connection
+    /// queued: `len` is its frame's.
     /// `protocol` is `None` on a driver whose envelope names none
     /// ([`Client`](crate::client::Client)).
     CallSent {
@@ -123,6 +170,12 @@ pub enum Observation<'a> {
         request_id: Option<u64>,
         error: RuntimeError,
     },
+
+    /// Nobody waits for the reply to `request_id` any more: the call's future
+    /// was dropped, as an executor's own timeout does. The reply, if it still
+    /// comes, is a [`StaleReply`](Self::StaleReply). Only an async connection's
+    /// calls end so.
+    CallAbandoned { request_id: u64 },
 
     /// The peer's request arrived, for `call` of `protocol`, provided here or
     /// not ([`Recovery::UnknownCall`] follows if not). `protocol` is `None` on
@@ -152,6 +205,12 @@ pub enum Observation<'a> {
     /// A frame that couldn't be read: not the envelope's, or the peer
     /// saying it couldn't read this side's ([`RuntimeError::PeerRefused`]).
     FrameRefused { error: RuntimeError },
+
+    /// This side ended the connection over what the peer did, with `error`:
+    /// [`RuntimeError::Busy`] when it went too far past the limit on its
+    /// unanswered requests
+    /// ([`AsyncConnection::set_max_unanswered`](crate::connection::AsyncConnection::set_max_unanswered)).
+    CutOff { error: RuntimeError },
 }
 
 /// How a driver recovered, in an [`Observation::Recovered`].
@@ -187,6 +246,12 @@ pub enum Recovery {
     /// its handler didn't run. The caller hears a fault, or nothing if its
     /// frame said the call was one-way.
     NestedTooDeep,
+
+    /// The request arrived while as many as an async connection allows, or as
+    /// many bytes of them, weren't answered yet
+    /// ([`AsyncConnection::set_max_unanswered`](crate::connection::AsyncConnection::set_max_unanswered)):
+    /// its handler didn't run. The caller hears a fault.
+    TooManyUnanswered,
 }
 
 /// Counts what happens on the connections it observes: bytes and frames
@@ -194,6 +259,10 @@ pub enum Recovery {
 /// keeps only numbers.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Counter {
+    /// Handshakes that failed, whoever refused. Their frames are counted below,
+    /// as those of the ones that succeeded are.
+    pub handshakes_failed: u64,
+
     pub frames_sent: u64,
     pub frames_received: u64,
     pub bytes_sent: u64,
@@ -205,7 +274,7 @@ pub struct Counter {
     /// Replies to them received.
     pub replies: u64,
 
-    /// Calls that ended without a reply.
+    /// Calls that ended without a reply, abandoned ones included.
     pub calls_failed: u64,
 
     /// Requests from the peer.
@@ -213,10 +282,10 @@ pub struct Counter {
 
     /// Failures recovered from: refused params, handlers that failed or
     /// panicked, unknown calls, replies too large to send, requests nested too
-    /// deep.
+    /// deep or over the limit on unanswered ones.
     pub recovered: u64,
 
-    /// Frames that couldn't be read, and stale replies dropped.
+    /// Frames that couldn't be read, stale replies dropped, and peers cut off.
     pub refused: u64,
     pub transport_failures: u64,
 }
@@ -242,12 +311,21 @@ impl Observer for Counter {
             }
             Observation::CallSent { .. } => self.calls += 1,
             Observation::ReplyReceived { .. } => self.replies += 1,
-            Observation::CallFailed { .. } => self.calls_failed += 1,
+            Observation::CallFailed { .. } | Observation::CallAbandoned { .. } => {
+                self.calls_failed += 1
+            }
             Observation::RequestReceived { .. } => self.requests += 1,
             Observation::Recovered { .. } => self.recovered += 1,
-            Observation::StaleReply | Observation::FrameRefused { .. } => self.refused += 1,
+            Observation::StaleReply
+            | Observation::FrameRefused { .. }
+            | Observation::CutOff { .. } => self.refused += 1,
             Observation::TransportFailed { .. } => self.transport_failures += 1,
-            Observation::Closed | Observation::Encoding | Observation::Handled { .. } => {}
+            Observation::HandshakeFailed { .. } => self.handshakes_failed += 1,
+            Observation::HandshakeStarted { .. }
+            | Observation::HandshakeDone { .. }
+            | Observation::Closed
+            | Observation::Encoding
+            | Observation::Handled { .. } => {}
         }
     }
 }
@@ -275,10 +353,29 @@ pub(crate) fn settle(
 ) -> (OutcomeKind, Option<Recovery>) {
     match dispatched {
         Some(Ok(())) => (reply.outcome(), reply.error().map(Recovery::ParamsRefused)),
+        Some(Err(error)) => (OutcomeKind::Fault, Some(failure(Some(error)))),
+        None => (OutcomeKind::Fault, Some(failure(None))),
+    }
+}
+
+/// What a dispatcher that returned `error`, or, with `None`, panicked, is
+/// observed as.
+#[inline(always)]
+pub(crate) fn failure(error: Option<RuntimeError>) -> Recovery {
+    match error {
         // Also what a dispatcher returns for a call id it doesn't have.
-        Some(Err(RuntimeError::UnknownCall)) => (OutcomeKind::Fault, Some(Recovery::UnknownCall)),
-        Some(Err(error)) => (OutcomeKind::Fault, Some(Recovery::HandlerFailed(error))),
-        None => (OutcomeKind::Fault, Some(Recovery::HandlerPanicked)),
+        Some(RuntimeError::UnknownCall) => Recovery::UnknownCall,
+        Some(error) => Recovery::HandlerFailed(error),
+        None => Recovery::HandlerPanicked,
+    }
+}
+
+/// What a transport failing with `error` is observed as.
+pub(crate) fn transport_ended(error: RuntimeError, os_error: Option<i32>) -> Observation<'static> {
+    if error.is_closed() {
+        Observation::Closed
+    } else {
+        Observation::TransportFailed { error, os_error }
     }
 }
 
