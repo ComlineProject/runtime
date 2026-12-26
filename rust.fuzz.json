@@ -1,16 +1,23 @@
 {
-  "commit": "e2e7775abd2a5a8135d9a277b1855c64d3ac5678",
-  "date": "2026-12-26T11:36:44Z",
+  "commit": "0f7945f12c4652e052c7ca7a8f2f28b4076fec5f",
+  "date": "2026-12-26T12:16:50Z",
   "proptest": {
     "cases": 100000,
     "properties": {
+      "a_payload_cant_change_a_jsonrpc_frame": "pass",
+      "a_payload_cant_change_a_jsonrpc_outcome": "pass",
+      "calls_on_a_connection_say_which_way_a_frame_goes": "pass",
       "json_decodes_only_values": "pass",
       "json_encoded_len_is_the_length": "pass",
       "json_round_trips": "pass",
       "json_writes_only_json": "pass",
+      "jsonrpc_gives_any_result_back": "pass",
+      "jsonrpc_gives_structured_params_back": "pass",
+      "jsonrpc_says_which_way_a_frame_goes": "pass",
       "msgpack_decodes_only_values": "pass",
       "msgpack_encoded_len_is_the_length": "pass",
       "msgpack_round_trips": "pass",
+      "opaque_envelopes_give_any_payload_back": "pass",
       "packed_encoded_len_is_the_length": "pass",
       "packed_is_canonical": "pass",
       "packed_round_trips": "pass",
@@ -18,7 +25,7 @@
       "the_abi_agrees_with_the_core": "pass"
     }
   },
-  "run": "https://github.com/ComlineProject/runtime/actions/runs/51939602845",
+  "run": "https://github.com/ComlineProject/runtime/actions/runs/51944529437",
   "runtime": "rust",
   "sources": {
     "decode_no_panic": {
@@ -38,6 +45,27 @@
     },
     "packed_canonical": {
       "path": "runtime/fuzz/fuzz_targets/packed_canonical.rs"
+    },
+    "proptest/a_payload_cant_change_a_jsonrpc_frame": {
+      "path": "runtime/conformance/tests/payload.rs",
+      "span": [
+        220,
+        220
+      ]
+    },
+    "proptest/a_payload_cant_change_a_jsonrpc_outcome": {
+      "path": "runtime/conformance/tests/payload.rs",
+      "span": [
+        250,
+        250
+      ]
+    },
+    "proptest/calls_on_a_connection_say_which_way_a_frame_goes": {
+      "path": "runtime/conformance/tests/payload.rs",
+      "span": [
+        165,
+        165
+      ]
     },
     "proptest/json_decodes_only_values": {
       "path": "runtime/conformance/tests/properties.rs",
@@ -67,6 +95,27 @@
         496
       ]
     },
+    "proptest/jsonrpc_gives_any_result_back": {
+      "path": "runtime/conformance/tests/payload.rs",
+      "span": [
+        210,
+        210
+      ]
+    },
+    "proptest/jsonrpc_gives_structured_params_back": {
+      "path": "runtime/conformance/tests/payload.rs",
+      "span": [
+        195,
+        195
+      ]
+    },
+    "proptest/jsonrpc_says_which_way_a_frame_goes": {
+      "path": "runtime/conformance/tests/payload.rs",
+      "span": [
+        182,
+        182
+      ]
+    },
     "proptest/msgpack_decodes_only_values": {
       "path": "runtime/conformance/tests/properties.rs",
       "span": [
@@ -86,6 +135,13 @@
       "span": [
         527,
         527
+      ]
+    },
+    "proptest/opaque_envelopes_give_any_payload_back": {
+      "path": "runtime/conformance/tests/payload.rs",
+      "span": [
+        129,
+        129
       ]
     },
     "proptest/packed_encoded_len_is_the_length": {
@@ -135,58 +191,58 @@
   },
   "targets": {
     "decode_no_panic": {
-      "corpus": 7019,
-      "executions": 24084935,
+      "corpus": 7068,
+      "executions": 16812949,
       "findings": 0,
       "seconds": 609
     },
     "envelope_decode": {
-      "corpus": 3864,
-      "executions": 17811546,
+      "corpus": 4144,
+      "executions": 29410008,
       "findings": 0,
       "seconds": 604
     },
     "ffi_feed": {
-      "corpus": 4943,
-      "executions": 8636355,
+      "corpus": 5022,
+      "executions": 7118776,
       "findings": 0,
-      "seconds": 602
+      "seconds": 605
     },
     "ffi_handshake2": {
       "corpus": 1043,
-      "executions": 14149965,
+      "executions": 15509251,
       "findings": 0,
-      "seconds": 615
+      "seconds": 616
     },
     "ffi_vs_core": {
-      "corpus": 4293,
-      "executions": 6253968,
+      "corpus": 4331,
+      "executions": 4707755,
       "findings": 0,
-      "seconds": 603
+      "seconds": 605
     },
     "packed_canonical": {
-      "corpus": 1174,
-      "executions": 20706295,
+      "corpus": 1196,
+      "executions": 10969712,
       "findings": 0,
-      "seconds": 603
+      "seconds": 605
     },
     "seed_vs_derive": {
-      "corpus": 9165,
-      "executions": 25963919,
+      "corpus": 9185,
+      "executions": 32791648,
       "findings": 0,
-      "seconds": 613
+      "seconds": 610
     },
     "sizes_vs_core": {
-      "corpus": 1132,
-      "executions": 63518,
-      "findings": 3,
-      "seconds": 621
+      "corpus": 1144,
+      "executions": 58267,
+      "findings": 1,
+      "seconds": 604
     },
     "stream_split": {
       "corpus": 50,
-      "executions": 172571349,
+      "executions": 282899842,
       "findings": 0,
-      "seconds": 602
+      "seconds": 601
     }
   },
   "toolchain": "rustc 1.102.0-nightly (ac8310ba6 2026-11-09)"
