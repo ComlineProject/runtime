@@ -50,10 +50,21 @@ fn json_value() -> impl Strategy<Value = Json> {
     })
 }
 
+/// What a member after the payload could hold: any JSON value, or an error
+/// object, which `json_value`'s short names never make.
+fn member_value() -> impl Strategy<Value = Json> {
+    let error = (any::<u16>(), "[ -~]{0,4}", json_value()).prop_map(
+        |(code, message, data)| serde_json::json!({ "code": code, "message": message, "data": data }),
+    );
+    prop_oneof![json_value(), error]
+}
+
 /// A JSON value's text, and what could follow it in a frame.
 fn spliced() -> impl Strategy<Value = Vec<u8>> {
-    let member = prop::sample::select(&["id", "method", "params", "result", "error", "jsonrpc", "x"][..]);
-    (json_value(), prop::collection::vec((member, json_value()), 1..3)).prop_map(|(first, rest)| {
+    let member = prop::sample::select(
+        &["id", "method", "params", "result", "error", "jsonrpc", "code", "message", "data", "x"][..],
+    );
+    (json_value(), prop::collection::vec((member, member_value()), 1..3)).prop_map(|(first, rest)| {
         let mut text = first.to_string();
         for (name, value) in rest {
             text.push_str(&format!(",\"{name}\":{value}"));
@@ -222,6 +233,13 @@ proptest! {
         for frame in [jsonrpc_result(&payload), jsonrpc_error_data(&payload)] {
             if let Some((id, _)) = Envelope::decode_response(&JsonRpcEnvelope, &frame) {
                 prop_assert_eq!(id, ID, "{:?}", String::from_utf8_lossy(&frame));
+            }
+            match ConnectionEnvelope::decode(&JsonRpcEnvelope, &frame) {
+                Some(Frame::Reply { request_id, .. }) => {
+                    prop_assert_eq!(request_id, ID, "{:?}", String::from_utf8_lossy(&frame));
+                }
+                Some(other) => prop_assert!(false, "a reply read as {:?}", other),
+                None => {}
             }
         }
     }

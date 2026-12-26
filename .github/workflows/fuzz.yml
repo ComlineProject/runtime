@@ -115,11 +115,11 @@ jobs:
         shell: bash
         env:
           PROPTEST_CASES: "100000"
-        # Both run, whichever fails, so the report has every verdict.
+        # All run, whichever fails, so the report has every verdict.
         run: |
           set -o pipefail
           status=0
-          cargo test --release -p comline-runtime-conformance --test properties \
+          cargo test --release --no-fail-fast -p comline-runtime-conformance --test properties --test payload \
             2>&1 | tee fuzz-out/proptest.log || status=1
           cargo test --release -p comline-runtime-ffi --test differential the_abi_agrees_with_the_core \
             2>&1 | tee -a fuzz-out/proptest.log || status=1
@@ -144,6 +144,7 @@ jobs:
           name: proptest-regressions
           path: |
             runtime/conformance/tests/properties.proptest-regressions
+            runtime/conformance/tests/payload.proptest-regressions
             runtime/ffi/tests/differential.proptest-regressions
           if-no-files-found: ignore
       - name: Open an issue
