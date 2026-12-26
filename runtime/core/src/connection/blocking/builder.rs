@@ -8,7 +8,7 @@ use crate::handshake::{self, Facts, Handshake};
 use crate::observe::Observer;
 use crate::transport::Transport;
 
-use super::{Connection, Link, Providers};
+use super::{Connection, Link, Providers, DEFAULT_MAX_NESTED};
 
 /// A [`Connection`] before its handshake: what it's set up with before a
 /// single frame moves. [`Connection::builder`] makes one.
@@ -26,6 +26,7 @@ pub struct ConnectionBuilder<T, W, F = Call2Envelope, O = ()> {
     format: W,
     envelope: F,
     observer: O,
+    max_nested: usize,
 }
 
 impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Connection<T, W, F> {
@@ -37,6 +38,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Connection<T, W, F> {
             format,
             envelope,
             observer: (),
+            max_nested: DEFAULT_MAX_NESTED,
         }
     }
 }
@@ -55,7 +57,15 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer>
             format: self.format,
             envelope: self.envelope,
             observer,
+            max_nested: self.max_nested,
         }
+    }
+
+    /// Handle at most `limit` of the peer's requests inside one another, as
+    /// [`Connection::set_max_nested`].
+    pub fn max_nested(mut self, limit: usize) -> Self {
+        self.max_nested = limit.max(1);
+        self
     }
 
     /// Dial with `handshake` ([`Handshake::initiate`]), within the
@@ -103,6 +113,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope, O: Observer>
                 recv: Vec::new(),
                 body: Vec::new(),
                 observer: self.observer,
+                max_nested: self.max_nested,
             },
             providers: Providers { table: Vec::new() },
             agreed,
