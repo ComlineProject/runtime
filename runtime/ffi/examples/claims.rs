@@ -42,7 +42,7 @@
 //!
 //! | A feature's cases | Its claim |
 //! |---|---|
-//! | All passed | `supported`, at the level `passes`, proven by them |
+//! | All passed | `supported`, proven by them: at the level `fuzzed` on the target the ABI is fuzzed on, for a feature that is, and at `passes` otherwise |
 //! | All unmapped | `unsupported` |
 //! | Anything else | `partial`: proven by those that passed, the others failing |
 
@@ -135,7 +135,7 @@ fn report(commit: &str, targets: &BTreeMap<&str, Vec<File>>) -> Result<Json, Str
                 axes: [("target".to_string(), target.to_string())].into(),
                 claims: exported
                     .iter()
-                    .map(|(feature, ids)| (feature.to_string(), claim(feature, ids, &ran)))
+                    .map(|(feature, ids)| (feature.to_string(), claim(feature, ids, &ran, target)))
                     .collect(),
             })
         })
@@ -227,8 +227,8 @@ fn read(text: &str) -> Result<BTreeMap<String, Ran>, String> {
     Ok(ran)
 }
 
-/// A feature's claim: what its cases (`ids`) came to.
-fn claim(feature: &str, ids: &[String], ran: &BTreeMap<String, Ran>) -> Claim {
+/// A feature's claim: what its cases (`ids`) came to on `target`.
+fn claim(feature: &str, ids: &[String], ran: &BTreeMap<String, Ran>, target: &str) -> Claim {
     let all = |want: Ran| ids.iter().all(|id| ran[id] == want);
     let mut claim = Claim::new(if all(Ran::Passed) {
         State::Supported
@@ -237,8 +237,12 @@ fn claim(feature: &str, ids: &[String], ran: &BTreeMap<String, Ran>) -> Claim {
     } else {
         State::Partial
     });
+    if claim.state != State::Unsupported && target == FUZZED_TARGET {
+        claim.fuzzed_by = fuzzed_by(feature).iter().map(|k| k.to_string()).collect();
+    }
     if claim.state == State::Supported {
-        claim.level = Some("passes".into());
+        let fuzzed = !claim.fuzzed_by.is_empty();
+        claim.level = Some(if fuzzed { "fuzzed" } else { "passes" }.into());
     }
     if claim.state != State::Unsupported {
         let (passed, others) = ids.iter().cloned().partition(|id| ran[id] == Ran::Passed);
@@ -246,6 +250,26 @@ fn claim(feature: &str, ids: &[String], ran: &BTreeMap<String, Ran>) -> Claim {
     }
     claim.note = note(feature).map(String::from);
     claim
+}
+
+/// The target the fuzz jobs run on (`.github/workflows/fuzz.yml`), as the
+/// report names it. A clean run there says nothing of the others.
+const FUZZED_TARGET: &str = "x86_64-linux";
+
+/// What exercises a feature through the ABI in the fuzz report: targets of
+/// `runtime/fuzz`, and the differential test's property. The Observatory
+/// grants `fuzzed` only if they ran clean.
+fn fuzzed_by(feature: &str) -> &'static [&'static str] {
+    match feature {
+        "handshake-2" => &["ffi_handshake2"],
+        "handshake-1" | "outcome" | "envelope-call2" | "envelope-call3" | "envelope-jsonrpc"
+        | "stream" => &[
+            "ffi_feed",
+            "ffi_vs_core",
+            "proptest/the_abi_agrees_with_the_core",
+        ],
+        _ => &[],
+    }
 }
 
 /// What a reader of a feature's claim should know of how the ABI does it.
@@ -310,6 +334,10 @@ mod tests {
     }
 
     fn of(files: Vec<String>) -> Result<Json, String> {
+        on("wasm32", files)
+    }
+
+    fn on(target: &str, files: Vec<String>) -> Result<Json, String> {
         let files = files
             .into_iter()
             .map(|text| File {
@@ -317,7 +345,7 @@ mod tests {
                 text,
             })
             .collect();
-        report(COMMIT, &[("wasm32", files)].into())
+        report(COMMIT, &[(target, files)].into())
     }
 
     fn claim_of(report: &Json, feature: &str) -> Json {
@@ -374,6 +402,43 @@ mod tests {
         );
         let passed = stream["proven_by"].as_array().unwrap().len();
         assert_eq!(passed, cases::vectors("stream").cases.len() - 1);
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    fn only_the_fuzzed_targets_claims_name_what_fuzzes_them() {
+        let fuzzed = on(FUZZED_TARGET, vec![results(usual)]).unwrap();
+        let elsewhere = of(vec![results(usual)]).unwrap();
+        for (feature, level) in [
+            ("handshake-2", "fuzzed".into()),
+            ("outcome", "fuzzed".into()),
+            ("name-hash", "passes".into()),
+            ("stream", Json::Null),
+            ("envelope-call1", Json::Null),
+        ] {
+            assert_eq!(claim_of(&fuzzed, feature)["level"], level, "{feature}");
+            assert_eq!(claim_of(&elsewhere, feature)["fuzzed_by"], Json::Null);
+            assert_ne!(claim_of(&elsewhere, feature)["level"], "fuzzed");
+        }
+        assert_eq!(
+            claim_of(&fuzzed, "handshake-2")["fuzzed_by"],
+            serde_json::json!(["ffi_handshake2"])
+        );
+    }
+
+    /// A key that's no target or property would take the claim to `passes`.
+    #[test]
+    #[cfg_attr(miri, ignore)]
+    fn what_fuzzes_a_feature_exists() {
+        let targets = include_str!("../../fuzz/Cargo.toml");
+        let properties = include_str!("../tests/differential.rs");
+        for key in cases::FILES.iter().flat_map(|feature| fuzzed_by(feature)) {
+            let exists = match key.strip_prefix("proptest/") {
+                Some(property) => properties.contains(&format!("    fn {property}(")),
+                None => targets.contains(&format!("path = \"fuzz_targets/{key}.rs\"")),
+            };
+            assert!(exists, "no fuzz target or property test `{key}`");
+        }
     }
 
     #[test]
