@@ -100,10 +100,12 @@ mod cpu {
     }
 
     /// Whether it counts at one speed, whatever the CPU's own.
+    #[allow(unused_unsafe)] // Asking the CPU is only `unsafe` in older versions of Rust.
     fn is_steady() -> bool {
         const LAST: u32 = 0x8000_0000;
         const POWER: u32 = 0x8000_0007;
-        __cpuid(LAST).eax >= POWER && __cpuid(POWER).edx & (1 << 8) != 0
+        // SAFETY: every x86-64 CPU has the instruction.
+        unsafe { __cpuid(LAST).eax >= POWER && __cpuid(POWER).edx & (1 << 8) != 0 }
     }
 
     /// Ticks in a second, against the system's clock.
