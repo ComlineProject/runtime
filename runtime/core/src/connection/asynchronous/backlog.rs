@@ -85,6 +85,10 @@ impl Unsent {
         })
     }
 
+    pub(super) fn any(&self) -> bool {
+        self.frames.load(Ordering::Relaxed) != 0
+    }
+
     pub(super) fn add(&self, len: usize) {
         self.frames.fetch_add(1, Ordering::Relaxed);
         self.bytes.fetch_add(len, Ordering::Relaxed);

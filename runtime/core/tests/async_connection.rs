@@ -8,12 +8,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use comline_runtime::connection::{Answer, AsyncConnection, AsyncDispatch, AsyncPeer, OwnedOutcome};
+use comline_runtime::connection::{
+    Answer, AsyncConnection, AsyncDispatch, AsyncHandle, AsyncPeer, OwnedOutcome,
+};
 use comline_runtime::transport::{async_duplex, tokio as rt_tokio, AsyncInMemory};
 use comline_runtime::contract::{
-    Call, HandshakeCause, Outcome, Kind, RuntimeError, TransportOp, WireFormat,
+    Call, Call2Envelope, ConnectionId, HandshakeCause, Outcome, Kind, RuntimeError, TransportOp, WireFormat,
 };
 use comline_runtime::format::MsgPack;
+use comline_runtime::observe::{Observation, Observer};
 use serde::{Deserialize, Serialize};
 
 // protocol Chat {                        // provided by the accepting side, #0
@@ -570,4 +573,68 @@ fn the_driver_is_send() {
     fn send<T: Send>(_: T) {}
     let (a, _) = async_duplex();
     send(AsyncConnection::new_unverified(a, MsgPack).run());
+}
+
+/// Tells the caller twice, one-way, then answers without ever waiting, having
+/// closed the connection first if it was given a handle to.
+struct Tells(Arc<Mutex<Option<AsyncHandle<MsgPack>>>>);
+
+impl AsyncDispatch for Tells {
+    fn calls(&self) -> &'static [&'static str] {
+        CHAT_CALLS
+    }
+
+    async fn dispatch<'a, P: AsyncPeer>(
+        &'a self,
+        _: Kind,
+        _: &'a [u8],
+        peer: &'a P,
+    ) -> Result<Answer, RuntimeError> {
+        peer.notify(EVENTS, Call::new(1, "ping"), &())?;
+        peer.notify(EVENTS, Call::new(1, "ping"), &())?;
+        if let Some(handle) = &*self.0.lock().unwrap() {
+            handle.close();
+        }
+        ok(peer.format(), &0u64)
+    }
+}
+
+/// What arrives, in order.
+#[derive(Default)]
+struct Arrivals(Vec<&'static str>);
+
+impl Observer for Arrivals {
+    fn observe(&mut self, _: ConnectionId, observation: &Observation<'_>) {
+        match observation {
+            Observation::RequestReceived { .. } => self.0.push("one-way call"),
+            Observation::ReplyReceived { .. } => self.0.push("reply"),
+            _ => {}
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_handler_sends_goes_before_its_reply() {
+    for closes in [false, true] {
+        let (dialler, acceptor) = async_duplex();
+        let mut client = AsyncConnection::builder(dialler, MsgPack, Call2Envelope)
+            .observer(Arrivals::default())
+            .unverified();
+        let mut server = AsyncConnection::new_unverified(acceptor, MsgPack);
+        client.provide(EVENTS, EventsDispatcher::default()).unwrap();
+        let handle = Arc::new(Mutex::new(closes.then(|| server.handle())));
+        server.provide(CHAT, Tells(handle)).unwrap();
+
+        let chat = client.handle();
+        let client = tokio::spawn(client.run());
+        let server = tokio::spawn(server.run());
+        let reply = chat.call(CHAT, Call::new(0, "send"), &text("hi")).await.unwrap();
+        assert_eq!(decode_ok::<u64>(&reply), Ok(0));
+
+        chat.close();
+        client.await.unwrap().unwrap();
+        server.await.unwrap().unwrap();
+        let arrivals = chat.with_observer(|seen| seen.0.clone());
+        assert_eq!(arrivals, ["one-way call", "one-way call", "reply"], "closes: {closes}");
+    }
 }

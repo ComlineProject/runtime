@@ -61,6 +61,8 @@ future, not as spawned tasks.
   except while every running handler waits on a call to the peer: then
   the next starts, since it may be that call's nested request.
   [`concurrent`](AsyncConnection::concurrent) lets several run at once.
+  What a handler sends the peer before it returns goes out before its
+  reply, as on a blocking connection.
 - **Timeouts** need a clock, which the executor has:
   [`set_timer`](AsyncConnection::set_timer), or the builder's
   [`timer`](AsyncConnectionBuilder::timer). Without one,
