@@ -2090,7 +2090,7 @@
             "value": 2719
           }
         },
-        "value": 1979
+        "value": 1984
       }
     },
     "observers/client-call/none": {
@@ -2116,7 +2116,7 @@
             "value": 2823
           }
         },
-        "value": 2051
+        "value": 2056
       }
     },
     "observers/connection-call/counter": {
@@ -2142,7 +2142,7 @@
             "value": 3552
           }
         },
-        "value": 2572
+        "value": 2577
       }
     },
     "observers/connection-call/none": {
@@ -2168,7 +2168,7 @@
             "value": 3672
           }
         },
-        "value": 2643
+        "value": 2648
       }
     },
     "observers/connection-serve-one/counter": {
@@ -2194,7 +2194,7 @@
             "value": 2496
           }
         },
-        "value": 1590
+        "value": 1594
       }
     },
     "observers/connection-serve-one/none": {
@@ -2220,7 +2220,7 @@
             "value": 2607
           }
         },
-        "value": 1661
+        "value": 1665
       }
     },
     "observers/server-serve-one/counter": {
@@ -2246,7 +2246,7 @@
             "value": 1835
           }
         },
-        "value": 1097
+        "value": 1101
       }
     },
     "observers/server-serve-one/none": {
@@ -2272,12 +2272,12 @@
             "value": 1940
           }
         },
-        "value": 1168
+        "value": 1172
       }
     }
   },
-  "commit": "83136d7e133ec6366cc92ba6c7186ebe323cff94",
+  "commit": "be9c239b943a548e5612d124337fe0385d6ccc51",
   "format": 2,
-  "run": "https://github.com/ComlineProject/runtime/actions/runs/52097892078",
+  "run": "https://github.com/ComlineProject/runtime/actions/runs/52103842243",
   "toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)"
 }
