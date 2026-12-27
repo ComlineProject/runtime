@@ -8,12 +8,14 @@ go to `main` from a branch.
 The runtime's benchmarks are in [`runtime/core/benches`](runtime/core/benches):
 `runtime.rs` measures the work [`runtime/conformance/spec/benches`](runtime/conformance/spec/benches/README.md)
 defines, `drivers.rs` this runtime's own blocking `Client`, `Server` and
-`Connection`, and `observers.rs` what each kind of observer costs them. The C
-ABI's are in [`runtime/ffi/bench`](runtime/ffi/bench): each
-call through its `extern "C"` function, and the same work on the core
-directly, so the crossing's cost is measured. They count instructions with
-Callgrind, through Gungraun; run them with
-`cargo bench -p comline-runtime` and `cargo bench -p comline-runtime-ffi-bench`
+`Connection`, and `observers.rs` what each kind of observer costs them. The
+async driver's are in [`runtime/core/async-bench`](runtime/core/async-bench), a
+package of its own since they need the `async` feature. The C ABI's are in
+[`runtime/ffi/bench`](runtime/ffi/bench): each call through its `extern "C"`
+function, and the same work on the core directly, so the crossing's cost is
+measured. They count instructions with Callgrind, through Gungraun; run them
+with `cargo bench -p comline-runtime`, `cargo bench -p
+comline-runtime-async-bench` and `cargo bench -p comline-runtime-ffi-bench`
 (they need Valgrind, and `gungraun-runner` at the version the dev-dependency
 pins).
 
@@ -32,7 +34,8 @@ have yet is recorded only.
 A benchmark is named by its id, unique across targets: the runtime's are the
 shared definitions' (`handshake/check`), the drivers' start with `drivers/`
 (`drivers/client-call`), their observers' with `observers/`
-(`observers/client-call/counter`), and the C ABI's with `ffi/`
+(`observers/client-call/counter`), the async driver's with `async/`
+(`async/handle-call/none`), and the C ABI's with `ffi/`
 (`ffi/abi/feed/comline.call@2/stream/16`).
 [`bench-ids.py`](.github/scripts/bench-ids.py) makes them from the benches'
 Rust names, so a new format or envelope needs its name there.
