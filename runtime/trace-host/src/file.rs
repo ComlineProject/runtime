@@ -5,7 +5,9 @@ use std::os::unix::fs::{DirBuilderExt, FileExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use rustix::fs::{fallocate, linkat, AtFlags, FallocateFlags, Mode, OFlags, CWD};
+use rustix::fs::{
+    fallocate, flock, linkat, AtFlags, FallocateFlags, FlockOperation, Mode, OFlags, CWD,
+};
 
 use crate::Memory;
 
@@ -48,7 +50,7 @@ impl Unnamed {
 
         // Held until the process ends, however it does: that's what says it runs.
         let file = File::from(file);
-        file.try_lock()?;
+        lock(&file)?;
         Ok(Self {
             file,
             words,
@@ -120,7 +122,7 @@ impl Published {
         let _ = fs::remove_file(&self.path);
         // Closing the file isn't enough: any child made with `fork` has the lock too,
         // and one that's about to run another program, until it does.
-        let _ = self.file.unlock();
+        let _ = flock(&self.file, FlockOperation::Unlock);
     }
 }
 
@@ -128,6 +130,12 @@ impl Drop for Published {
     fn drop(&mut self) {
         self.close();
     }
+}
+
+/// Lock it, or fail if someone else has. As `File::try_lock` does, which Rust 1.85
+/// doesn't have: generated code builds with that.
+fn lock(file: &File) -> io::Result<()> {
+    Ok(flock(file, FlockOperation::NonBlockingLockExclusive)?)
 }
 
 /// Remove what processes that are gone left behind, but for the newest of each
@@ -189,7 +197,7 @@ fn left_behind(path: &Path) -> io::Result<Option<(SystemTime, File)>> {
         .read(true)
         .custom_flags(flags)
         .open(path)?;
-    if file.try_lock().is_err() {
+    if lock(&file).is_err() {
         return Ok(None);
     }
 
@@ -217,9 +225,9 @@ mod tests {
 
         let follower = File::open(file.path()).unwrap();
         let _copy = file.file.try_clone().unwrap();
-        assert!(follower.try_lock().is_err());
+        assert!(lock(&follower).is_err());
         drop(file);
-        assert!(follower.try_lock().is_ok());
+        assert!(lock(&follower).is_ok());
         fs::remove_dir(&directory).unwrap();
     }
 }
