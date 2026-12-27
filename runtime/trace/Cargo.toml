@@ -19,6 +19,3 @@ rustix = { version = "1.0.0", features = ["fs", "mm"] }
 [dev-dependencies]
 comline-runtime = { path = "../core" }
 serde_json = "1.0.108"
-
-[target.'cfg(all(target_os = "linux", target_pointer_width = "64"))'.dev-dependencies]
-comline-runtime-extra-std = { path = "../../runtime-std-extra" }

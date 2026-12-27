@@ -1,7 +1,6 @@
 use std::io;
 use std::time::{Duration, Instant};
 
-use comline_runtime::trace::Clock as Kind;
 use rustix::time::{clock_gettime, ClockId};
 
 /// What reading the system's clock may cost. It's about 25 ns, but some virtual
@@ -12,18 +11,21 @@ const CHEAP: Duration = Duration::from_nanos(200);
 const COMPARED_FOR: Duration = Duration::from_millis(10);
 
 /// What the records' times are read from.
-pub(super) struct Clock {
-    pub(super) kind: Kind,
-    pub(super) ticks_per_second: u64,
-    pub(super) now: fn() -> u64,
+#[derive(Debug, Clone, Copy)]
+pub struct Clock {
+    /// Whether it's the CPU's own counter, not the system's monotonic clock.
+    pub cpu: bool,
+
+    pub ticks_per_second: u64,
+    pub now: fn() -> u64,
 }
 
 impl Clock {
     /// The system's monotonic clock. Where that's slow to read, the CPU's own
     /// counter, if both it and the system say it can be relied on.
-    pub(super) fn choose() -> Self {
+    pub fn choose() -> Self {
         let monotonic = Self {
-            kind: Kind::Monotonic,
+            cpu: false,
             ticks_per_second: 1_000_000_000,
             now: monotonic,
         };
@@ -34,7 +36,7 @@ impl Clock {
     }
 
     /// The CPU's own counter, whether or not the CPU says that it's steady.
-    pub(super) fn cpu() -> io::Result<Self> {
+    pub fn cpu() -> io::Result<Self> {
         let none = || io::Error::new(io::ErrorKind::Unsupported, "no CPU counter to read");
         cpu::counter(false).ok_or_else(none)
     }
@@ -60,7 +62,7 @@ fn monotonic() -> u64 {
 
 /// This boot's id: two processes with the same one read the same clocks. Zero
 /// when the system doesn't say.
-pub(super) fn boot_id() -> [u8; 16] {
+pub fn boot_id() -> [u8; 16] {
     let id = std::fs::read_to_string("/proc/sys/kernel/random/boot_id");
     let digits: String = id.unwrap_or_default().trim().replace('-', "");
     match u128::from_str_radix(&digits, 16) {
@@ -86,7 +88,7 @@ mod cpu {
             return None;
         }
         Some(Clock {
-            kind: Kind::Cpu,
+            cpu: true,
             ticks_per_second: speed()?,
             now,
         })

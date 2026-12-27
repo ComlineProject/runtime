@@ -7,6 +7,8 @@ use std::time::SystemTime;
 
 use rustix::fs::{fallocate, linkat, AtFlags, FallocateFlags, Mode, OFlags, CWD};
 
+use crate::Memory;
+
 /// What a trace's file name ends with, after the process's id.
 const EXTENSION: &str = "ctrace";
 
@@ -21,43 +23,47 @@ const KEPT: usize = 16;
 /// How many traces one process can have at once, and names it tries for one.
 const NAMES: u32 = 64;
 
-/// A file that has no name yet, so nobody else sees it. It's gone if the process
-/// ends now.
-pub(super) struct Unnamed {
+/// A trace's file that has no name yet, so nobody else sees it. It's gone if the
+/// process ends now.
+#[derive(Debug)]
+pub struct Unnamed {
     file: File,
+    words: usize,
     directory: PathBuf,
 }
 
-/// Make one of `words` words in `directory`, and make room there first.
-pub(super) fn create(directory: &Path, words: usize) -> io::Result<Unnamed> {
-    let mut private = DirBuilder::new();
-    private.recursive(true).mode(0o700).create(directory)?;
-    // Room for this one matters more than an old one that can't be removed.
-    let _ = remove_old(directory);
-
-    let flags = OFlags::RDWR | OFlags::TMPFILE | OFlags::CLOEXEC;
-    let file = rustix::fs::open(directory, flags, Mode::RUSR | Mode::WUSR)?;
-
-    // All of it now: writing to a page there's no room for kills the process.
-    fallocate(&file, FallocateFlags::empty(), 0, words as u64 * 8)?;
-
-    // Held until the process ends, however it does: that's what says it runs.
-    let file = File::from(file);
-    file.try_lock()?;
-    Ok(Unnamed {
-        file,
-        directory: directory.into(),
-    })
-}
-
 impl Unnamed {
-    pub(super) fn file(&self) -> &File {
-        &self.file
+    /// Make one of `words` words in `directory`, and make room there first.
+    pub fn create(directory: &Path, words: usize) -> io::Result<Self> {
+        let mut private = DirBuilder::new();
+        private.recursive(true).mode(0o700).create(directory)?;
+        // Room for this one matters more than an old one that can't be removed.
+        let _ = remove_old(directory);
+
+        let flags = OFlags::RDWR | OFlags::TMPFILE | OFlags::CLOEXEC;
+        let file = rustix::fs::open(directory, flags, Mode::RUSR | Mode::WUSR)?;
+
+        // All of it now: writing to a page there's no room for kills the process.
+        fallocate(&file, FallocateFlags::empty(), 0, words as u64 * 8)?;
+
+        // Held until the process ends, however it does: that's what says it runs.
+        let file = File::from(file);
+        file.try_lock()?;
+        Ok(Self {
+            file,
+            words,
+            directory: directory.into(),
+        })
+    }
+
+    /// All of it, as memory that whoever opens the file shares.
+    pub fn map(&self) -> io::Result<Memory> {
+        Memory::map(&self.file, self.words)
     }
 
     /// Give it a name, which is what others find it by: this process's id, with a
     /// number after it if that's taken.
-    pub(super) fn publish(self) -> io::Result<Published> {
+    pub fn publish(self) -> io::Result<Published> {
         let process = std::process::id();
         let this = format!("/proc/self/fd/{}", self.file.as_raw_fd());
         for number in 0..NAMES {
@@ -83,14 +89,14 @@ impl Unnamed {
 
 /// A file others can open, until this is dropped.
 #[derive(Debug)]
-pub(super) struct Published {
+pub struct Published {
     // Its lock.
     _file: File,
     path: PathBuf,
 }
 
 impl Published {
-    pub(super) fn path(&self) -> &Path {
+    pub fn path(&self) -> &Path {
         &self.path
     }
 }

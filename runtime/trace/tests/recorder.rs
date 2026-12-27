@@ -168,7 +168,7 @@ fn check(record: &Record<'_>, connection: u64, next: &mut u64) -> u64 {
 mod live {
     use std::path::{Path, PathBuf};
 
-    use comline_runtime_extra_std::trace::{default_directory, LiveTrace};
+    use comline_runtime::trace::live::{default_directory, LiveTrace};
     use comline_trace::live::{directory, traces, Live};
 
     use super::*;

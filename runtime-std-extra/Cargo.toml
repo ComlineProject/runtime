@@ -8,7 +8,3 @@ license = "MPL-2.0"
 [dependencies]
 comline-runtime = { path = "../runtime/core" }
 
-# `trace`: files without a name, shared memory and the system's clock.
-[target.'cfg(target_os = "linux")'.dependencies]
-rustix = { version = "1.0.0", features = ["fs", "mm", "time"] }
-

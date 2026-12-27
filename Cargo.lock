@@ -141,6 +141,7 @@ dependencies = [
  "bytemuck",
  "bytes",
  "comline-catalog",
+ "comline-trace-host",
  "futures-channel",
  "futures-util",
  "gungraun",
@@ -182,7 +183,6 @@ name = "comline-runtime-extra-std"
 version = "0.1.0"
 dependencies = [
  "comline-runtime",
- "rustix",
 ]
 
 [[package]]
@@ -212,9 +212,15 @@ name = "comline-trace"
 version = "0.1.0"
 dependencies = [
  "comline-runtime",
- "comline-runtime-extra-std",
  "rustix",
  "serde_json",
+]
+
+[[package]]
+name = "comline-trace-host"
+version = "0.1.0"
+dependencies = [
+ "rustix",
 ]
 
 [[package]]
