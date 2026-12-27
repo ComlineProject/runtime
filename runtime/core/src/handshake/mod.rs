@@ -36,6 +36,8 @@ use crate::transport::AsyncTransport;
 use crate::contract::{ConnectionId, RuntimeError};
 use crate::observe::{self, Observation, Observer};
 use crate::transport::Transport;
+
+use per_protocol::PackageFacts;
 #[cfg(feature = "async")]
 use core::future::Future;
 use core::time::Duration;
@@ -137,6 +139,13 @@ pub trait Handshake {
     fn agreed(&self) -> Option<&per_protocol::Negotiated> {
         None
     }
+
+    /// This side's package, for an observer: its id and version find the
+    /// schema a connection speaks. Only a handshake that states them knows,
+    /// so the default is `None`.
+    fn package(&self) -> Option<PackageFacts<'_>> {
+        None
+    }
 }
 
 /// Run `handshake`'s consumer side over `transport`, within the transport's
@@ -153,7 +162,7 @@ pub(crate) fn initiate<H: Handshake, T: Transport, O: Observer>(
         return dial(handshake, transport, local);
     }
 
-    started(observer, id, handshake.name(), local);
+    started(observer, id, handshake.name(), local, handshake.package());
     let mut watched = Watched::new(transport, &mut *observer, id);
     let ran = dial(handshake, &mut watched, local);
 
@@ -172,7 +181,7 @@ pub(crate) fn respond<H: Handshake, T: Transport, O: Observer>(
         return answer(handshake, transport, local);
     }
 
-    started(observer, id, handshake.name(), local);
+    started(observer, id, handshake.name(), local, handshake.package());
     let mut watched = Watched::new(transport, &mut *observer, id);
     let ran = answer(handshake, &mut watched, local);
 
@@ -209,8 +218,14 @@ pub(crate) fn started<O: Observer>(
     id: ConnectionId,
     name: &str,
     local: &Facts<'_>,
+    package: Option<PackageFacts<'_>>,
 ) {
-    observe::emit(observer, id, Observation::HandshakeStarted { name, local });
+    let started = Observation::HandshakeStarted {
+        name,
+        local,
+        package: package.as_ref(),
+    };
+    observe::emit(observer, id, started);
 }
 
 /// Observe how a handshake `ran`, and return it.
@@ -284,6 +299,13 @@ pub trait AsyncHandshake {
     /// handshake didn't accept. With `None` there is nothing to check
     /// against, and `provide` takes any protocol.
     fn agreed(&self) -> Option<&per_protocol::Negotiated> {
+        None
+    }
+
+    /// This side's package, for an observer: its id and version find the
+    /// schema a connection speaks. Only a handshake that states them knows,
+    /// so the default is `None`.
+    fn package(&self) -> Option<PackageFacts<'_>> {
         None
     }
 }

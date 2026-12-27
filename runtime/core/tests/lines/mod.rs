@@ -20,8 +20,20 @@ impl Observer for Lines {
 
 fn line(observation: &Observation<'_>) -> String {
     match *observation {
-        Observation::HandshakeStarted { name, local } => {
-            format!("handshake {name} started for {:#x}", local.ir_hash)
+        Observation::HandshakeStarted {
+            name,
+            local,
+            package,
+        } => {
+            let started = format!("handshake {name} started for {:#x}", local.ir_hash);
+            match package {
+                Some(p) => {
+                    let (id, v) = (p.package_id.to_hex(), p.version);
+                    let (major, minor, patch) = (v.major, v.minor, v.patch);
+                    format!("{started}, package {id} {major}.{minor}.{patch} {:?}", p.pre)
+                }
+                None => started,
+            }
         }
         Observation::HandshakeDone { agreed } => match agreed {
             Some(agreed) => format!("handshake done, {} protocols", agreed.protocols.len()),

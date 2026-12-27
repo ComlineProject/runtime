@@ -4,6 +4,8 @@
 
 mod lines;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -11,11 +13,13 @@ use comline_runtime::client::Client;
 use comline_runtime::connection::Connection;
 use comline_runtime::contract::{
     Call1Envelope, Call2Envelope, Dispatch, HandshakeCause, Kind, Peer, Reply, RuntimeError,
-    WireFormat,
+    ConnectionId, WireFormat,
 };
 use comline_runtime::format::Packed;
+use comline_runtime::handshake::per_protocol::{Hash128, PackageFacts, PerProtocolHandshake, Release};
+use comline_runtime::handshake::v2::Handshake2;
 use comline_runtime::handshake::{Handshake1, NoHandshake};
-use comline_runtime::observe::Counter;
+use comline_runtime::observe::{Counter, Observation, Observer};
 use comline_runtime::serve::Server;
 use comline_runtime::transport::duplex;
 
@@ -26,6 +30,41 @@ const STARTED: &str = "handshake comline.handshake@1 started for 0x1234";
 const REFUSED: RuntimeError = RuntimeError::Handshake {
     cause: HandshakeCause::Schema,
 };
+
+const PACKAGE_STARTED: &str = "handshake comline.handshake@2 started for 0x1234, \
+     package 07070707070707070707070707070707 1.2.3 \"dev.1\"";
+
+/// A `comline.handshake@2` that states its package, and no protocols.
+fn of_a_package() -> Handshake2 {
+    let package = PackageFacts {
+        package_id: Hash128([7; 16]),
+        version: Release::new(1, 2, 3),
+        pre: "dev.1",
+        wire: &[],
+    };
+    Handshake2::for_protocols(&[], &package, &[], &[]).unwrap()
+}
+
+/// Counts how many of it were dropped.
+struct Drops(Arc<AtomicUsize>);
+
+impl Drops {
+    /// One to observe with, and the count.
+    fn counted() -> (Self, Arc<AtomicUsize>) {
+        let count = Arc::new(AtomicUsize::new(0));
+        (Self(count.clone()), count)
+    }
+}
+
+impl Observer for Drops {
+    fn observe(&mut self, _: ConnectionId, _: &Observation<'_>) {}
+}
+
+impl Drop for Drops {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
 
 struct Nothing;
 
@@ -176,6 +215,55 @@ fn no_handshake_has_no_frames() {
     assert!(conn.observer().lines.is_empty());
 }
 
+/// A handshake that states its package has it observed, before anything is
+/// sent.
+#[test]
+fn the_package_is_observed_when_the_handshake_knows_it() {
+    let (dialler, acceptor) = duplex();
+    let acceptor = thread::spawn(move || {
+        Connection::builder(acceptor, Packed, Call2Envelope)
+            .observer(Lines::default())
+            .accept(&mut of_a_package(), IR_HASH)
+            .map(|conn| conn.observer().lines.clone())
+            .unwrap()
+    });
+    let conn = Connection::builder(dialler, Packed, Call2Envelope)
+        .observer(Lines::default())
+        .connect(&mut of_a_package(), IR_HASH)
+        .unwrap();
+    for lines in [conn.observer().lines.clone(), acceptor.join().unwrap()] {
+        assert_eq!(lines[0], PACKAGE_STARTED);
+    }
+}
+
+/// What an observer that has to know its connection ended relies on.
+#[test]
+fn an_observer_is_dropped_with_its_connection() {
+    let (observer, dropped) = Drops::counted();
+    let conn = Connection::builder(duplex().0, Packed, Call2Envelope)
+        .observer(observer)
+        .unverified();
+    assert_eq!(dropped.load(Ordering::SeqCst), 0);
+    drop(conn);
+    assert_eq!(dropped.load(Ordering::SeqCst), 1, "dropped");
+
+    let (observer, dropped) = Drops::counted();
+    let conn = Connection::builder(duplex().0, Packed, Call2Envelope)
+        .observer(observer)
+        .unverified();
+    let _transport = conn.into_transport();
+    assert_eq!(dropped.load(Ordering::SeqCst), 1, "its transport taken back");
+
+    let (observer, dropped) = Drops::counted();
+    let (dialler, acceptor) = duplex();
+    drop(acceptor);
+    let refused = Connection::builder(dialler, Packed, Call2Envelope)
+        .observer(observer)
+        .connect(&mut Handshake1, IR_HASH);
+    assert!(refused.is_err());
+    assert_eq!(dropped.load(Ordering::SeqCst), 1, "its handshake failed");
+}
+
 #[cfg(feature = "tokio")]
 mod asynchronous {
     use std::sync::{Arc, Mutex};
@@ -184,6 +272,41 @@ mod asynchronous {
     use comline_runtime::transport::{async_duplex, tokio as rt_tokio};
 
     use super::*;
+
+    #[tokio::test]
+    async fn an_async_handshake_s_package_is_observed() {
+        let (dialler, acceptor) = async_duplex();
+        let (mut ours, mut theirs) = (of_a_package(), of_a_package());
+        let (client, server) = tokio::join!(
+            AsyncConnection::builder(dialler, Packed, Call2Envelope)
+                .observer(Lines::default())
+                .connect(&mut ours, IR_HASH),
+            AsyncConnection::builder(acceptor, Packed, Call2Envelope)
+                .observer(Lines::default())
+                .accept(&mut theirs, IR_HASH),
+        );
+        for conn in [client.unwrap(), server.unwrap()] {
+            let lines = conn.handle().with_observer(|o| o.lines.clone());
+            assert_eq!(lines[0], PACKAGE_STARTED);
+        }
+    }
+
+    /// Its handles still read the observer once the connection is gone, so it's
+    /// dropped with the last of them.
+    #[tokio::test]
+    async fn an_async_observer_is_dropped_with_the_last_handle() {
+        let (observer, dropped) = Drops::counted();
+        let conn = AsyncConnection::builder(async_duplex().0, Packed, Call2Envelope)
+            .observer(observer)
+            .unverified();
+        let (strong, weak) = (conn.handle(), conn.weak_handle());
+
+        drop(conn);
+        drop(strong);
+        assert_eq!(dropped.load(Ordering::SeqCst), 0, "a weak handle is left");
+        drop(weak);
+        assert_eq!(dropped.load(Ordering::SeqCst), 1);
+    }
 
     #[tokio::test]
     async fn an_async_handshake_is_observed_on_both_ends() {

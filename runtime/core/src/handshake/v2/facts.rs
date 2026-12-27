@@ -4,7 +4,9 @@ use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
 use super::Exchange;
-use crate::handshake::per_protocol::{WireEntry, Hash128, PackageVersion, ProtocolEntry, Release};
+use crate::handshake::per_protocol::{
+    Hash128, PackageFacts, PackageVersion, ProtocolEntry, Release, WireEntry,
+};
 
 /// One protocol's facts: its wire number, line and shape hash, and its
 /// functions' wire numbers, ascending.
@@ -62,6 +64,16 @@ impl ProtocolEntry<'_> {
 }
 
 impl Hello {
+    /// What it says about its end's package, whichever protocols it lists.
+    pub fn package(&self) -> PackageFacts<'_> {
+        PackageFacts {
+            package_id: self.package_id,
+            version: self.version.release,
+            pre: &self.version.pre,
+            wire: &self.wire,
+        }
+    }
+
     /// The Hello of one end that provides `provided` and calls `called`: the
     /// header's package and wire, and exactly those protocols' entries,
     /// in [`canonical`](Self::canonical) order.

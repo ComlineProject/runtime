@@ -146,6 +146,7 @@ where
             opening.watched.id,
             handshake.name(),
             &local,
+            handshake.package(),
         );
         let ran = within(deadline, handshake.initiate(&mut opening.watched, &local)).await;
         opening.finish(ran, handshake.agreed())
@@ -166,6 +167,7 @@ where
             opening.watched.id,
             handshake.name(),
             &local,
+            handshake.package(),
         );
         let ran = within(deadline, handshake.respond(&mut opening.watched, &local)).await;
         opening.finish(ran, handshake.agreed())
