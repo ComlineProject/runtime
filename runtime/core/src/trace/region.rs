@@ -4,6 +4,8 @@ use crate::contract::ConnectionId;
 use crate::observe::{Direction, Observation};
 
 use super::record::Short;
+#[cfg(feature = "std")]
+use super::recorder::Frames;
 use super::ring::{Positions, Ring, FEWEST_WORDS, SHORTEST};
 use super::words::Words;
 use super::{Header, Record};
@@ -65,6 +67,18 @@ impl Default for Layout {
 }
 
 impl Layout {
+    /// For [`Recorders`](super::Recorders): a section for each core, 16 at most,
+    /// with 256 KiB of records each.
+    #[cfg(feature = "std")]
+    pub fn per_core() -> Self {
+        let cores = std::thread::available_parallelism().map_or(1, usize::from);
+        Self {
+            sections: cores.min(16) as u32,
+            ring_size: 1 << 18,
+            ..Self::default()
+        }
+    }
+
     /// How many words a region laid out like this takes, after `header`. `None`
     /// when it can't be laid out so, or not on this target.
     pub fn words(&self, header: &Header<'_>) -> Option<usize> {
@@ -170,6 +184,10 @@ impl<M: AsRef<[AtomicU64]>> Region<M> {
             ring_at,
             ring_words,
         })
+    }
+
+    pub fn layout(&self) -> &Layout {
+        &self.layout
     }
 
     /// The section numbered `index`, to write to. `None` when there are fewer, or
@@ -326,6 +344,16 @@ impl<M: AsRef<[AtomicU64]>> Section<M> {
             | Observation::Handled { .. } => return,
         };
         self.add(counter, 1);
+    }
+
+    /// Frames counted elsewhere, in the totals now.
+    #[cfg(feature = "std")]
+    #[inline]
+    pub(super) fn count_frames(&self, frames: Frames) {
+        self.add(1, frames.sent);
+        self.add(2, frames.received);
+        self.add(3, frames.bytes_sent);
+        self.add(4, frames.bytes_received);
     }
 
     #[inline]

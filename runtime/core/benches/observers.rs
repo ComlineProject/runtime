@@ -10,7 +10,8 @@
 //! - `events`: an observer that keeps each observation;
 //! - `payload`: one that keeps each frame's bytes too;
 //! - `recorder`: a [`Recorder`] as it comes, which counts everything and keeps
-//!   calls, less its clock.
+//!   calls, less its clock;
+//! - `shared`: the same behind a lock, as [`Recorders`] has it.
 //!
 //! **Compare a call's observers here, not with `drivers.rs`.** Each call is
 //! one function, compiled for every observer in this one binary, so what
@@ -19,12 +20,13 @@
 
 use std::hint::black_box;
 use std::sync::atomic::AtomicU64;
+use std::sync::{Arc, Mutex};
 
 use gungraun::{library_benchmark, library_benchmark_group, main, LibraryBenchmarkConfig};
 
 use comline_runtime::contract::{ConnectionId, Outcome, Peer};
 use comline_runtime::observe::{Counter, Observation, Observer};
-use comline_runtime::trace::{Clock, Header, Layout, Recorder, Recording, Region};
+use comline_runtime::trace::{Clock, Header, Layout, Recorder, Recorders, Recording, Region};
 
 mod definitions;
 mod scripted;
@@ -114,37 +116,67 @@ impl<const P: bool> Observer for Kept<P> {
     }
 }
 
-/// A [`Recorder`] with a region of its own, and a clock that stands still.
-struct Recorded(Recording<Recorder<Vec<AtomicU64>, fn() -> u64>>);
+type Memory = Arc<[AtomicU64]>;
+type Standing = Recorder<Memory, fn() -> u64>;
+
+/// A region of one section, and a clock that stands still.
+fn region() -> Region<Memory> {
+    let header = Header {
+        region: true,
+        payloads: false,
+        process: 0,
+        clock: Clock::None,
+        clock_id: [0; 16],
+        ticks_per_second: 0,
+        started: 0,
+        started_unix: 0,
+        runtime: "",
+        runtime_version: "",
+    };
+    let layout = Layout {
+        ring_size: 4096,
+        ..Layout::default()
+    };
+    let words = layout.words(&header).expect("it can be laid out");
+    let memory = (0..words).map(|_| AtomicU64::new(0)).collect();
+    Region::new(memory, &header, layout).expect("the memory fits")
+}
+
+/// A [`Recorder`] of the connection's own.
+struct Recorded(Recording<Standing>);
 
 impl Default for Recorded {
     fn default() -> Self {
-        let header = Header {
-            region: true,
-            payloads: false,
-            process: 0,
-            clock: Clock::None,
-            clock_id: [0; 16],
-            ticks_per_second: 0,
-            started: 0,
-            started_unix: 0,
-            runtime: "",
-            runtime_version: "",
-        };
-        let layout = Layout {
-            ring_size: 4096,
-            ..Layout::default()
-        };
-        let words = layout.words(&header).expect("it can be laid out");
-        let memory = (0..words).map(|_| AtomicU64::new(0)).collect();
-        let region = Region::new(memory, &header, layout).expect("the memory fits");
-        let section = region.into_section(0).expect("there's one");
-        Self(Recording::new(Recorder::new(section, || 0)))
+        let section = region().section(0).expect("there's one");
+        Self(Recording::new(Recorder::new(section, still as fn() -> u64)))
     }
 }
 
 impl Observer for Recorded {
-    #[inline]
+    #[inline(always)]
+    fn observe(&mut self, connection: ConnectionId, observation: &Observation<'_>) {
+        self.0.observe(connection, observation);
+    }
+}
+
+/// One of [`Recorders`], which others may have too.
+struct Shared(Recording<Arc<Mutex<Standing>>>);
+
+impl Default for Shared {
+    fn default() -> Self {
+        let recorders = Recorders::new(&region(), |section| {
+            Recorder::new(section, still as fn() -> u64)
+        });
+        Self(recorders.expect("the region is whole").recording())
+    }
+}
+
+fn still() -> u64 {
+    0
+}
+
+impl Observer for Shared {
+    #[inline(always)]
     fn observe(&mut self, connection: ConnectionId, observation: &Observation<'_>) {
         self.0.observe(connection, observation);
     }
@@ -159,6 +191,7 @@ type Payload = Kept<true>;
 #[bench::events(setup = client::<Events>)]
 #[bench::payload(setup = client::<Payload>)]
 #[bench::recorder(setup = client::<Recorded>)]
+#[bench::shared(setup = client::<Shared>)]
 fn client_call<O: Observer>(input: (ScriptedClient<O>, Reading)) -> (ScriptedClient<O>, Reading) {
     let (mut client, params) = input;
     let (outcome, _) = client
@@ -175,6 +208,7 @@ fn client_call<O: Observer>(input: (ScriptedClient<O>, Reading)) -> (ScriptedCli
 #[bench::events(setup = server::<Events>)]
 #[bench::payload(setup = server::<Payload>)]
 #[bench::recorder(setup = server::<Recorded>)]
+#[bench::shared(setup = server::<Shared>)]
 fn server_serve_one<O: Observer>(
     input: (ScriptedServer<O>, Scripted),
 ) -> (ScriptedServer<O>, Scripted) {
@@ -192,6 +226,7 @@ fn server_serve_one<O: Observer>(
 #[bench::events(setup = calling::<Events>)]
 #[bench::payload(setup = calling::<Payload>)]
 #[bench::recorder(setup = calling::<Recorded>)]
+#[bench::shared(setup = calling::<Shared>)]
 fn connection_call<O: Observer>(
     input: (ScriptedConnection<O>, Reading),
 ) -> (ScriptedConnection<O>, Reading) {
@@ -210,6 +245,7 @@ fn connection_call<O: Observer>(
 #[bench::events(setup = serving::<Events>)]
 #[bench::payload(setup = serving::<Payload>)]
 #[bench::recorder(setup = serving::<Recorded>)]
+#[bench::shared(setup = serving::<Shared>)]
 fn connection_serve_one<O: Observer>(conn: ScriptedConnection<O>) -> ScriptedConnection<O> {
     let mut conn = conn;
     assert!(conn.serve_one().expect("the call is served"));

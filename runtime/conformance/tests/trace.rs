@@ -498,7 +498,7 @@ mod ring {
     use std::rc::Rc;
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    use comline_runtime::trace::{Layout, Positions, Recorder, Records, Region, Ring};
+    use comline_runtime::trace::{Frames, Layout, Positions, Recorder, Records, Region, Ring};
 
     use super::*;
 
@@ -600,7 +600,7 @@ mod ring {
                 for value in connections.filter(|value| !value.is_null()).chain(records) {
                     time.set(number(&value["time"]));
                     with_observation(value, |connection, observation| {
-                        recorder.record(connection, observation);
+                        recorder.record(connection, observation, &mut Frames::default());
                     });
                 }
             }

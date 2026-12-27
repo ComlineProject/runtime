@@ -10,7 +10,9 @@ use std::sync::{Arc, Mutex};
 use comline_runtime::contract::{ConnectionId, OutcomeKind, RuntimeError};
 use comline_runtime::handshake::Facts;
 use comline_runtime::observe::{Counter, Direction, Observation, Observer, Recovery};
-use comline_runtime::trace::{Clock, Header, Layout, Recorder, Recording, Region, Section, Trace};
+use comline_runtime::trace::{
+    Clock, Header, Layout, Recorder, Recorders, Recording, Region, Section, Trace,
+};
 
 type Memory = Arc<[AtomicU64]>;
 
@@ -216,21 +218,16 @@ fn everything_is_counted() {
         Observation::Encoding,
     ];
 
-    let (memory, region) = region(SMALL);
-    let mut recording = Recording::new(Recorder::new(region.section(0).unwrap(), ticks()));
     let mut counter = Counter::default();
-    for (times, observation) in (1..).zip(&observations) {
-        for _ in 0..times {
-            recording.observe(ConnectionId(0), observation);
-            counter.observe(ConnectionId(0), observation);
+    let repeat = |observer: &mut dyn FnMut(&Observation<'_>)| {
+        for (times, observation) in (1..).zip(&observations) {
+            for _ in 0..times {
+                observer(observation);
+            }
         }
-    }
+    };
+    repeat(&mut |observation| counter.observe(ConnectionId(0), observation));
 
-    let first = (HEADER.encoded_len() / 8 + 4).next_multiple_of(8) + 8;
-    let totals: Vec<u64> = memory[first..first + 12]
-        .iter()
-        .map(|total| u64::from_le(total.load(Ordering::Relaxed)))
-        .collect();
     let expected = [
         counter.handshakes_failed,
         counter.frames_sent,
@@ -245,8 +242,100 @@ fn everything_is_counted() {
         counter.refused,
         counter.transport_failures,
     ];
-    assert_eq!(totals, expected);
     assert!(expected.iter().all(|&total| total > 0));
+
+    let (memory, own) = region(SMALL);
+    let mut recording = Recording::new(Recorder::new(own.section(0).unwrap(), ticks()));
+    repeat(&mut |observation| recording.observe(ConnectionId(0), observation));
+    assert_eq!(totals(&memory), expected);
+
+    // A shared one is told of the last frames once the connection ends.
+    let (memory, shared) = region(SMALL);
+    let recorders = Recorders::new(&shared, |section| Recorder::new(section, ticks())).unwrap();
+    let mut recording = recorders.recording();
+    repeat(&mut |observation| recording.observe(ConnectionId(0), observation));
+    recording.observe(ConnectionId(0), &frame(None, 5));
+    drop(recording);
+    let mut expected = expected;
+    expected[1] += 1;
+    expected[3] += 5;
+    assert_eq!(totals(&memory), expected);
+}
+
+/// The totals of a region's first section.
+fn totals(memory: &Memory) -> Vec<u64> {
+    let first = (HEADER.encoded_len() / 8 + 4).next_multiple_of(8) + 8;
+    let totals = memory[first..first + 12].iter();
+    totals
+        .map(|total| u64::from_le(total.load(Ordering::Relaxed)))
+        .collect()
+}
+
+/// Each connection goes to the recorder that the fewest have.
+#[test]
+fn connections_are_spread_over_the_recorders() {
+    let layout = Layout {
+        sections: 3,
+        ..SMALL
+    };
+    let region = region(layout).1;
+    let recorders = Recorders::new(&region, |section| Recorder::new(section, || 0)).unwrap();
+    let spread = || -> Vec<Vec<u64>> {
+        let mut spread = Vec::new();
+        recorders.traces(|trace| {
+            let sent = kinds(trace)
+                .into_iter()
+                .filter(|(kind, _)| *kind == CALL_SENT);
+            spread.push(sent.map(|(_, id)| id).collect());
+        });
+        spread
+    };
+
+    let mut open: Vec<_> = (0..5)
+        .map(|connection| {
+            let mut recording = recorders.recording();
+            call(&mut recording, connection, 0);
+            recording
+        })
+        .collect();
+    assert_eq!(spread(), [vec![0, 3], vec![1, 4], vec![2]]);
+
+    drop(open.remove(1));
+    drop(open.remove(3));
+    call(&mut recorders.recording(), 5, 0);
+    assert_eq!(spread(), [vec![0, 3], vec![1, 4, 5], vec![2]]);
+}
+
+/// Threads that share recorders lose nothing of one another's.
+#[test]
+fn threads_share_recorders() {
+    let layout = Layout {
+        sections: 2,
+        ring_size: 1 << 20,
+        ..SMALL
+    };
+    let (memory, region) = region(layout);
+    let recorders = Recorders::new(&region, |section| Recorder::new(section, || 0)).unwrap();
+    // All four at once, so that they're spread two and two.
+    let recordings: Vec<_> = (0..4).map(|_| recorders.recording()).collect();
+    std::thread::scope(|scope| {
+        for (connection, mut recording) in (0..).zip(recordings) {
+            scope.spawn(move || {
+                for request_id in 0..1000 {
+                    call(&mut recording, connection, request_id);
+                }
+            });
+        }
+    });
+
+    let mut calls = 0;
+    recorders.traces(|trace| {
+        let trace = kinds(trace);
+        calls += trace.iter().filter(|(kind, _)| *kind == CALL_SENT).count();
+        assert_eq!(trace.iter().filter(|(kind, _)| *kind == ENDED).count(), 2);
+    });
+    assert_eq!(calls, 4000);
+    assert_eq!(totals(&memory)[1], 2000, "the first section's frames");
 }
 
 /// What a connection speaks is still there once the ring has gone round, and so

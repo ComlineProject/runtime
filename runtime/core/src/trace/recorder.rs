@@ -1,9 +1,13 @@
+#[cfg(feature = "std")]
+use alloc::vec::Vec;
 use core::sync::atomic::AtomicU64;
 
 use crate::contract::{ConnectionId, OutcomeKind};
-use crate::observe::{Observation, Observer};
+use crate::observe::{Direction, Observation, Observer};
 
 use super::record::Short;
+#[cfg(feature = "std")]
+use super::region::Region;
 use super::region::{Section, Trace};
 use super::Record;
 
@@ -23,7 +27,8 @@ const PAYLOAD_LIMIT: usize = 4096;
 /// - **What frames carry** is kept only with [`payloads`](Self::payloads).
 /// - **A [`Sink`]** is handed what it holds when something fails.
 ///
-/// It's not an observer itself: a [`Recording`] is, one for each connection.
+/// It's not an observer itself: a [`Recording`] is, one for each connection. For
+/// any number of connections, there's [`Recorders`].
 #[derive(Debug)]
 pub struct Recorder<M, C, S = (), const PAYLOADS: bool = false> {
     section: Section<M>,
@@ -200,10 +205,44 @@ pub trait Records {
     /// Whether it's handed what frames carry.
     const PAYLOAD: bool;
 
-    fn record(&mut self, connection: ConnectionId, observation: &Observation<'_>);
+    /// Whether others record to it too, so that each time has a lock to take.
+    const SHARED: bool;
+
+    /// Whether frames are kept, not only counted.
+    fn keeps_frames(&self) -> bool;
+
+    /// Record `observation`, after counting `before`: the frames of this
+    /// connection that nobody told it of yet.
+    fn record(
+        &mut self,
+        connection: ConnectionId,
+        observation: &Observation<'_>,
+        before: &mut Frames,
+    );
 
     /// This side is done with `connection`.
-    fn end(&mut self, connection: ConnectionId);
+    fn end(&mut self, connection: ConnectionId, before: &mut Frames);
+}
+
+/// Frames counted apart from the totals, until there's a record to write.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Frames {
+    pub(super) sent: u64,
+    pub(super) received: u64,
+    pub(super) bytes_sent: u64,
+    pub(super) bytes_received: u64,
+}
+
+impl Frames {
+    #[inline(always)]
+    fn add(&mut self, direction: Direction, len: usize) {
+        let (frames, bytes) = match direction {
+            Direction::Sent => (&mut self.sent, &mut self.bytes_sent),
+            Direction::Received => (&mut self.received, &mut self.bytes_received),
+        };
+        *frames += 1;
+        *bytes += len as u64;
+    }
 }
 
 impl<M, C, S, const PAYLOADS: bool> Records for Recorder<M, C, S, PAYLOADS>
@@ -213,9 +252,14 @@ where
     S: Sink,
 {
     const PAYLOAD: bool = PAYLOADS;
+    const SHARED: bool = false;
+
+    fn keeps_frames(&self) -> bool {
+        self.everything
+    }
 
     #[inline(always)]
-    fn record(&mut self, connection: ConnectionId, observation: &Observation<'_>) {
+    fn record(&mut self, connection: ConnectionId, observation: &Observation<'_>, _: &mut Frames) {
         self.section.count(observation);
         if !self.keeps(observation) {
             return;
@@ -234,7 +278,7 @@ where
         }
     }
 
-    fn end(&mut self, connection: ConnectionId) {
+    fn end(&mut self, connection: ConnectionId, _: &mut Frames) {
         let time = (self.now)();
         self.section.append(&Record::Ended, time, Some(connection));
         self.section.close(connection);
@@ -243,59 +287,154 @@ where
 
 impl<R: Records> Records for &mut R {
     const PAYLOAD: bool = R::PAYLOAD;
+    const SHARED: bool = R::SHARED;
 
-    #[inline(always)]
-    fn record(&mut self, connection: ConnectionId, observation: &Observation<'_>) {
-        (**self).record(connection, observation);
+    fn keeps_frames(&self) -> bool {
+        (**self).keeps_frames()
     }
 
-    fn end(&mut self, connection: ConnectionId) {
-        (**self).end(connection);
+    #[inline(always)]
+    fn record(
+        &mut self,
+        connection: ConnectionId,
+        observation: &Observation<'_>,
+        before: &mut Frames,
+    ) {
+        (**self).record(connection, observation, before);
+    }
+
+    fn end(&mut self, connection: ConnectionId, before: &mut Frames) {
+        (**self).end(connection, before);
     }
 }
 
 #[cfg(feature = "std")]
-impl<R: Records> Records for std::sync::Arc<std::sync::Mutex<R>> {
-    const PAYLOAD: bool = R::PAYLOAD;
+impl<M, C, S, const PAYLOADS: bool> Records for Shared<Recorder<M, C, S, PAYLOADS>>
+where
+    M: AsRef<[AtomicU64]>,
+    C: Fn() -> u64,
+    S: Sink,
+{
+    const PAYLOAD: bool = PAYLOADS;
+    const SHARED: bool = true;
 
-    #[inline(always)]
-    fn record(&mut self, connection: ConnectionId, observation: &Observation<'_>) {
-        self.lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .record(connection, observation);
+    fn keeps_frames(&self) -> bool {
+        lock(self).everything
     }
 
-    fn end(&mut self, connection: ConnectionId) {
-        self.lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .end(connection);
+    #[inline(always)]
+    fn record(
+        &mut self,
+        connection: ConnectionId,
+        observation: &Observation<'_>,
+        before: &mut Frames,
+    ) {
+        let mut recorder = lock(self);
+        recorder.section.count_frames(core::mem::take(before));
+        recorder.record(connection, observation, before);
+    }
+
+    fn end(&mut self, connection: ConnectionId, before: &mut Frames) {
+        let mut recorder = lock(self);
+        recorder.section.count_frames(core::mem::take(before));
+        recorder.end(connection, before);
+    }
+}
+
+#[cfg(feature = "std")]
+type Shared<R> = std::sync::Arc<std::sync::Mutex<R>>;
+
+/// A recorder that a panic interrupted still has whole records only.
+#[cfg(feature = "std")]
+#[inline(always)]
+fn lock<R>(recorder: &Shared<R>) -> std::sync::MutexGuard<'_, R> {
+    recorder
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// A recorder for each of a region's sections, for any number of connections.
+///
+/// Each new connection is given the recorder that the fewest have, and shares it
+/// through a lock. With about as many as the CPU has cores, which is what
+/// [`Layout::per_core`](super::Layout::per_core) lays out, connections seldom wait
+/// for one another, and the memory stays the same however many there are.
+///
+/// A few connections that are very fast can have a section each instead, without
+/// a lock: a [`Recording`] over a [`Recorder`] of its own.
+#[cfg(feature = "std")]
+#[derive(Debug)]
+pub struct Recorders<R> {
+    all: Vec<Shared<R>>,
+}
+
+#[cfg(feature = "std")]
+impl<M, C, S, const PAYLOADS: bool> Recorders<Recorder<M, C, S, PAYLOADS>>
+where
+    M: AsRef<[AtomicU64]> + Clone,
+    C: Fn() -> u64,
+    S: Sink,
+{
+    /// `recorder` makes each section's. `None` when something else wrote over the
+    /// region.
+    pub fn new(
+        region: &Region<M>,
+        mut recorder: impl FnMut(Section<M>) -> Recorder<M, C, S, PAYLOADS>,
+    ) -> Option<Self> {
+        let sections = (0..region.layout().sections).map(|index| region.section(index));
+        let all = sections
+            .map(|section| Some(Shared::new(std::sync::Mutex::new(recorder(section?)))))
+            .collect::<Option<_>>()?;
+        Some(Self { all })
+    }
+
+    /// The observer for one more connection.
+    pub fn recording(&self) -> Recording<Shared<Recorder<M, C, S, PAYLOADS>>> {
+        // Each connection that has one counts, until it's dropped.
+        let recorders = self.all.iter();
+        let least_used = recorders.min_by_key(|recorder| Shared::strong_count(recorder));
+        let recorder = least_used.expect("a region has a section");
+        Recording::new(recorder.clone())
+    }
+
+    /// Hand `then` what each holds now, a trace of its own.
+    pub fn traces(&self, mut then: impl FnMut(&Trace<'_>)) {
+        for recorder in &self.all {
+            then(&lock(recorder).trace());
+        }
     }
 }
 
 /// The observer that records one connection to `R`, a [`Recorder`] of its own or
 /// a shared one.
 ///
-/// It says when this side is done with the connection, which is when it's
-/// dropped. On a [`Server`](crate::serve::Server), which keeps its observer from
-/// one connection to the next, it's also when the next one starts.
+/// - **It says when this side is done with the connection,** which is when it's
+///   dropped. On a [`Server`](crate::serve::Server), which keeps its observer from
+///   one connection to the next, it's also when the next one starts.
+/// - **It only takes a shared recorder's lock for what's kept.** Frames that are
+///   only counted are added to the totals with the connection's next record.
 #[derive(Debug)]
 pub struct Recording<R: Records> {
     records: R,
     connection: Option<ConnectionId>,
+    keeps_frames: bool,
+    frames: Frames,
 }
 
 impl<R: Records> Recording<R> {
     pub fn new(records: R) -> Self {
         Self {
+            keeps_frames: records.keeps_frames(),
             records,
             connection: None,
+            frames: Frames::default(),
         }
     }
 
     #[cold]
     fn moved_on(&mut self, connection: ConnectionId) {
         if let Some(last) = self.connection.replace(connection) {
-            self.records.end(last);
+            self.records.end(last, &mut self.frames);
         }
     }
 }
@@ -308,14 +447,24 @@ impl<R: Records> Observer for Recording<R> {
         if self.connection != Some(connection) {
             self.moved_on(connection);
         }
-        self.records.record(connection, observation);
+        if R::SHARED && !self.keeps_frames {
+            match *observation {
+                Observation::Frame { direction, len, .. } => {
+                    return self.frames.add(direction, len);
+                }
+                Observation::Encoding => return,
+                _ => {}
+            }
+        }
+        self.records
+            .record(connection, observation, &mut self.frames);
     }
 }
 
 impl<R: Records> Drop for Recording<R> {
     fn drop(&mut self) {
         if let Some(connection) = self.connection {
-            self.records.end(connection);
+            self.records.end(connection, &mut self.frames);
         }
     }
 }
