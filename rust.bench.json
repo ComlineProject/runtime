@@ -2119,6 +2119,32 @@
         "value": 2056
       }
     },
+    "observers/client-call/recorder": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 2053
+          },
+          "i586-linux": {
+            "value": 3005
+          }
+        },
+        "value": 2063
+      }
+    },
+    "observers/client-call/shared": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 2103
+          },
+          "i586-linux": {
+            "value": 3006
+          }
+        },
+        "value": 2083
+      }
+    },
     "observers/connection-call/counter": {
       "instructions": {
         "targets": {
@@ -2169,6 +2195,32 @@
           }
         },
         "value": 2648
+      }
+    },
+    "observers/connection-call/recorder": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 2610
+          },
+          "i586-linux": {
+            "value": 3743
+          }
+        },
+        "value": 2607
+      }
+    },
+    "observers/connection-call/shared": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 2696
+          },
+          "i586-linux": {
+            "value": 3876
+          }
+        },
+        "value": 2672
       }
     },
     "observers/connection-serve-one/counter": {
@@ -2223,6 +2275,32 @@
         "value": 1665
       }
     },
+    "observers/connection-serve-one/recorder": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1608
+          },
+          "i586-linux": {
+            "value": 2723
+          }
+        },
+        "value": 1673
+      }
+    },
+    "observers/connection-serve-one/shared": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1707
+          },
+          "i586-linux": {
+            "value": 2922
+          }
+        },
+        "value": 1760
+      }
+    },
     "observers/server-serve-one/counter": {
       "instructions": {
         "targets": {
@@ -2274,10 +2352,36 @@
         },
         "value": 1172
       }
+    },
+    "observers/server-serve-one/recorder": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1122
+          },
+          "i586-linux": {
+            "value": 2174
+          }
+        },
+        "value": 1178
+      }
+    },
+    "observers/server-serve-one/shared": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 1218
+          },
+          "i586-linux": {
+            "value": 2181
+          }
+        },
+        "value": 1267
+      }
     }
   },
-  "commit": "f79590f3b3334bdb448e5e53b0ea1b697452f3f5",
+  "commit": "5d156df5426e3f9db248d45b7ab7a0441ea0bbd5",
   "format": 2,
-  "run": "https://github.com/ComlineProject/runtime/actions/runs/52109965321",
+  "run": "https://github.com/ComlineProject/runtime/actions/runs/52112456501",
   "toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)"
 }
