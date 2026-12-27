@@ -90,6 +90,8 @@ cases are in `spec/trace/`, and [`tests/trace.rs`](tests/trace.rs) holds
 `comline_runtime::trace` to those a writer answers for: `records`, `headers` and
 `writes`. Of `regions`, a reader's, a `Recorder` also has to leave behind the two it
 can: `regions/new` and `regions/two-sections`.
+[`comline-trace`](../trace) reads traces, and its own tests hold it to every group
+a reader answers for.
 
 ## Support, and its proof
 
