@@ -2458,8 +2458,8 @@
       }
     }
   },
-  "commit": "974dece77aa37c388601fcdb42e7895a48026f68",
+  "commit": "6f351f75b2cc54ba8cbb0dc8fb8db00401be8ea7",
   "format": 2,
-  "run": "https://github.com/ComlineProject/runtime/actions/runs/52115035049",
+  "run": "https://github.com/ComlineProject/runtime/actions/runs/52117690936",
   "toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)"
 }
