@@ -1,17 +1,17 @@
 {
-  "commit": "f79590f3b3334bdb448e5e53b0ea1b697452f3f5",
+  "commit": "5d156df5426e3f9db248d45b7ab7a0441ea0bbd5",
   "format": 1,
-  "run": "https://github.com/ComlineProject/runtime/actions/runs/52109965299",
+  "run": "https://github.com/ComlineProject/runtime/actions/runs/52112456302",
   "tool": "cargo-llvm-cov 0.9.1",
   "toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
   "totals": {
     "functions": {
-      "covered": 1405,
-      "total": 1554
+      "covered": 1489,
+      "total": 1646
     },
     "lines": {
-      "covered": 11848,
-      "total": 12804
+      "covered": 12358,
+      "total": 13391
     }
   },
   "units": {
@@ -37,21 +37,21 @@
     },
     "comline-runtime": {
       "functions": {
-        "covered": 833,
-        "total": 915
+        "covered": 916,
+        "total": 1007
       },
       "lines": {
-        "covered": 5774,
-        "total": 6288
+        "covered": 6281,
+        "total": 6875
       }
     },
     "comline-runtime-conformance": {
       "functions": {
-        "covered": 425,
+        "covered": 426,
         "total": 471
       },
       "lines": {
-        "covered": 4641,
+        "covered": 4644,
         "total": 4850
       }
     },
