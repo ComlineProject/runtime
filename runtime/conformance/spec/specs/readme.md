@@ -13,6 +13,7 @@ runtime that vendors `benches/` alone has it.
 | `#Profile` | `profiles/*.json` | [`profile.cue`](profile.cue) |
 | `#Report` | `reports/<runtime>.json`, in each runtime's repository | [`report.cue`](report.cue) |
 | `#Support` | `support/<runtime>.json`, in each runtime's repository | [`support.cue`](support.cue) |
+| `#TraceCases` | `trace/cases/*.json` | [`trace.cue`](trace.cue) |
 | `#Vectors` | `vectors/*.json` | [`vectors.cue`](vectors.cue) |
 
 Values and types (`#Value`, `#Type`, `#SizeType`) are in [`types.cue`](types.cue), and what
@@ -33,6 +34,8 @@ size vectors: every rule lists cases that exist and show it, every case proves
 a rule, and every witness is as long as its case says. It generates
 `../compiler/cases/` from `../compiler/src/` (the [compiler cases](../compiler/readme.md)),
 and, with [`compiler.jq`](compiler.jq), holds them to what their schema can't say.
+With [`trace.jq`](trace.jq), it writes the [trace cases](../trace/readme.md)' records
+a second time and compares the bytes.
 It also holds each envelope's `protocol` fact to the cases it names
 ([`protocol.jq`](protocol.jq)). CI runs `./check.sh --check`, which fails
 instead when a generated file is stale. It needs

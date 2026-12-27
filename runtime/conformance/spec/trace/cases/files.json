@@ -1,0 +1,495 @@
+{
+  "$schema": "../../specs/gen/trace.schema.json",
+  "group": "files",
+  "cases": [
+    {
+      "id": "files/empty",
+      "bytes": "434f54524143450160000000000000009210000001000000000102030405060708090a0b0c0d0e0f00ca9a3b000000008813000000000000000012453ef3f4180c00050000000000636f6d6c696e652d72757374302e312e3000000000000000",
+      "result": {
+        "header": {
+          "region": false,
+          "payloads": false,
+          "process": 4242,
+          "clock": "monotonic",
+          "clock_id": "000102030405060708090a0b0c0d0e0f",
+          "ticks_per_second": "1000000000",
+          "started": "5000",
+          "started_unix": "1798329600000000000",
+          "runtime": {
+            "name": "comline-rust",
+            "version": "0.1.0"
+          }
+        },
+        "records": [],
+        "times": [],
+        "cut": false
+      }
+    },
+    {
+      "id": "files/a-call",
+      "bytes": "434f54524143450160000000000000009210000001000000000102030405060708090a0b0c0d0e0f00ca9a3b000000008813000000000000000012453ef3f4180c00050000000000636f6d6c696e652d72757374302e312e3000000000000000800000000201000070170000000000000000000000000000f0debc9a78563412000102030405060708090a0b0c0d0e0f01000000040000000000000000000000130010000e000000636f6d6c696e652e68616e647368616b654032636f6d6c696e652e7061636b65644031636f6d6c696e652e63616c6c40330000000000000040000000030112007017000000000000000000000000000000000000000000000000ffff7f00000122c800000000000000000000ffff7f000001282300000000300000001001000028230000000000000000000000000000010000000400000000000000000001000000000000000000280000001601000040420f000000000000000000000000002a000000000000000300000015000000200000001701000020710f000000000000000000000000002a00000000000000200000000100000080841e0000000000fffffffffffffffff87030453ef3f418",
+      "result": {
+        "header": {
+          "region": false,
+          "payloads": false,
+          "process": 4242,
+          "clock": "monotonic",
+          "clock_id": "000102030405060708090a0b0c0d0e0f",
+          "ticks_per_second": "1000000000",
+          "started": "5000",
+          "started_unix": "1798329600000000000",
+          "runtime": {
+            "name": "comline-rust",
+            "version": "0.1.0"
+          }
+        },
+        "records": [
+          {
+            "kind": "connection",
+            "time": "6000",
+            "connection": "0",
+            "ir_hash": "1311768467463790320",
+            "package": {
+              "id": "000102030405060708090a0b0c0d0e0f",
+              "version": {
+                "major": 1,
+                "minor": 4,
+                "patch": 0
+              }
+            },
+            "capabilities": 0,
+            "handshake": "comline.handshake@2",
+            "format": "comline.packed@1",
+            "envelope": "comline.call@3"
+          },
+          {
+            "kind": "link",
+            "time": "6000",
+            "connection": "0",
+            "by": "address",
+            "local": {
+              "ip": "00000000000000000000ffff7f000001",
+              "port": 51234
+            },
+            "peer": {
+              "ip": "00000000000000000000ffff7f000001",
+              "port": 9000
+            }
+          },
+          {
+            "kind": "handshake_done",
+            "time": "9000",
+            "connection": "0",
+            "agreed": {
+              "peer_version": {
+                "major": 1,
+                "minor": 4,
+                "patch": 0
+              },
+              "protocols": [
+                {
+                  "number": 0,
+                  "state": "accepted"
+                }
+              ]
+            }
+          },
+          {
+            "kind": "call_sent",
+            "time": "1000000",
+            "connection": "0",
+            "protocol": 0,
+            "one_way": false,
+            "request": "42",
+            "function": 3,
+            "len": 21
+          },
+          {
+            "kind": "reply_received",
+            "time": "1012000",
+            "connection": "0",
+            "request": "42",
+            "outcome": {
+              "kind": "ok"
+            }
+          },
+          {
+            "kind": "clock",
+            "time": "2000000",
+            "connection": null,
+            "unix": "1798329600001995000"
+          }
+        ],
+        "times": [
+          "6000",
+          "6000",
+          "9000",
+          "1000000",
+          "1012000",
+          "2000000"
+        ],
+        "cut": false
+      }
+    },
+    {
+      "id": "files/drained-in-batches",
+      "bytes": "434f54524143450160000000000000009210000001000000000102030405060708090a0b0c0d0e0f00ca9a3b000000008813000000000000000012453ef3f4180c00050000000000636f6d6c696e652d72757374302e312e30000000000000002000000001000000581b000000000000ffffffffffffffffd00712453ef3f4181800000015000000000000000000000000000000000000002800000016010000000000000000000000000000000000002a00000000000000030000001500000020000000010000002823000000000000ffffffffffffffffa00f12453ef3f4182000000017010000000000000000000000000000000000002a00000000000000",
+      "result": {
+        "header": {
+          "region": false,
+          "payloads": false,
+          "process": 4242,
+          "clock": "monotonic",
+          "clock_id": "000102030405060708090a0b0c0d0e0f",
+          "ticks_per_second": "1000000000",
+          "started": "5000",
+          "started_unix": "1798329600000000000",
+          "runtime": {
+            "name": "comline-rust",
+            "version": "0.1.0"
+          }
+        },
+        "records": [
+          {
+            "kind": "clock",
+            "time": "7000",
+            "connection": null,
+            "unix": "1798329600000002000"
+          },
+          {
+            "kind": "encoding",
+            "time": "0",
+            "connection": "0"
+          },
+          {
+            "kind": "call_sent",
+            "time": "0",
+            "connection": "0",
+            "protocol": 0,
+            "one_way": false,
+            "request": "42",
+            "function": 3,
+            "len": 21
+          },
+          {
+            "kind": "clock",
+            "time": "9000",
+            "connection": null,
+            "unix": "1798329600000004000"
+          },
+          {
+            "kind": "reply_received",
+            "time": "0",
+            "connection": "0",
+            "request": "42",
+            "outcome": {
+              "kind": "ok"
+            }
+          }
+        ],
+        "times": [
+          "7000",
+          "7000",
+          "7000",
+          "9000",
+          "9000"
+        ],
+        "cut": false
+      }
+    },
+    {
+      "id": "files/zero-before-any-clock",
+      "bytes": "434f54524143450160000000000000009210000003000000000102030405060708090a0b0c0d0e0f00ca9a3b00000000000000000000000000000000000000000c00050000000000636f6d6c696e652d72757374302e312e30000000000000002800000016010000000000000000000000000000000000002a0000000000000003000000150000002000000017010000000000000000000000000000000000002a00000000000000",
+      "result": {
+        "header": {
+          "region": false,
+          "payloads": false,
+          "process": 4242,
+          "clock": "simulated",
+          "clock_id": "000102030405060708090a0b0c0d0e0f",
+          "ticks_per_second": "1000000000",
+          "started": "0",
+          "started_unix": "0",
+          "runtime": {
+            "name": "comline-rust",
+            "version": "0.1.0"
+          }
+        },
+        "records": [
+          {
+            "kind": "call_sent",
+            "time": "0",
+            "connection": "0",
+            "protocol": 0,
+            "one_way": false,
+            "request": "42",
+            "function": 3,
+            "len": 21
+          },
+          {
+            "kind": "reply_received",
+            "time": "0",
+            "connection": "0",
+            "request": "42",
+            "outcome": {
+              "kind": "ok"
+            }
+          }
+        ],
+        "times": [
+          "0",
+          "0"
+        ],
+        "cut": false
+      }
+    },
+    {
+      "id": "files/two-connections",
+      "bytes": "434f54524143450160000000000000009210000001000000000102030405060708090a0b0c0d0e0f00ca9a3b000000008813000000000000000012453ef3f4180c00050000000000636f6d6c696e652d72757374302e312e3000000000000000280000001601000040420f000000000000000000000000002a000000000000000300000015000000280000001601000034440f000000000001000000000000002a000000000000000300000015000000200000001701000020710f000000000001000000000000002a00000000000000200000001701000008750f000000000000000000000000002a00000000000000",
+      "result": {
+        "header": {
+          "region": false,
+          "payloads": false,
+          "process": 4242,
+          "clock": "monotonic",
+          "clock_id": "000102030405060708090a0b0c0d0e0f",
+          "ticks_per_second": "1000000000",
+          "started": "5000",
+          "started_unix": "1798329600000000000",
+          "runtime": {
+            "name": "comline-rust",
+            "version": "0.1.0"
+          }
+        },
+        "records": [
+          {
+            "kind": "call_sent",
+            "time": "1000000",
+            "connection": "0",
+            "protocol": 0,
+            "one_way": false,
+            "request": "42",
+            "function": 3,
+            "len": 21
+          },
+          {
+            "kind": "call_sent",
+            "time": "1000500",
+            "connection": "1",
+            "protocol": 0,
+            "one_way": false,
+            "request": "42",
+            "function": 3,
+            "len": 21
+          },
+          {
+            "kind": "reply_received",
+            "time": "1012000",
+            "connection": "1",
+            "request": "42",
+            "outcome": {
+              "kind": "ok"
+            }
+          },
+          {
+            "kind": "reply_received",
+            "time": "1013000",
+            "connection": "0",
+            "request": "42",
+            "outcome": {
+              "kind": "ok"
+            }
+          }
+        ],
+        "times": [
+          "1000000",
+          "1000500",
+          "1012000",
+          "1013000"
+        ],
+        "cut": false
+      }
+    },
+    {
+      "id": "files/with-records-lost",
+      "bytes": "434f54524143450160000000000000009210000001000000000102030405060708090a0b0c0d0e0f00ca9a3b000000008813000000000000000012453ef3f4180c00050000000000636f6d6c696e652d72757374302e312e3000000000000000280000001601000040420f000000000000000000000000002a0000000000000003000000150000002000000004000000c8550f0000000000ffffffffffffffff0010000000000000200000001701000020710f000000000000000000000000002a00000000000000",
+      "result": {
+        "header": {
+          "region": false,
+          "payloads": false,
+          "process": 4242,
+          "clock": "monotonic",
+          "clock_id": "000102030405060708090a0b0c0d0e0f",
+          "ticks_per_second": "1000000000",
+          "started": "5000",
+          "started_unix": "1798329600000000000",
+          "runtime": {
+            "name": "comline-rust",
+            "version": "0.1.0"
+          }
+        },
+        "records": [
+          {
+            "kind": "call_sent",
+            "time": "1000000",
+            "connection": "0",
+            "protocol": 0,
+            "one_way": false,
+            "request": "42",
+            "function": 3,
+            "len": 21
+          },
+          {
+            "kind": "lost",
+            "time": "1005000",
+            "connection": null,
+            "len": "4096"
+          },
+          {
+            "kind": "reply_received",
+            "time": "1012000",
+            "connection": "0",
+            "request": "42",
+            "outcome": {
+              "kind": "ok"
+            }
+          }
+        ],
+        "times": [
+          "1000000",
+          "1005000",
+          "1012000"
+        ],
+        "cut": false
+      }
+    },
+    {
+      "id": "files/unknown-kind-skipped",
+      "bytes": "434f54524143450160000000000000009210000001000000000102030405060708090a0b0c0d0e0f00ca9a3b000000008813000000000000000012453ef3f4180c00050000000000636f6d6c696e652d72757374302e312e3000000000000000280000001601000040420f000000000000000000000000002a00000000000000030000001500000020000000c800000028460f00000000000000000000000000ffffffffffffffff200000001701000020710f000000000000000000000000002a00000000000000",
+      "result": {
+        "header": {
+          "region": false,
+          "payloads": false,
+          "process": 4242,
+          "clock": "monotonic",
+          "clock_id": "000102030405060708090a0b0c0d0e0f",
+          "ticks_per_second": "1000000000",
+          "started": "5000",
+          "started_unix": "1798329600000000000",
+          "runtime": {
+            "name": "comline-rust",
+            "version": "0.1.0"
+          }
+        },
+        "records": [
+          {
+            "kind": "call_sent",
+            "time": "1000000",
+            "connection": "0",
+            "protocol": 0,
+            "one_way": false,
+            "request": "42",
+            "function": 3,
+            "len": 21
+          },
+          {
+            "kind": "unknown",
+            "time": "1001000",
+            "connection": "0",
+            "number": 200,
+            "detail": 0,
+            "code": 0,
+            "body": "ffffffffffffffff"
+          },
+          {
+            "kind": "reply_received",
+            "time": "1012000",
+            "connection": "0",
+            "request": "42",
+            "outcome": {
+              "kind": "ok"
+            }
+          }
+        ],
+        "times": [
+          "1000000",
+          "1001000",
+          "1012000"
+        ],
+        "cut": false
+      }
+    },
+    {
+      "id": "files/cut-in-a-record",
+      "bytes": "434f54524143450160000000000000009210000001000000000102030405060708090a0b0c0d0e0f00ca9a3b000000008813000000000000000012453ef3f4180c00050000000000636f6d6c696e652d72757374302e312e3000000000000000280000001601000040420f000000000000000000000000002a000000000000000300000015000000200000001701000020710f00000000000000000000000000",
+      "result": {
+        "header": {
+          "region": false,
+          "payloads": false,
+          "process": 4242,
+          "clock": "monotonic",
+          "clock_id": "000102030405060708090a0b0c0d0e0f",
+          "ticks_per_second": "1000000000",
+          "started": "5000",
+          "started_unix": "1798329600000000000",
+          "runtime": {
+            "name": "comline-rust",
+            "version": "0.1.0"
+          }
+        },
+        "records": [
+          {
+            "kind": "call_sent",
+            "time": "1000000",
+            "connection": "0",
+            "protocol": 0,
+            "one_way": false,
+            "request": "42",
+            "function": 3,
+            "len": 21
+          }
+        ],
+        "times": [
+          "1000000"
+        ],
+        "cut": true
+      }
+    },
+    {
+      "id": "files/zero-length-stops-it",
+      "bytes": "434f54524143450160000000000000009210000001000000000102030405060708090a0b0c0d0e0f00ca9a3b000000008813000000000000000012453ef3f4180c00050000000000636f6d6c696e652d72757374302e312e3000000000000000280000001601000040420f000000000000000000000000002a0000000000000003000000150000000000000000000000000000000000000000000000000000000000000000000000",
+      "result": {
+        "header": {
+          "region": false,
+          "payloads": false,
+          "process": 4242,
+          "clock": "monotonic",
+          "clock_id": "000102030405060708090a0b0c0d0e0f",
+          "ticks_per_second": "1000000000",
+          "started": "5000",
+          "started_unix": "1798329600000000000",
+          "runtime": {
+            "name": "comline-rust",
+            "version": "0.1.0"
+          }
+        },
+        "records": [
+          {
+            "kind": "call_sent",
+            "time": "1000000",
+            "connection": "0",
+            "protocol": 0,
+            "one_way": false,
+            "request": "42",
+            "function": 3,
+            "len": 21
+          }
+        ],
+        "times": [
+          "1000000"
+        ],
+        "cut": true
+      }
+    }
+  ]
+}

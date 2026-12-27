@@ -4,6 +4,14 @@ What each version of the Comline specification ([`VERSION`](VERSION))
 changes, newest first. While Comline is in its early days (0.x), a minor
 version may change anything; see [the spec](README.md#the-spec).
 
+## 0.26
+
+Traces: [`trace/`](trace/readme.md) holds cases of `comline.trace@1`, what a
+process writes down about its own connections (docs#242): every kind of record
+and every error, headers, whole files, reading and writing the ring, and regions
+of shared memory. A trace isn't part of the wire, so no vector and no feature
+changes, and a runtime that writes no traces has nothing to do.
+
 ## 0.25
 
 Benchmarks: a new format shape, `byte-array`, is 64 KiB in one `u8[]`, so a
