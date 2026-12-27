@@ -1,5 +1,5 @@
 {
-  "commit": "14778fec2b82c2af17c8ec976798ac33b48316dd",
+  "commit": "50831743a923250d39d4fb67d2d2144000ef802e",
   "format": 1,
   "subjects": [
     {
@@ -323,7 +323,12 @@
         },
         "envelope-call2": {
           "failing": [],
-          "level": "passes",
+          "fuzzed_by": [
+            "ffi_feed",
+            "ffi_vs_core",
+            "proptest/the_abi_agrees_with_the_core"
+          ],
+          "level": "fuzzed",
           "proven_by": [
             "envelope-call2/request",
             "envelope-call2/request-two-byte-protocol",
@@ -346,7 +351,12 @@
         },
         "envelope-call3": {
           "failing": [],
-          "level": "passes",
+          "fuzzed_by": [
+            "ffi_feed",
+            "ffi_vs_core",
+            "proptest/the_abi_agrees_with_the_core"
+          ],
+          "level": "fuzzed",
           "proven_by": [
             "envelope-call3/request",
             "envelope-call3/request-two-byte-protocol",
@@ -372,7 +382,12 @@
         },
         "envelope-jsonrpc": {
           "failing": [],
-          "level": "passes",
+          "fuzzed_by": [
+            "ffi_feed",
+            "ffi_vs_core",
+            "proptest/the_abi_agrees_with_the_core"
+          ],
+          "level": "fuzzed",
           "proven_by": [
             "envelope-jsonrpc/request",
             "envelope-jsonrpc/request-large-id",
@@ -449,7 +464,12 @@
         },
         "handshake-1": {
           "failing": [],
-          "level": "passes",
+          "fuzzed_by": [
+            "ffi_feed",
+            "ffi_vs_core",
+            "proptest/the_abi_agrees_with_the_core"
+          ],
+          "level": "fuzzed",
           "proven_by": [
             "handshake-1/json-call1",
             "handshake-1/msgpack-call1",
@@ -470,7 +490,10 @@
         },
         "handshake-2": {
           "failing": [],
-          "level": "passes",
+          "fuzzed_by": [
+            "ffi_handshake2"
+          ],
+          "level": "fuzzed",
           "proven_by": [
             "handshake-2/hello",
             "handshake-2/hello-symmetric-wide",
@@ -569,7 +592,12 @@
         },
         "outcome": {
           "failing": [],
-          "level": "passes",
+          "fuzzed_by": [
+            "ffi_feed",
+            "ffi_vs_core",
+            "proptest/the_abi_agrees_with_the_core"
+          ],
+          "level": "fuzzed",
           "proven_by": [
             "outcome/ok",
             "outcome/ok-empty",
@@ -585,6 +613,11 @@
         "stream": {
           "failing": [
             "stream/prefix-u32-max"
+          ],
+          "fuzzed_by": [
+            "ffi_feed",
+            "ffi_vs_core",
+            "proptest/the_abi_agrees_with_the_core"
           ],
           "note": "A connection's frame limit stops 4 bytes short of a u32's, so it can't be given prefix-u32-max's. It writes only frames of its own: the prefixes of shorter ones, and the streams to split, are proven by reading them.",
           "proven_by": [
