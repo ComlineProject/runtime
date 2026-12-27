@@ -14,8 +14,9 @@ Linux only, for now.
   otherwise.
 - **Whether its process still runs:** it holds a lock (`flock`) on the file until it
   ends, however it does.
+- **Which program it is:** the executable's file name, or what `Builder::program` says.
 - **After a crash:** the file stays. The next process to open a trace keeps the three
-  newest of those and removes the rest.
+  newest of those of each program, 16 in all, and removes the rest.
 - **The clock:** `CLOCK_MONOTONIC`. Where reading that is slow, as in some virtual
   machines, the CPU's own counter, if the CPU says it's steady and the system lists
   it as usable. The file says which, and how fast it counts. Many virtual machines

@@ -7,10 +7,11 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, SystemTime};
 
 use comline_runtime::contract::ConnectionId;
 use comline_runtime::observe::{Direction, Observation, Observer};
-use comline_runtime::trace::Layout;
+use comline_runtime::trace::{Clock, Header, Layout};
 use comline_runtime_extra_std::trace::LiveTrace;
 
 const SMALL: Layout = Layout {
@@ -230,4 +231,76 @@ fn a_killed_process_leaves_its_trace() {
     expected.extend([running.path().into(), next.path().into()]);
     expected.sort();
     assert_eq!(directory.files(), expected);
+}
+
+/// The trace of a process that's gone, made `age` seconds ago.
+fn left(directory: &Path, age: u64, program: Option<&str>) -> PathBuf {
+    let header = Header {
+        region: true,
+        payloads: false,
+        process: 0,
+        clock: Clock::None,
+        clock_id: [0; 16],
+        ticks_per_second: 0,
+        started: 0,
+        started_unix: 0,
+        runtime: "comline-rust",
+        runtime_version: "0.1.0",
+        program,
+    };
+    let mut bytes = Vec::new();
+    header.write(&mut bytes);
+
+    let path = directory.join(format!("{age}.ctrace"));
+    fs::write(&path, bytes).unwrap();
+    let made = SystemTime::now() - Duration::from_secs(age);
+    let file = fs::File::options().write(true).open(&path).unwrap();
+    file.set_modified(made).unwrap();
+    path
+}
+
+/// One that keeps crashing doesn't push out what another one left.
+#[test]
+fn the_newest_traces_of_each_program_are_kept() {
+    let directory = Directory::new();
+    fs::create_dir(&directory.0).unwrap();
+    let left = |age, program| left(&directory.0, age, program);
+    let mut expected = vec![left(900, Some("shop")), left(800, None)];
+    for age in 1..=5 {
+        let path = left(age, Some("crashes"));
+        if age <= 3 {
+            expected.push(path);
+        }
+    }
+
+    let trace = open(&directory.0);
+    expected.push(trace.path().into());
+    expected.sort();
+    assert_eq!(directory.files(), expected);
+}
+
+#[test]
+fn only_so_many_programs_traces_are_kept() {
+    let directory = Directory::new();
+    fs::create_dir(&directory.0).unwrap();
+    let programs = (1..=20).map(|age| (age, format!("test-{age}")));
+    let all = programs.map(|(age, program)| left(&directory.0, age, Some(&program)));
+    let mut expected: Vec<_> = all.collect();
+    expected.truncate(16);
+
+    let trace = open(&directory.0);
+    expected.push(trace.path().into());
+    expected.sort();
+    assert_eq!(directory.files(), expected);
+}
+
+#[test]
+fn a_program_can_say_its_name() {
+    let directory = Directory::new();
+    let builder = LiveTrace::builder().layout(SMALL).directory(&directory.0);
+    let trace = builder.program("shop").open().unwrap();
+    let region = fs::read(trace.path()).unwrap();
+    let header = &region[..u32_at(&region, 8)];
+    let end = header.iter().rposition(|&byte| byte != 0).unwrap() + 1;
+    assert!(header[..end].ends_with(b"shop"));
 }

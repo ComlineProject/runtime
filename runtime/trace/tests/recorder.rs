@@ -22,6 +22,7 @@ const HEADER: Header<'static> = Header {
     started_unix: 0,
     runtime: "test",
     runtime_version: "0",
+    program: None,
 };
 
 fn memory(layout: Layout) -> Arc<[AtomicU64]> {
@@ -205,6 +206,8 @@ mod live {
         let header = live.region().header();
         assert_eq!(header.process, std::process::id());
         assert_eq!(header.runtime, "comline-rust");
+        let executable = std::env::current_exe().unwrap();
+        assert_eq!(header.program, executable.file_name().unwrap().to_str());
 
         let mut followers = live.region().follow();
         let mut calls = || -> usize {

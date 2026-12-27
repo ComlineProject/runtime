@@ -4,6 +4,15 @@ What each version of the Comline specification ([`VERSION`](VERSION))
 changes, newest first. While Comline is in its early days (0.x), a minor
 version may change anything; see [the spec](README.md#the-spec).
 
+## 0.27
+
+Traces: a header says which program it's from (docs#291), in four bytes that
+were zero, and the text after the runtime's version. The format is still
+`comline.trace@1`, and no bytes of an earlier case change: their headers now read
+with `program` as `null`. New cases: `headers/program`, `headers/program-longer`,
+`headers/program-without-a-runtime-name`, `headers/program-past-the-end` and
+`regions/program`. A runtime that writes no traces has nothing to do.
+
 ## 0.26
 
 Traces: [`trace/`](trace/readme.md) holds cases of `comline.trace@1`, what a

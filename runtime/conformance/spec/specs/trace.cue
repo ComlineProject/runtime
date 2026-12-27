@@ -118,6 +118,9 @@ package conformance
 	started!:          #Unsigned
 	started_unix!:     #Unsigned
 	runtime!: close({name!: string, version!: string})
+
+	// `null` when it isn't known: its length is zero.
+	program!: null | (string & !="")
 })
 
 // The connection a record is about, `null` for none.

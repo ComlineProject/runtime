@@ -25,7 +25,8 @@
           "runtime": {
             "name": "comline-rust",
             "version": "0.1.0"
-          }
+          },
+          "program": null
         },
         "sections": [
           {
@@ -99,7 +100,8 @@
           "runtime": {
             "name": "comline-rust",
             "version": "0.1.0"
-          }
+          },
+          "program": null
         },
         "sections": [
           {
@@ -258,7 +260,8 @@
           "runtime": {
             "name": "comline-rust",
             "version": "0.1.0"
-          }
+          },
+          "program": null
         },
         "sections": [
           {
@@ -357,6 +360,62 @@
       }
     },
     {
+      "id": "regions/program",
+      "size": 4736,
+      "at": [
+        {
+          "offset": 0,
+          "bytes": "434f54524143450168000000010000009210000001000000000102030405060708090a0b0c0d0e0f00ca9a3b000000008813000000000000000012453ef3f4180c0005000b000000636f6d6c696e652d72757374302e312e3073686f702d736572766572000000000100000001000000000100000c000000c0110000000000000010000000000000"
+        }
+      ],
+      "result": {
+        "ready": true,
+        "header": {
+          "region": true,
+          "payloads": false,
+          "process": 4242,
+          "clock": "monotonic",
+          "clock_id": "000102030405060708090a0b0c0d0e0f",
+          "ticks_per_second": "1000000000",
+          "started": "5000",
+          "started_unix": "1798329600000000000",
+          "runtime": {
+            "name": "comline-rust",
+            "version": "0.1.0"
+          },
+          "program": "shop-server"
+        },
+        "sections": [
+          {
+            "written": "0",
+            "oldest": "0",
+            "undescribed": "0",
+            "skipped": "0",
+            "counters": {
+              "handshakes_failed": "0",
+              "frames_sent": "0",
+              "frames_received": "0",
+              "bytes_sent": "0",
+              "bytes_received": "0",
+              "calls": "0",
+              "replies": "0",
+              "calls_failed": "0",
+              "requests": "0",
+              "recovered": "0",
+              "refused": "0",
+              "transport_failures": "0"
+            },
+            "slots": [
+              {
+                "state": "unused"
+              }
+            ],
+            "records": []
+          }
+        ]
+      }
+    },
+    {
       "id": "regions/two-sections",
       "size": 9216,
       "at": [
@@ -407,7 +466,8 @@
           "runtime": {
             "name": "comline-rust",
             "version": "0.1.0"
-          }
+          },
+          "program": null
         },
         "sections": [
           {
@@ -562,7 +622,8 @@
           "runtime": {
             "name": "comline-rust",
             "version": "0.1.0"
-          }
+          },
+          "program": null
         },
         "sections": [
           {
@@ -662,7 +723,8 @@
           "runtime": {
             "name": "comline-rust",
             "version": "0.1.0"
-          }
+          },
+          "program": null
         },
         "sections": [
           {
