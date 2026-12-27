@@ -75,8 +75,9 @@ impl Unnamed {
             match linkat(CWD, &this, CWD, &path, AtFlags::SYMLINK_FOLLOW) {
                 Ok(()) => {
                     return Ok(Published {
-                        _file: self.file,
+                        file: self.file,
                         path,
+                        process,
                     });
                 }
                 Err(rustix::io::Errno::EXIST) => {}
@@ -90,21 +91,42 @@ impl Unnamed {
 /// A file others can open, until this is dropped.
 #[derive(Debug)]
 pub struct Published {
-    // Its lock.
-    _file: File,
+    /// Its lock.
+    file: File,
+
     path: PathBuf,
+
+    /// Which process made it.
+    process: u32,
 }
 
 impl Published {
     pub fn path(&self) -> &Path {
         &self.path
     }
+
+    /// Whether this process made it. A child made with `fork` has a copy of this, and
+    /// the file is its parent's.
+    pub fn is_ours(&self) -> bool {
+        self.process == std::process::id()
+    }
+
+    /// Remove it, and say that this process is done with it. As dropping it does.
+    pub fn close(&self) {
+        if !self.is_ours() {
+            return;
+        }
+        // Its own still: nobody removes one that's locked, or takes its name.
+        let _ = fs::remove_file(&self.path);
+        // Closing the file isn't enough: any child made with `fork` has the lock too,
+        // and one that's about to run another program, until it does.
+        let _ = self.file.unlock();
+    }
 }
 
 impl Drop for Published {
     fn drop(&mut self) {
-        // Its own still: nobody removes one that's locked, or takes its name.
-        let _ = fs::remove_file(&self.path);
+        self.close();
     }
 }
 
@@ -179,4 +201,25 @@ fn left_behind(path: &Path) -> io::Result<Option<(SystemTime, File)>> {
         true => Some((locked.modified()?, file)),
         false => None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// As a child has that was just made with `fork`.
+    #[test]
+    fn a_closed_file_is_let_go_whoever_has_a_copy() {
+        let shm = Some(PathBuf::from("/dev/shm")).filter(|shm| shm.is_dir());
+        let name = format!("comline-trace-host-{}", std::process::id());
+        let directory = shm.unwrap_or_else(std::env::temp_dir).join(name);
+        let file = Unnamed::create(&directory, 8).unwrap().publish().unwrap();
+
+        let follower = File::open(file.path()).unwrap();
+        let _copy = file.file.try_clone().unwrap();
+        assert!(follower.try_lock().is_err());
+        drop(file);
+        assert!(follower.try_lock().is_ok());
+        fs::remove_dir(&directory).unwrap();
+    }
 }
