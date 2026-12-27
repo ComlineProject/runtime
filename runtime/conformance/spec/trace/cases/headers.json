@@ -1,0 +1,176 @@
+{
+  "$schema": "../../specs/gen/trace.schema.json",
+  "group": "headers",
+  "cases": [
+    {
+      "id": "headers/file",
+      "header": {
+        "region": false,
+        "payloads": false,
+        "process": 4242,
+        "clock": "monotonic",
+        "clock_id": "000102030405060708090a0b0c0d0e0f",
+        "ticks_per_second": "1000000000",
+        "started": "5000",
+        "started_unix": "1798329600000000000",
+        "runtime": {
+          "name": "comline-rust",
+          "version": "0.1.0"
+        }
+      },
+      "bytes": "434f54524143450160000000000000009210000001000000000102030405060708090a0b0c0d0e0f00ca9a3b000000008813000000000000000012453ef3f4180c00050000000000636f6d6c696e652d72757374302e312e3000000000000000"
+    },
+    {
+      "id": "headers/region",
+      "header": {
+        "region": true,
+        "payloads": false,
+        "process": 4242,
+        "clock": "monotonic",
+        "clock_id": "000102030405060708090a0b0c0d0e0f",
+        "ticks_per_second": "1000000000",
+        "started": "5000",
+        "started_unix": "1798329600000000000",
+        "runtime": {
+          "name": "comline-rust",
+          "version": "0.1.0"
+        }
+      },
+      "bytes": "434f54524143450160000000010000009210000001000000000102030405060708090a0b0c0d0e0f00ca9a3b000000008813000000000000000012453ef3f4180c00050000000000636f6d6c696e652d72757374302e312e3000000000000000"
+    },
+    {
+      "id": "headers/payloads",
+      "header": {
+        "region": false,
+        "payloads": true,
+        "process": 4242,
+        "clock": "monotonic",
+        "clock_id": "000102030405060708090a0b0c0d0e0f",
+        "ticks_per_second": "1000000000",
+        "started": "5000",
+        "started_unix": "1798329600000000000",
+        "runtime": {
+          "name": "comline-rust",
+          "version": "0.1.0"
+        }
+      },
+      "bytes": "434f54524143450160000000020000009210000001000000000102030405060708090a0b0c0d0e0f00ca9a3b000000008813000000000000000012453ef3f4180c00050000000000636f6d6c696e652d72757374302e312e3000000000000000"
+    },
+    {
+      "id": "headers/cpu-clock-of-unknown-speed",
+      "header": {
+        "region": false,
+        "payloads": false,
+        "process": 4242,
+        "clock": "cpu",
+        "clock_id": "000102030405060708090a0b0c0d0e0f",
+        "ticks_per_second": "0",
+        "started": "5000",
+        "started_unix": "1798329600000000000",
+        "runtime": {
+          "name": "comline-rust",
+          "version": "0.1.0"
+        }
+      },
+      "bytes": "434f54524143450160000000000000009210000002000000000102030405060708090a0b0c0d0e0f00000000000000008813000000000000000012453ef3f4180c00050000000000636f6d6c696e652d72757374302e312e3000000000000000"
+    },
+    {
+      "id": "headers/simulated-clock",
+      "header": {
+        "region": false,
+        "payloads": false,
+        "process": 4242,
+        "clock": "simulated",
+        "clock_id": "000102030405060708090a0b0c0d0e0f",
+        "ticks_per_second": "1000000000",
+        "started": "0",
+        "started_unix": "0",
+        "runtime": {
+          "name": "comline-rust",
+          "version": "0.1.0"
+        }
+      },
+      "bytes": "434f54524143450160000000000000009210000003000000000102030405060708090a0b0c0d0e0f00ca9a3b00000000000000000000000000000000000000000c00050000000000636f6d6c696e652d72757374302e312e3000000000000000"
+    },
+    {
+      "id": "headers/no-clock",
+      "header": {
+        "region": false,
+        "payloads": false,
+        "process": 4242,
+        "clock": "none",
+        "clock_id": "00000000000000000000000000000000",
+        "ticks_per_second": "0",
+        "started": "0",
+        "started_unix": "0",
+        "runtime": {
+          "name": "comline-rust",
+          "version": "0.1.0"
+        }
+      },
+      "bytes": "434f54524143450160000000000000009210000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c00050000000000636f6d6c696e652d72757374302e312e3000000000000000"
+    },
+    {
+      "id": "headers/no-runtime-name",
+      "header": {
+        "region": false,
+        "payloads": false,
+        "process": 4242,
+        "clock": "monotonic",
+        "clock_id": "000102030405060708090a0b0c0d0e0f",
+        "ticks_per_second": "1000000000",
+        "started": "5000",
+        "started_unix": "1798329600000000000",
+        "runtime": {
+          "name": "",
+          "version": ""
+        }
+      },
+      "bytes": "434f54524143450148000000000000009210000001000000000102030405060708090a0b0c0d0e0f00ca9a3b000000008813000000000000000012453ef3f4180000000000000000"
+    },
+    {
+      "id": "headers/longer-than-known",
+      "expect": "accept",
+      "header": {
+        "region": false,
+        "payloads": false,
+        "process": 4242,
+        "clock": "monotonic",
+        "clock_id": "000102030405060708090a0b0c0d0e0f",
+        "ticks_per_second": "1000000000",
+        "started": "5000",
+        "started_unix": "1798329600000000000",
+        "runtime": {
+          "name": "comline-rust",
+          "version": "0.1.0"
+        }
+      },
+      "bytes": "434f54524143450168000000000000009210000001000000000102030405060708090a0b0c0d0e0f00ca9a3b000000008813000000000000000012453ef3f4180c00050000000000636f6d6c696e652d72757374302e312e30000000000000000000000000000000"
+    },
+    {
+      "id": "headers/another-version",
+      "expect": "reject",
+      "bytes": "434f54524143450260000000000000009210000001000000000102030405060708090a0b0c0d0e0f00ca9a3b000000008813000000000000000012453ef3f4180c00050000000000636f6d6c696e652d72757374302e312e3000000000000000"
+    },
+    {
+      "id": "headers/another-magic",
+      "expect": "reject",
+      "bytes": "000000000000000060000000000000009210000001000000000102030405060708090a0b0c0d0e0f00ca9a3b000000008813000000000000000012453ef3f4180c00050000000000636f6d6c696e652d72757374302e312e3000000000000000"
+    },
+    {
+      "id": "headers/cut",
+      "expect": "reject",
+      "bytes": "434f54524143450160000000000000009210000001000000000102030405060708090a0b0c0d0e0f"
+    },
+    {
+      "id": "headers/length-past-the-end",
+      "expect": "reject",
+      "bytes": "434f54524143450100100000000000009210000001000000000102030405060708090a0b0c0d0e0f00ca9a3b000000008813000000000000000012453ef3f4180c00050000000000636f6d6c696e652d72757374302e312e3000000000000000"
+    },
+    {
+      "id": "headers/text-past-the-end",
+      "expect": "reject",
+      "bytes": "434f54524143450160000000000000009210000001000000000102030405060708090a0b0c0d0e0f00ca9a3b000000008813000000000000000012453ef3f418a00f050000000000636f6d6c696e652d72757374302e312e3000000000000000"
+    }
+  ]
+}

@@ -1,0 +1,2416 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$defs": {
+        "CaseId": {
+            "type": "string",
+            "description": "A vector case's id: `<feature>/<name>`.",
+            "pattern": "^[a-z0-9.@_-]+/[a-z0-9.@_-]+$"
+        },
+        "Handshake2Reason": {
+            "enum": [
+                "malformed",
+                "handshake_version",
+                "exchange_mismatch",
+                "package_mismatch",
+                "wire_mismatch",
+                "line_mismatch",
+                "same_version_differs",
+                "newer_consumer",
+                "unknown_protocol"
+            ]
+        },
+        "Handshake2Side": {
+            "enum": [
+                "initiator",
+                "responder"
+            ]
+        },
+        "Handshake2Version": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "major": {
+                    "allOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "integer",
+                            "maximum": 4294967295,
+                            "minimum": 0
+                        }
+                    ]
+                },
+                "minor": {
+                    "allOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "integer",
+                            "maximum": 4294967295,
+                            "minimum": 0
+                        }
+                    ]
+                },
+                "patch": {
+                    "allOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "integer",
+                            "maximum": 4294967295,
+                            "minimum": 0
+                        }
+                    ]
+                },
+                "pre": {
+                    "type": "string"
+                }
+            },
+            "required": [
+                "major",
+                "minor",
+                "patch"
+            ]
+        },
+        "Hash128": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+        },
+        "Hex": {
+            "type": "string",
+            "description": "Bytes as lowercase hex.",
+            "pattern": "^([0-9a-f]{2})*$"
+        },
+        "TraceAddress": {
+            "type": "object",
+            "description": "An IPv6 address, or an IPv4 one mapped into it.",
+            "additionalProperties": false,
+            "properties": {
+                "ip": {
+                    "$ref": "#/$defs/Hash128"
+                },
+                "port": {
+                    "allOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "integer",
+                            "maximum": 65535,
+                            "minimum": 0
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "ip",
+                "port"
+            ]
+        },
+        "TraceAgreed": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "peer_version": {
+                    "$ref": "#/$defs/Handshake2Version"
+                },
+                "protocols": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "number": {
+                                "allOf": [
+                                    {
+                                        "type": "number"
+                                    },
+                                    {
+                                        "type": "integer",
+                                        "maximum": 65535,
+                                        "minimum": 0
+                                    }
+                                ]
+                            },
+                            "reason": {
+                                "$ref": "#/$defs/Handshake2Reason"
+                            },
+                            "state": {
+                                "enum": [
+                                    "accepted",
+                                    "lacks_functions",
+                                    "refused"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "number",
+                            "state"
+                        ]
+                    }
+                }
+            },
+            "required": [
+                "peer_version",
+                "protocols"
+            ]
+        },
+        "TraceConnection": {
+            "description": "The connection a record is about, `null` for none.",
+            "anyOf": [
+                {
+                    "type": "null"
+                },
+                {
+                    "$ref": "#/$defs/Unsigned"
+                }
+            ]
+        },
+        "TraceError": {
+            "anyOf": [
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "cause": {
+                            "anyOf": [
+                                {
+                                    "const": "closed"
+                                },
+                                {
+                                    "const": "shut"
+                                },
+                                {
+                                    "const": "refused"
+                                },
+                                {
+                                    "const": "reset"
+                                },
+                                {
+                                    "const": "io"
+                                }
+                            ]
+                        },
+                        "code": {
+                            "const": "transport"
+                        },
+                        "op": {
+                            "anyOf": [
+                                {
+                                    "const": "connect"
+                                },
+                                {
+                                    "const": "send"
+                                },
+                                {
+                                    "const": "recv"
+                                }
+                            ]
+                        }
+                    },
+                    "required": [
+                        "cause",
+                        "code",
+                        "op"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "cause": {
+                            "$ref": "#/$defs/TraceValueCause"
+                        },
+                        "code": {
+                            "anyOf": [
+                                {
+                                    "const": "encode"
+                                },
+                                {
+                                    "const": "decode"
+                                }
+                            ]
+                        }
+                    },
+                    "required": [
+                        "cause",
+                        "code"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "code": {
+                            "anyOf": [
+                                {
+                                    "const": "envelope"
+                                },
+                                {
+                                    "const": "timeout"
+                                },
+                                {
+                                    "const": "unknown_call"
+                                },
+                                {
+                                    "const": "provider"
+                                },
+                                {
+                                    "const": "frame_too_large"
+                                },
+                                {
+                                    "const": "busy"
+                                },
+                                {
+                                    "const": "buffer_too_small"
+                                },
+                                {
+                                    "const": "peer_refused"
+                                }
+                            ]
+                        }
+                    },
+                    "required": [
+                        "code"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "code": {
+                            "const": "remote"
+                        },
+                        "id": {
+                            "allOf": [
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "integer",
+                                    "maximum": 65535,
+                                    "minimum": 0
+                                }
+                            ]
+                        }
+                    },
+                    "required": [
+                        "code",
+                        "id"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "cause": {
+                            "anyOf": [
+                                {
+                                    "const": "schema"
+                                },
+                                {
+                                    "const": "wire_format"
+                                },
+                                {
+                                    "const": "envelope"
+                                },
+                                {
+                                    "const": "mismatch"
+                                },
+                                {
+                                    "const": "malformed"
+                                },
+                                {
+                                    "const": "parameters"
+                                },
+                                {
+                                    "const": "other"
+                                }
+                            ]
+                        },
+                        "code": {
+                            "const": "handshake"
+                        }
+                    },
+                    "required": [
+                        "cause",
+                        "code"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "code": {
+                            "const": "bound_exceeded"
+                        },
+                        "measure": {
+                            "anyOf": [
+                                {
+                                    "const": "chars"
+                                },
+                                {
+                                    "const": "items"
+                                },
+                                {
+                                    "const": "depth"
+                                }
+                            ]
+                        }
+                    },
+                    "required": [
+                        "code",
+                        "measure"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "code": {
+                            "const": "refused"
+                        },
+                        "reason": {
+                            "$ref": "#/$defs/Handshake2Reason"
+                        },
+                        "side": {
+                            "$ref": "#/$defs/Handshake2Side"
+                        }
+                    },
+                    "required": [
+                        "code",
+                        "reason",
+                        "side"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "cause": {
+                            "anyOf": [
+                                {
+                                    "const": "peer_lacks"
+                                },
+                                {
+                                    "const": "not_listed"
+                                }
+                            ]
+                        },
+                        "code": {
+                            "const": "unavailable"
+                        }
+                    },
+                    "required": [
+                        "cause",
+                        "code"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "cause": {
+                            "const": "refused"
+                        },
+                        "code": {
+                            "const": "unavailable"
+                        },
+                        "reason": {
+                            "$ref": "#/$defs/Handshake2Reason"
+                        }
+                    },
+                    "required": [
+                        "cause",
+                        "code",
+                        "reason"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "bytes": {
+                            "$ref": "#/$defs/Hex"
+                        },
+                        "code": {
+                            "const": "unknown"
+                        }
+                    },
+                    "required": [
+                        "bytes",
+                        "code"
+                    ]
+                }
+            ]
+        },
+        "TraceFileCase": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "bytes": {
+                    "$ref": "#/$defs/Hex"
+                },
+                "id": {
+                    "$ref": "#/$defs/CaseId"
+                },
+                "result": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "cut": {
+                            "type": "boolean",
+                            "description": "Whether what follows the last record isn't a whole one."
+                        },
+                        "header": {
+                            "$ref": "#/$defs/TraceHeader"
+                        },
+                        "records": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/TraceRecord"
+                            }
+                        },
+                        "times": {
+                            "type": "array",
+                            "description": "Each record's time, a zero one taken from the `clock` before it.",
+                            "items": {
+                                "$ref": "#/$defs/Unsigned"
+                            }
+                        }
+                    },
+                    "required": [
+                        "cut",
+                        "header",
+                        "records",
+                        "times"
+                    ]
+                }
+            },
+            "required": [
+                "bytes",
+                "id",
+                "result"
+            ]
+        },
+        "TraceHeader": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "clock": {
+                    "enum": [
+                        "none",
+                        "monotonic",
+                        "cpu",
+                        "simulated"
+                    ]
+                },
+                "clock_id": {
+                    "$ref": "#/$defs/Hash128"
+                },
+                "payloads": {
+                    "type": "boolean"
+                },
+                "process": {
+                    "allOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "integer",
+                            "maximum": 4294967295,
+                            "minimum": 0
+                        }
+                    ]
+                },
+                "region": {
+                    "type": "boolean"
+                },
+                "runtime": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "name": {
+                            "type": "string"
+                        },
+                        "version": {
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "name",
+                        "version"
+                    ]
+                },
+                "started": {
+                    "$ref": "#/$defs/Unsigned"
+                },
+                "started_unix": {
+                    "$ref": "#/$defs/Unsigned"
+                },
+                "ticks_per_second": {
+                    "$ref": "#/$defs/Unsigned"
+                }
+            },
+            "required": [
+                "clock",
+                "clock_id",
+                "payloads",
+                "process",
+                "region",
+                "runtime",
+                "started",
+                "started_unix",
+                "ticks_per_second"
+            ]
+        },
+        "TraceHeaderCase": {
+            "anyOf": [
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "bytes": {
+                            "$ref": "#/$defs/Hex"
+                        },
+                        "expect": {
+                            "anyOf": [
+                                {
+                                    "const": "exact"
+                                },
+                                {
+                                    "const": "accept"
+                                }
+                            ]
+                        },
+                        "header": {
+                            "$ref": "#/$defs/TraceHeader"
+                        },
+                        "id": {
+                            "$ref": "#/$defs/CaseId"
+                        }
+                    },
+                    "required": [
+                        "bytes",
+                        "header",
+                        "id"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "bytes": {
+                            "$ref": "#/$defs/Hex"
+                        },
+                        "expect": {
+                            "const": "reject"
+                        },
+                        "id": {
+                            "$ref": "#/$defs/CaseId"
+                        }
+                    },
+                    "required": [
+                        "bytes",
+                        "expect",
+                        "id"
+                    ]
+                }
+            ]
+        },
+        "TraceOutcome": {
+            "anyOf": [
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "kind": {
+                            "anyOf": [
+                                {
+                                    "const": "none"
+                                },
+                                {
+                                    "const": "ok"
+                                },
+                                {
+                                    "const": "fault"
+                                }
+                            ]
+                        }
+                    },
+                    "required": [
+                        "kind"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "id": {
+                            "allOf": [
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "integer",
+                                    "maximum": 65535,
+                                    "minimum": 0
+                                }
+                            ]
+                        },
+                        "kind": {
+                            "const": "err"
+                        }
+                    },
+                    "required": [
+                        "id",
+                        "kind"
+                    ]
+                }
+            ]
+        },
+        "TracePackage": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "id": {
+                    "$ref": "#/$defs/Hash128"
+                },
+                "version": {
+                    "$ref": "#/$defs/Handshake2Version"
+                }
+            },
+            "required": [
+                "id",
+                "version"
+            ]
+        },
+        "TracePatch": {
+            "type": "object",
+            "description": "Bytes at an offset of memory that is zero everywhere else.",
+            "additionalProperties": false,
+            "properties": {
+                "bytes": {
+                    "$ref": "#/$defs/Hex"
+                },
+                "offset": {
+                    "allOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "integer",
+                            "maximum": 4294967295,
+                            "minimum": 0
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "bytes",
+                "offset"
+            ]
+        },
+        "TraceReadCase": {
+            "type": "object",
+            "description": "Reading a ring from `from`. `written` and `oldest` are what the reader loads\nbefore and after it copies `ring`.",
+            "additionalProperties": false,
+            "properties": {
+                "from": {
+                    "$ref": "#/$defs/Unsigned"
+                },
+                "id": {
+                    "$ref": "#/$defs/CaseId"
+                },
+                "oldest": {
+                    "$ref": "#/$defs/Unsigned"
+                },
+                "result": {
+                    "anyOf": [
+                        {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                                "lost": {
+                                    "$ref": "#/$defs/Unsigned"
+                                },
+                                "next": {
+                                    "$ref": "#/$defs/Unsigned"
+                                },
+                                "records": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/$defs/TraceRecord"
+                                    }
+                                }
+                            },
+                            "required": [
+                                "lost",
+                                "next",
+                                "records"
+                            ]
+                        },
+                        {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                                "gave_up": {
+                                    "const": true
+                                },
+                                "lost": {
+                                    "$ref": "#/$defs/Unsigned"
+                                },
+                                "records": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/$defs/TraceRecord"
+                                    }
+                                }
+                            },
+                            "required": [
+                                "gave_up",
+                                "lost",
+                                "records"
+                            ]
+                        }
+                    ]
+                },
+                "ring": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/TracePatch"
+                    }
+                },
+                "size": {
+                    "allOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "integer",
+                            "maximum": 4294967295,
+                            "minimum": 0
+                        }
+                    ]
+                },
+                "written": {
+                    "$ref": "#/$defs/Unsigned"
+                }
+            },
+            "required": [
+                "from",
+                "id",
+                "oldest",
+                "result",
+                "ring",
+                "size",
+                "written"
+            ]
+        },
+        "TraceRecord": {
+            "anyOf": [
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "kind": {
+                            "const": "clock"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "unix": {
+                            "anyOf": [
+                                {
+                                    "type": "null"
+                                },
+                                {
+                                    "$ref": "#/$defs/Unsigned"
+                                }
+                            ]
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "kind",
+                        "time",
+                        "unix"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "capabilities": {
+                            "allOf": [
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "integer",
+                                    "maximum": 4294967295,
+                                    "minimum": 0
+                                }
+                            ]
+                        },
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "envelope": {
+                            "type": "string"
+                        },
+                        "format": {
+                            "type": "string"
+                        },
+                        "handshake": {
+                            "type": "string"
+                        },
+                        "ir_hash": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "kind": {
+                            "const": "connection"
+                        },
+                        "package": {
+                            "anyOf": [
+                                {
+                                    "type": "null"
+                                },
+                                {
+                                    "$ref": "#/$defs/TracePackage"
+                                }
+                            ]
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "capabilities",
+                        "connection",
+                        "envelope",
+                        "format",
+                        "handshake",
+                        "ir_hash",
+                        "kind",
+                        "package",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "by": {
+                            "const": "address"
+                        },
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "kind": {
+                            "const": "link"
+                        },
+                        "local": {
+                            "$ref": "#/$defs/TraceAddress"
+                        },
+                        "peer": {
+                            "$ref": "#/$defs/TraceAddress"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "by",
+                        "connection",
+                        "kind",
+                        "local",
+                        "peer",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "by": {
+                            "const": "process"
+                        },
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "kind": {
+                            "const": "link"
+                        },
+                        "local": {
+                            "allOf": [
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "integer",
+                                    "maximum": 4294967295,
+                                    "minimum": 0
+                                }
+                            ]
+                        },
+                        "peer": {
+                            "allOf": [
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "integer",
+                                    "maximum": 4294967295,
+                                    "minimum": 0
+                                }
+                            ]
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "by",
+                        "connection",
+                        "kind",
+                        "local",
+                        "peer",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "by": {
+                            "const": "shared"
+                        },
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "id": {
+                            "$ref": "#/$defs/Hex"
+                        },
+                        "kind": {
+                            "const": "link"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "by",
+                        "connection",
+                        "id",
+                        "kind",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "kind": {
+                            "const": "lost"
+                        },
+                        "len": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "kind",
+                        "len",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "agreed": {
+                            "anyOf": [
+                                {
+                                    "type": "null"
+                                },
+                                {
+                                    "$ref": "#/$defs/TraceAgreed"
+                                }
+                            ]
+                        },
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "kind": {
+                            "const": "handshake_done"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "agreed",
+                        "connection",
+                        "kind",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "error": {
+                            "$ref": "#/$defs/TraceError"
+                        },
+                        "kind": {
+                            "const": "handshake_failed"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "error",
+                        "kind",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "bytes": {
+                            "$ref": "#/$defs/Hex"
+                        },
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "direction": {
+                            "anyOf": [
+                                {
+                                    "const": "sent"
+                                },
+                                {
+                                    "const": "received"
+                                }
+                            ]
+                        },
+                        "kind": {
+                            "const": "frame"
+                        },
+                        "layer": {
+                            "allOf": [
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "integer",
+                                    "maximum": 65535,
+                                    "minimum": 0
+                                }
+                            ]
+                        },
+                        "len": {
+                            "allOf": [
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "integer",
+                                    "maximum": 4294967295,
+                                    "minimum": 0
+                                }
+                            ]
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "bytes",
+                        "connection",
+                        "direction",
+                        "kind",
+                        "layer",
+                        "len",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "error": {
+                            "$ref": "#/$defs/TraceError"
+                        },
+                        "kind": {
+                            "const": "transport_failed"
+                        },
+                        "layer": {
+                            "allOf": [
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "integer",
+                                    "maximum": 65535,
+                                    "minimum": 0
+                                }
+                            ]
+                        },
+                        "os_error": {
+                            "anyOf": [
+                                {
+                                    "type": "null"
+                                },
+                                {
+                                    "allOf": [
+                                        {
+                                            "type": "number"
+                                        },
+                                        {
+                                            "type": "integer",
+                                            "maximum": 2147483647,
+                                            "minimum": -2147483648
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "error",
+                        "kind",
+                        "layer",
+                        "os_error",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "kind": {
+                            "const": "closed"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "kind",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "kind": {
+                            "const": "encoding"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "kind",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "kind": {
+                            "const": "stale_reply"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "kind",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "kind": {
+                            "const": "ended"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "kind",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "function": {
+                            "allOf": [
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "integer",
+                                    "maximum": 65535,
+                                    "minimum": 0
+                                }
+                            ]
+                        },
+                        "kind": {
+                            "const": "call_sent"
+                        },
+                        "len": {
+                            "allOf": [
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "integer",
+                                    "maximum": 4294967295,
+                                    "minimum": 0
+                                }
+                            ]
+                        },
+                        "one_way": {
+                            "type": "boolean"
+                        },
+                        "protocol": {
+                            "anyOf": [
+                                {
+                                    "type": "null"
+                                },
+                                {
+                                    "allOf": [
+                                        {
+                                            "type": "number"
+                                        },
+                                        {
+                                            "type": "integer",
+                                            "maximum": 65535,
+                                            "minimum": 0
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        "request": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "function",
+                        "kind",
+                        "len",
+                        "one_way",
+                        "protocol",
+                        "request",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "kind": {
+                            "const": "reply_received"
+                        },
+                        "outcome": {
+                            "$ref": "#/$defs/TraceOutcome"
+                        },
+                        "request": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "kind",
+                        "outcome",
+                        "request",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "kind": {
+                            "const": "handled"
+                        },
+                        "outcome": {
+                            "$ref": "#/$defs/TraceOutcome"
+                        },
+                        "request": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "kind",
+                        "outcome",
+                        "request",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "error": {
+                            "$ref": "#/$defs/TraceError"
+                        },
+                        "kind": {
+                            "const": "call_failed"
+                        },
+                        "request": {
+                            "anyOf": [
+                                {
+                                    "type": "null"
+                                },
+                                {
+                                    "$ref": "#/$defs/Unsigned"
+                                }
+                            ]
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "error",
+                        "kind",
+                        "request",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "function": {
+                            "anyOf": [
+                                {
+                                    "type": "null"
+                                },
+                                {
+                                    "allOf": [
+                                        {
+                                            "type": "number"
+                                        },
+                                        {
+                                            "type": "integer",
+                                            "maximum": 65535,
+                                            "minimum": 0
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        "kind": {
+                            "const": "request_received"
+                        },
+                        "protocol": {
+                            "anyOf": [
+                                {
+                                    "type": "null"
+                                },
+                                {
+                                    "allOf": [
+                                        {
+                                            "type": "number"
+                                        },
+                                        {
+                                            "type": "integer",
+                                            "maximum": 65535,
+                                            "minimum": 0
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        "request": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "function",
+                        "kind",
+                        "protocol",
+                        "request",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "error": {
+                            "$ref": "#/$defs/TraceError"
+                        },
+                        "kind": {
+                            "const": "recovered"
+                        },
+                        "recovery": {
+                            "anyOf": [
+                                {
+                                    "const": "params_refused"
+                                },
+                                {
+                                    "const": "handler_failed"
+                                }
+                            ]
+                        },
+                        "request": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "error",
+                        "kind",
+                        "recovery",
+                        "request",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "kind": {
+                            "const": "recovered"
+                        },
+                        "len": {
+                            "allOf": [
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "integer",
+                                    "maximum": 4294967295,
+                                    "minimum": 0
+                                }
+                            ]
+                        },
+                        "recovery": {
+                            "const": "reply_too_large"
+                        },
+                        "request": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "kind",
+                        "len",
+                        "recovery",
+                        "request",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "kind": {
+                            "const": "recovered"
+                        },
+                        "recovery": {
+                            "anyOf": [
+                                {
+                                    "const": "handler_panicked"
+                                },
+                                {
+                                    "const": "unknown_call"
+                                },
+                                {
+                                    "const": "nested_too_deep"
+                                },
+                                {
+                                    "const": "too_many_unanswered"
+                                }
+                            ]
+                        },
+                        "request": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "kind",
+                        "recovery",
+                        "request",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "error": {
+                            "$ref": "#/$defs/TraceError"
+                        },
+                        "kind": {
+                            "const": "frame_refused"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "error",
+                        "kind",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "error": {
+                            "$ref": "#/$defs/TraceError"
+                        },
+                        "kind": {
+                            "const": "cut_off"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "error",
+                        "kind",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "kind": {
+                            "const": "socket_read"
+                        },
+                        "len": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "kind",
+                        "len",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "kind": {
+                            "const": "socket_written"
+                        },
+                        "len": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "kind",
+                        "len",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "kind": {
+                            "const": "call_abandoned"
+                        },
+                        "request": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "kind",
+                        "request",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "kind": {
+                            "const": "handler_started"
+                        },
+                        "request": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "kind",
+                        "request",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "kind": {
+                            "const": "handler_done"
+                        },
+                        "request": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "kind",
+                        "request",
+                        "time"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "body": {
+                            "$ref": "#/$defs/Hex"
+                        },
+                        "code": {
+                            "allOf": [
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "integer",
+                                    "maximum": 65535,
+                                    "minimum": 0
+                                }
+                            ]
+                        },
+                        "connection": {
+                            "$ref": "#/$defs/TraceConnection"
+                        },
+                        "detail": {
+                            "allOf": [
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "integer",
+                                    "maximum": 255,
+                                    "minimum": 0
+                                }
+                            ]
+                        },
+                        "kind": {
+                            "const": "unknown"
+                        },
+                        "number": {
+                            "allOf": [
+                                {
+                                    "type": "number"
+                                },
+                                {
+                                    "type": "integer",
+                                    "maximum": 255,
+                                    "minimum": 0
+                                }
+                            ]
+                        },
+                        "time": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "body",
+                        "code",
+                        "connection",
+                        "detail",
+                        "kind",
+                        "number",
+                        "time"
+                    ]
+                }
+            ]
+        },
+        "TraceRecordCase": {
+            "description": "By default, exact: writing gives the bytes, and reading them gives the input.\n`accept` is bytes to read as the input, which writing it needn't give.",
+            "anyOf": [
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "bytes": {
+                            "$ref": "#/$defs/Hex"
+                        },
+                        "expect": {
+                            "anyOf": [
+                                {
+                                    "const": "exact"
+                                },
+                                {
+                                    "const": "accept"
+                                }
+                            ]
+                        },
+                        "id": {
+                            "$ref": "#/$defs/CaseId"
+                        },
+                        "record": {
+                            "$ref": "#/$defs/TraceRecord"
+                        }
+                    },
+                    "required": [
+                        "bytes",
+                        "id",
+                        "record"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "bytes": {
+                            "$ref": "#/$defs/Hex"
+                        },
+                        "expect": {
+                            "const": "reject"
+                        },
+                        "id": {
+                            "$ref": "#/$defs/CaseId"
+                        }
+                    },
+                    "required": [
+                        "bytes",
+                        "expect",
+                        "id"
+                    ]
+                }
+            ]
+        },
+        "TraceRegionCase": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "at": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/TracePatch"
+                    }
+                },
+                "id": {
+                    "$ref": "#/$defs/CaseId"
+                },
+                "result": {
+                    "anyOf": [
+                        {
+                            "const": {
+                                "ready": false
+                            }
+                        },
+                        {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                                "header": {
+                                    "$ref": "#/$defs/TraceHeader"
+                                },
+                                "ready": {
+                                    "const": true
+                                },
+                                "sections": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/$defs/TraceSection"
+                                    }
+                                }
+                            },
+                            "required": [
+                                "header",
+                                "ready",
+                                "sections"
+                            ]
+                        }
+                    ]
+                },
+                "size": {
+                    "allOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "integer",
+                            "maximum": 4294967295,
+                            "minimum": 0
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "at",
+                "id",
+                "result",
+                "size"
+            ]
+        },
+        "TraceSection": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "counters": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "bytes_received": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "bytes_sent": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "calls": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "calls_failed": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "frames_received": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "frames_sent": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "handshakes_failed": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "recovered": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "refused": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "replies": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "requests": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "transport_failures": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "bytes_received",
+                        "bytes_sent",
+                        "calls",
+                        "calls_failed",
+                        "frames_received",
+                        "frames_sent",
+                        "handshakes_failed",
+                        "recovered",
+                        "refused",
+                        "replies",
+                        "requests",
+                        "transport_failures"
+                    ]
+                },
+                "oldest": {
+                    "$ref": "#/$defs/Unsigned"
+                },
+                "records": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/TraceRecord"
+                    }
+                },
+                "skipped": {
+                    "$ref": "#/$defs/Unsigned"
+                },
+                "slots": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/TraceSlot"
+                    }
+                },
+                "undescribed": {
+                    "$ref": "#/$defs/Unsigned"
+                },
+                "written": {
+                    "$ref": "#/$defs/Unsigned"
+                }
+            },
+            "required": [
+                "counters",
+                "oldest",
+                "records",
+                "skipped",
+                "slots",
+                "undescribed",
+                "written"
+            ]
+        },
+        "TraceSlot": {
+            "anyOf": [
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "state": {
+                            "anyOf": [
+                                {
+                                    "const": "unused"
+                                },
+                                {
+                                    "const": "being_written"
+                                }
+                            ]
+                        }
+                    },
+                    "required": [
+                        "state"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "connection": {
+                            "$ref": "#/$defs/TraceRecord"
+                        },
+                        "link": {
+                            "$ref": "#/$defs/TraceRecord"
+                        },
+                        "state": {
+                            "const": "open"
+                        }
+                    },
+                    "required": [
+                        "connection",
+                        "state"
+                    ]
+                },
+                {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "closed_at": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "connection": {
+                            "$ref": "#/$defs/TraceRecord"
+                        },
+                        "link": {
+                            "$ref": "#/$defs/TraceRecord"
+                        },
+                        "state": {
+                            "const": "closed"
+                        }
+                    },
+                    "required": [
+                        "closed_at",
+                        "connection",
+                        "state"
+                    ]
+                }
+            ]
+        },
+        "TraceValueCause": {
+            "enum": [
+                "truncated",
+                "malformed",
+                "type",
+                "missing",
+                "unknown",
+                "utf8",
+                "trailing_bytes",
+                "unsupported",
+                "other"
+            ]
+        },
+        "TraceWriteCase": {
+            "type": "object",
+            "description": "Appending records to a ring, an empty one unless `initial` says otherwise.",
+            "additionalProperties": false,
+            "properties": {
+                "append": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "record": {
+                                "$ref": "#/$defs/TraceRecord"
+                            },
+                            "times": {
+                                "allOf": [
+                                    {
+                                        "type": "number"
+                                    },
+                                    {
+                                        "type": "integer",
+                                        "exclusiveMinimum": 0,
+                                        "minimum": 0
+                                    }
+                                ]
+                            }
+                        },
+                        "required": [
+                            "record",
+                            "times"
+                        ]
+                    }
+                },
+                "id": {
+                    "$ref": "#/$defs/CaseId"
+                },
+                "initial": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "oldest": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "ring": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/TracePatch"
+                            }
+                        },
+                        "written": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "oldest",
+                        "ring",
+                        "written"
+                    ]
+                },
+                "result": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                        "oldest": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "ring": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/$defs/TracePatch"
+                            }
+                        },
+                        "skipped": {
+                            "$ref": "#/$defs/Unsigned"
+                        },
+                        "written": {
+                            "$ref": "#/$defs/Unsigned"
+                        }
+                    },
+                    "required": [
+                        "oldest",
+                        "ring",
+                        "skipped",
+                        "written"
+                    ]
+                },
+                "size": {
+                    "allOf": [
+                        {
+                            "type": "number"
+                        },
+                        {
+                            "type": "integer",
+                            "maximum": 4294967295,
+                            "minimum": 0
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "append",
+                "id",
+                "result",
+                "size"
+            ]
+        },
+        "Unsigned": {
+            "type": "string",
+            "description": "An unsigned integer as a decimal string, as 64- and 128-bit integers are\nheld, so a JSON reader that holds numbers as doubles keeps them exact.",
+            "pattern": "^(0|[1-9][0-9]*)$"
+        }
+    },
+    "description": "`trace/cases/<group>.json`: cases of `comline.trace@1`, the form a process\nwrites down what its connections did in. What each group asks is in\n`trace/readme.md`.",
+    "anyOf": [
+        {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "$schema": {
+                    "type": "string"
+                },
+                "cases": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/TraceRecordCase"
+                    }
+                },
+                "group": {
+                    "const": "records"
+                }
+            },
+            "required": [
+                "cases",
+                "group"
+            ]
+        },
+        {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "$schema": {
+                    "type": "string"
+                },
+                "cases": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/TraceHeaderCase"
+                    }
+                },
+                "group": {
+                    "const": "headers"
+                }
+            },
+            "required": [
+                "cases",
+                "group"
+            ]
+        },
+        {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "$schema": {
+                    "type": "string"
+                },
+                "cases": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/TraceFileCase"
+                    }
+                },
+                "group": {
+                    "const": "files"
+                }
+            },
+            "required": [
+                "cases",
+                "group"
+            ]
+        },
+        {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "$schema": {
+                    "type": "string"
+                },
+                "cases": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/TraceReadCase"
+                    }
+                },
+                "group": {
+                    "const": "reads"
+                }
+            },
+            "required": [
+                "cases",
+                "group"
+            ]
+        },
+        {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "$schema": {
+                    "type": "string"
+                },
+                "cases": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/TraceWriteCase"
+                    }
+                },
+                "group": {
+                    "const": "writes"
+                }
+            },
+            "required": [
+                "cases",
+                "group"
+            ]
+        },
+        {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "$schema": {
+                    "type": "string"
+                },
+                "cases": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/TraceRegionCase"
+                    }
+                },
+                "group": {
+                    "const": "regions"
+                }
+            },
+            "required": [
+                "cases",
+                "group"
+            ]
+        }
+    ]
+}

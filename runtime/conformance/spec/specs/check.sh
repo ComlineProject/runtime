@@ -5,7 +5,8 @@
 # rust/src/catalog.rs from the catalog, and compiler/cases/*.json from
 # compiler/src, and vets every corpus
 # file against them (and, with jq, holds the size rules to their vectors and the
-# compiler cases to what their schema can't say). `--check` fails instead of
+# compiler cases to what their schema can't say, and the trace cases to their
+# bytes). `--check` fails instead of
 # writing when a generated file is stale.
 set -eu
 cd "$(dirname "$0")"
@@ -43,6 +44,7 @@ generate Features gen/features.schema.json
 generate Profile gen/profile.schema.json
 generate Report gen/report.schema.json
 generate Support gen/support.schema.json
+generate TraceCases gen/trace.schema.json
 generate Vectors gen/vectors.schema.json
 
 # What the catalog exports: features.json, and the whole catalog as JSON for
@@ -154,11 +156,28 @@ vet Features ../features.json ../codegen.json
 vet Profile ../profiles/*.json
 vet Vectors ../vectors/*.json
 vet CompilerCases ../compiler/cases/*.json
+vet TraceCases ../trace/cases/*.json
 
 # What the compiler cases' schema can't say (`specs/compiler.jq`).
 for file in ../compiler/cases/*.json; do
     if ! problems=$(jq -r -f compiler.jq "$file"); then
         echo "$file can't be read as compiler cases" >&2
+        failed=1
+    elif [ -n "$problems" ]; then
+        echo "$file has problems:" >&2
+        echo "$problems" >&2
+        failed=1
+    fi
+done
+
+# The trace cases' bytes, written a second time (`specs/trace.jq`).
+for file in ../trace/cases/*.json; do
+    if [ "$(jq -r .group "$file")" != "$(basename "$file" .json)" ]; then
+        echo "$file names another group" >&2
+        failed=1
+    fi
+    if ! problems=$(jq -r -f trace.jq "$file"); then
+        echo "$file can't be read as trace cases" >&2
         failed=1
     elif [ -n "$problems" ]; then
         echo "$file has problems:" >&2
@@ -188,6 +207,7 @@ through ../benches/bench.schema.json ../benches/connection.json ../benches/envel
 through gen/features.schema.json ../features.json ../codegen.json
 through gen/profile.schema.json ../profiles/*.json
 through gen/compiler.schema.json ../compiler/cases/*.json
+through gen/trace.schema.json ../trace/cases/*.json
 through gen/vectors.schema.json ../vectors/outcome.json ../vectors/envelope-*.json ../vectors/handshake*.json \
     ../vectors/name-hash.json ../vectors/stream.json
 
