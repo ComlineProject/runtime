@@ -88,6 +88,20 @@ impl<O: Observer> Observer for &mut O {
     }
 }
 
+/// An observer that's there or not: `None` observes nothing. For one that's
+/// switched on without another build, such as by a setting read at start.
+impl<O: Observer> Observer for Option<O> {
+    const EVENTS: bool = O::EVENTS;
+    const PAYLOAD: bool = O::PAYLOAD;
+
+    #[inline]
+    fn observe(&mut self, connection: ConnectionId, observation: &Observation<'_>) {
+        if let Some(observer) = self {
+            observer.observe(connection, observation);
+        }
+    }
+}
+
 /// An observer shared: one for several connections, or one the caller still
 /// has when an async handshake is refused, which leaves no connection to read
 /// it from. Each observation takes the lock.

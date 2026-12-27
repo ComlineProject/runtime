@@ -6,31 +6,43 @@ use super::words::Words;
 use super::Record;
 
 /// A ring's fewest words: 4096 bytes.
-const FEWEST_WORDS: usize = 512;
+pub(super) const FEWEST_WORDS: usize = 512;
 
 /// A record's shortest length.
-const SHORTEST: u64 = 24;
+pub(super) const SHORTEST: u64 = 24;
 
 /// Where a ring's records are, and what isn't in it: what a section of a region
-/// starts with, as it lies in memory.
+/// starts with, borrowed from the memory they lie in.
 ///
 /// Both positions count bytes since the ring was made. They only grow, and are
 /// always between two records. Every number here is little-endian in memory,
 /// whatever the target: read one with `u64::from_le`.
-#[derive(Debug, Default)]
-#[repr(C)]
-pub struct Positions {
+#[derive(Debug, Clone, Copy)]
+pub struct Positions<'m> {
     /// Where the last finished record ends.
-    pub written: AtomicU64,
+    pub written: &'m AtomicU64,
 
     /// Where the oldest record still kept starts.
-    pub oldest: AtomicU64,
+    pub oldest: &'m AtomicU64,
 
     /// Connections there was no room to describe.
-    pub undescribed: AtomicU64,
+    pub undescribed: &'m AtomicU64,
 
     /// Records too long for the ring.
-    pub skipped: AtomicU64,
+    pub skipped: &'m AtomicU64,
+}
+
+impl<'m> From<&'m [AtomicU64; 4]> for Positions<'m> {
+    /// The four of them, in the order they lie in memory.
+    #[inline]
+    fn from([written, oldest, undescribed, skipped]: &'m [AtomicU64; 4]) -> Self {
+        Self {
+            written,
+            oldest,
+            undescribed,
+            skipped,
+        }
+    }
 }
 
 /// The latest records, in memory it's given: the oldest make way for new ones.
@@ -45,10 +57,10 @@ pub struct Positions {
 /// connections share one through a lock.
 #[derive(Debug)]
 pub struct Ring<'m> {
-    words: &'m [AtomicU64],
-    positions: &'m Positions,
-    written: u64,
-    oldest: u64,
+    pub(super) words: &'m [AtomicU64],
+    pub(super) positions: Positions<'m>,
+    pub(super) written: u64,
+    pub(super) oldest: u64,
 }
 
 impl<'m> Ring<'m> {
@@ -57,7 +69,7 @@ impl<'m> Ring<'m> {
     ///
     /// `None` when there aren't a power of two words, 512 at least, or the
     /// positions can't be a ring's of that size.
-    pub fn new(words: &'m [AtomicU64], positions: &'m Positions) -> Option<Self> {
+    pub fn new(words: &'m [AtomicU64], positions: Positions<'m>) -> Option<Self> {
         let written = u64::from_le(positions.written.load(Ordering::Relaxed));
         let oldest = u64::from_le(positions.oldest.load(Ordering::Relaxed));
 
