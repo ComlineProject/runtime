@@ -387,24 +387,20 @@ impl<'a> Parts<'a> {
         HEAD + 8 * self.count + padded(self.tail.len())
     }
 
-    /// All of it when it's only a few words: its length in words, and those, with
-    /// room for its time.
+    /// All of it when it's only a few words, with room for its time.
     #[inline(always)]
     pub(super) fn short(&self, connection: Option<ConnectionId>) -> Option<Short> {
-        let (Tail::None, 0..=2) = (&self.tail, self.count) else {
+        let Tail::None = self.tail else {
             return None;
         };
-        let words = [
-            self.first(),
-            0,
-            number(connection),
-            self.fields[0],
-            self.fields[1],
-        ];
-        Some(Short {
-            words,
-            count: HEAD / 8 + self.count,
-        })
+        let (first, connection) = (self.first(), number(connection));
+        let [one, two, ..] = self.fields;
+        match self.count {
+            0 => Some(Short::Three([first, 0, connection])),
+            1 => Some(Short::Four([first, 0, connection, one])),
+            2 => Some(Short::Five([first, 0, connection, one, two])),
+            _ => None,
+        }
     }
 
     #[inline(always)]
@@ -427,24 +423,12 @@ impl<'a> Parts<'a> {
     }
 }
 
-/// A record of a few words, as most are.
-#[derive(Clone, Copy)]
-pub(super) struct Short {
-    words: [u64; 5],
-    count: usize,
-}
-
-impl Short {
-    #[inline(always)]
-    pub(super) fn at(mut self, time: u64) -> Self {
-        self.words[1] = time;
-        self
-    }
-
-    #[inline(always)]
-    pub(super) fn words(&self) -> &[u64] {
-        &self.words[..self.count]
-    }
+/// A record of a few words, as most are. One case for each length, so that what
+/// writes it knows how many there are.
+pub(super) enum Short {
+    Three([u64; 3]),
+    Four([u64; 4]),
+    Five([u64; 5]),
 }
 
 #[inline(always)]

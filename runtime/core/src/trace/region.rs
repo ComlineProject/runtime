@@ -3,7 +3,6 @@ use core::sync::atomic::{fence, AtomicU64, Ordering};
 use crate::contract::ConnectionId;
 use crate::observe::{Direction, Observation};
 
-use super::record::Short;
 #[cfg(feature = "std")]
 use super::recorder::Frames;
 use super::ring::{Positions, Ring, FEWEST_WORDS, SHORTEST};
@@ -207,11 +206,16 @@ impl<M: AsRef<[AtomicU64]>> Region<M> {
         if index >= self.layout.sections {
             return None;
         }
+        let at = self.first + index as usize * self.section_words;
+        let slot_words = self.layout.slot_words();
+        let slots = at + SLOTS_AT;
         let mut section = Section {
-            at: self.first + index as usize * self.section_words,
-            slot_words: self.layout.slot_words(),
-            slots_end: SLOTS_AT + self.layout.slots as usize * self.layout.slot_words(),
-            ring_at: self.ring_at,
+            at,
+            counters: at + COUNTERS_AT,
+            slots,
+            slots_end: slots + self.layout.slots as usize * slot_words,
+            ring: at + self.ring_at,
+            slot_words,
             ring_words: self.ring_words,
             memory: self.memory,
             written: 0,
@@ -219,8 +223,7 @@ impl<M: AsRef<[AtomicU64]>> Region<M> {
         };
 
         // It goes on from where the last one to write here stopped.
-        let words = section.words();
-        let ring = Ring::new(&words[self.ring_at..], positions(words))?;
+        let ring = Ring::new(section.ring_words(), section.positions())?;
         (section.written, section.oldest) = (ring.written, ring.oldest);
         Some(section)
     }
@@ -250,11 +253,14 @@ impl Words for Late<'_> {
 pub struct Section<M> {
     memory: M,
 
-    // Where it starts in the memory, and its parts in it, all in words.
+    // Where it starts and its parts do, in words from the memory's start.
     at: usize,
-    slot_words: usize,
+    counters: usize,
+    slots: usize,
     slots_end: usize,
-    ring_at: usize,
+    ring: usize,
+
+    slot_words: usize,
     ring_words: usize,
 
     written: u64,
@@ -262,14 +268,16 @@ pub struct Section<M> {
 }
 
 impl<M: AsRef<[AtomicU64]>> Section<M> {
-    #[inline]
-    fn words(&self) -> &[AtomicU64] {
-        &self.memory.as_ref()[self.at..self.at + self.ring_at + self.ring_words]
+    #[inline(always)]
+    fn ring_words(&self) -> &[AtomicU64] {
+        &self.memory.as_ref()[self.ring..self.ring + self.ring_words]
     }
 
-    #[inline]
+    #[inline(always)]
     fn positions(&self) -> Positions<'_> {
-        positions(self.words())
+        let words = self.memory.as_ref().get(self.at..);
+        let positions = words.and_then(|words| words.first_chunk::<4>());
+        Positions::from(positions.expect("a section starts with its positions"))
     }
 
     pub(super) fn ring_size(&self) -> usize {
@@ -293,17 +301,16 @@ impl<M: AsRef<[AtomicU64]>> Section<M> {
     }
 
     /// Write a record of a few words to the ring.
-    #[inline]
-    pub(super) fn append_short(&mut self, record: &Short) {
-        self.ring(|ring| ring.append_short(record));
+    #[inline(always)]
+    pub(super) fn append_words<const N: usize>(&mut self, record: [u64; N]) {
+        self.ring(|ring| ring.append_words(record));
     }
 
-    #[inline]
+    #[inline(always)]
     fn ring<R>(&mut self, write: impl FnOnce(&mut Ring<'_>) -> R) -> R {
-        let words = self.words();
         let mut ring = Ring {
-            words: &words[self.ring_at..],
-            positions: positions(words),
+            words: self.ring_words(),
+            positions: self.positions(),
             written: self.written,
             oldest: self.oldest,
         };
@@ -356,9 +363,9 @@ impl<M: AsRef<[AtomicU64]>> Section<M> {
         self.add(4, frames.bytes_received);
     }
 
-    #[inline]
+    #[inline(always)]
     fn add(&self, counter: usize, by: u64) {
-        add(&self.words()[COUNTERS_AT + counter], by);
+        add(&self.memory.as_ref()[self.counters + counter], by);
     }
 
     /// Say what `connection` speaks, in a free slot. `false` when there's none,
@@ -404,36 +411,25 @@ impl<M: AsRef<[AtomicU64]>> Section<M> {
     }
 
     fn slots(&self) -> impl Iterator<Item = Slot<'_>> {
-        slots(&self.words()[SLOTS_AT..self.slots_end], self.slot_words)
+        slots(
+            &self.memory.as_ref()[self.slots..self.slots_end],
+            self.slot_words,
+        )
     }
 
     /// What it holds, as a trace of its own that ends at `time`.
     pub(super) fn trace(&self, time: u64) -> Trace<'_> {
         let memory = self.memory.as_ref();
         let header = u64::from_le(memory[1].load(Ordering::Relaxed)) as u32 as usize / 8;
-        let words = self.words();
         Trace {
             header: &memory[..header],
-            slots: &words[SLOTS_AT..self.slots_end],
+            slots: &memory[self.slots..self.slots_end],
             slot_words: self.slot_words,
-            ring: &words[self.ring_at..],
+            ring: self.ring_words(),
             written: self.written,
             oldest: self.oldest,
             time,
         }
-    }
-}
-
-#[inline]
-fn positions(section: &[AtomicU64]) -> Positions<'_> {
-    let [written, oldest, undescribed, skipped, ..] = section else {
-        unreachable!("a section starts with its positions");
-    };
-    Positions {
-        written,
-        oldest,
-        undescribed,
-        skipped,
     }
 }
 

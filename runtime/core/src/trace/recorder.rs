@@ -128,9 +128,10 @@ where
     /// Out of line, so that each place a driver observes from has only the
     /// record's words to put together.
     #[inline(never)]
-    fn keep_short(&mut self, record: Short, failed: bool) {
+    fn keep_words<const N: usize>(&mut self, mut record: [u64; N], failed: bool) {
         let time = (self.now)();
-        self.section.append_short(&record.at(time));
+        record[1] = time;
+        self.section.append_words(record);
         if failed {
             self.failed(time);
         }
@@ -271,9 +272,14 @@ where
             Observation::HandshakeDone { .. } | Observation::Frame { bytes: Some(_), .. } => {
                 self.keep_long(connection, observation);
             }
-            _ => match record.parts().short(Some(connection)) {
-                Some(short) => self.keep_short(short, is_failure(observation)),
-                None => self.keep_long(connection, observation),
+            _ => match (
+                record.parts().short(Some(connection)),
+                is_failure(observation),
+            ) {
+                (Some(Short::Three(words)), failed) => self.keep_words(words, failed),
+                (Some(Short::Four(words)), failed) => self.keep_words(words, failed),
+                (Some(Short::Five(words)), failed) => self.keep_words(words, failed),
+                (None, _) => self.keep_long(connection, observation),
             },
         }
     }

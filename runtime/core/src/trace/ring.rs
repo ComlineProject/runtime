@@ -2,7 +2,6 @@ use core::sync::atomic::{fence, AtomicU64, Ordering};
 
 use crate::contract::ConnectionId;
 
-use super::record::Short;
 use super::words::Words;
 use super::Record;
 
@@ -122,67 +121,45 @@ impl<'m> Ring<'m> {
     }
 
     /// Write a record that's these words, and fits any ring.
-    #[inline]
-    pub(super) fn append_short(&mut self, record: &Short) {
-        let record = record.words();
-        let len = record.len() as u64 * 8;
+    #[inline(always)]
+    pub(super) fn append_words<const N: usize>(&mut self, record: [u64; N]) {
+        let len = N as u64 * 8;
         self.reserve(len);
 
         let at = self.index(self.written);
-        match self.words.get(at..at + record.len()) {
+        match self
+            .words
+            .get(at..)
+            .and_then(|words| words.first_chunk::<N>())
+        {
             Some(words) => {
                 for (to, word) in words.iter().zip(record) {
                     to.store(word.to_le(), Ordering::Relaxed);
                 }
             }
-            None => {
-                for (offset, word) in record.iter().enumerate() {
-                    let to = &self.words[(at + offset) & (self.words.len() - 1)];
-                    to.store(word.to_le(), Ordering::Relaxed);
-                }
-            }
+            None => write_round(self.words, self.written, record),
         }
         self.finish(len);
     }
 
-    #[inline]
+    #[inline(always)]
     fn reserve(&mut self, len: u64) {
         if self.written + len - self.oldest > self.size() {
-            self.make_room(len);
+            self.oldest = make_room(self.words, self.written, self.oldest, len);
+            self.positions
+                .oldest
+                .store(self.oldest.to_le(), Ordering::Relaxed);
+            fence(Ordering::Release);
         }
     }
 
     /// Only now is the record there, for a reader and after a crash.
-    #[inline]
+    #[inline(always)]
     fn finish(&mut self, len: u64) {
         self.written += len;
         self.positions
             .written
             .store(self.written.to_le(), Ordering::Release);
-    }
-
-    /// Give up the oldest records, until `len` bytes fit. `oldest` moves past
-    /// them before they're overwritten, so that a reader which copied any of the
-    /// new bytes also sees that it has.
-    fn make_room(&mut self, len: u64) {
-        while self.written + len - self.oldest > self.size() {
-            let first = self.words[self.index(self.oldest)].load(Ordering::Relaxed);
-            let old = u64::from(u64::from_le(first) as u32);
-
-            // Not this ring's doing: another process that can write here may
-            // have. Going on by such a length could go round forever.
-            let whole = old >= SHORTEST && old % 8 == 0;
-            if !whole || old > self.written - self.oldest {
-                self.oldest = self.written;
-                break;
-            }
-            self.oldest += old;
-        }
-
-        self.positions
-            .oldest
-            .store(self.oldest.to_le(), Ordering::Relaxed);
-        fence(Ordering::Release);
     }
 
     #[cold]
@@ -193,9 +170,47 @@ impl<'m> Ring<'m> {
             .store((skipped + 1).to_le(), Ordering::Relaxed);
     }
 
+    #[inline(always)]
     fn index(&self, position: u64) -> usize {
-        (position / 8) as usize & (self.words.len() - 1)
+        index(self.words, position)
     }
+}
+
+#[inline(always)]
+fn index(words: &[AtomicU64], position: u64) -> usize {
+    (position / 8) as usize & words.len().wrapping_sub(1)
+}
+
+/// The words of a record that goes on at the ring's start. Apart from the ring, as
+/// [`make_room`] is: a call that borrowed it would keep it in memory, not in
+/// registers.
+#[cold]
+fn write_round<const N: usize>(words: &[AtomicU64], written: u64, record: [u64; N]) {
+    for (offset, word) in (0..).zip(record) {
+        words[index(words, written + offset * 8)].store(word.to_le(), Ordering::Relaxed);
+    }
+}
+
+/// Where the oldest record kept starts once `len` more bytes fit.
+///
+/// `oldest` has to move there before they're written, so that a reader which
+/// copied any of the new bytes also sees that it has.
+#[inline(never)]
+fn make_room(words: &[AtomicU64], written: u64, mut oldest: u64, len: u64) -> u64 {
+    let size = words.len() as u64 * 8;
+    while written + len - oldest > size {
+        let first = words[index(words, oldest)].load(Ordering::Relaxed);
+        let old = u64::from(u64::from_le(first) as u32);
+
+        // Not this ring's doing: another process that can write here may have.
+        // Going on by such a length could go round forever.
+        let whole = old >= SHORTEST && old % 8 == 0;
+        if !whole || old > written - oldest {
+            return written;
+        }
+        oldest += old;
+    }
+    oldest
 }
 
 /// Writes a record's words round the ring.
