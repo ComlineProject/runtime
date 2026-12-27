@@ -428,8 +428,10 @@ fn is_below_a_layer(case: &Value) -> bool {
 #[test]
 fn records_are_written_as_their_cases_say() {
     let cases = cases("records");
-    let exact: Vec<_> = cases.iter().filter(|case| is_exact(case)).collect();
-    let (below, exact): (Vec<_>, Vec<_>) = exact.iter().partition(|case| is_below_a_layer(case));
+    let (below, exact): (Vec<&Value>, Vec<&Value>) = cases
+        .iter()
+        .filter(|case| is_exact(case))
+        .partition(|case| is_below_a_layer(case));
     assert_eq!(below.len(), 1, "only the one case is left out");
 
     for case in exact {
