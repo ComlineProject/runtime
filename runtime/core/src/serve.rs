@@ -9,7 +9,7 @@ use crate::contract::{
     RuntimeError, WireFormat,
 };
 use crate::handshake::{self, Facts, Handshake, Handshake1};
-use crate::observe::{self, Direction, Observation, Observer, Recovery};
+use crate::observe::{self, DefaultObserver, Direction, Observation, Observer, Recovery};
 use crate::panics;
 use crate::transport::Transport;
 
@@ -17,12 +17,13 @@ use crate::transport::Transport;
 /// across calls (§4.6 — no per-call allocation on the frame path). Generic over
 /// the [`Envelope`]; defaults to the `comline.call` envelope.
 ///
-/// An [`Observer`] watches it when one is set ([`observed`](Self::observed)).
+/// An [`Observer`] watches it, set with [`observed`](Self::observed), or else the
+/// [`DefaultObserver`].
 /// Each transport given to [`serve`](Self::serve), [`serve_with`](Self::serve_with)
 /// or [`serve_unverified`](Self::serve_unverified) is a connection of its own,
 /// with its own [`id`](Self::id); [`serve_one`](Self::serve_one) goes on under
 /// the current one.
-pub struct Server<D, W, F = Call1Envelope, O = ()> {
+pub struct Server<D, W, F = Call1Envelope, O = DefaultObserver> {
     dispatch: D,
     format: W,
     envelope: F,
@@ -49,7 +50,7 @@ impl<D: Dispatch, W: WireFormat, F: Envelope> Server<D, W, F> {
             body: Vec::new(),
             response: Vec::new(),
             id: next_connection_id(),
-            observer: (),
+            observer: DefaultObserver::default(),
         }
     }
 

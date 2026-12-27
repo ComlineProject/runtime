@@ -29,7 +29,7 @@ use crate::contract::{
 };
 use crate::handshake::v2::Negotiated;
 use crate::handshake::{AsyncHandshake, Handshake1};
-use crate::observe::Observer;
+use crate::observe::{DefaultObserver, Observer};
 use crate::transport::AsyncTransport;
 
 use backlog::{Held, Unsent};
@@ -54,10 +54,9 @@ use gone::Gone;
 /// alive, for a side that serves until the peer leaves; one that never
 /// takes a handle does that too.
 ///
-/// An [`Observer`] watches it when one is set, before its handshake
-/// ([`builder`](Self::builder)); the default, `()`, observes nothing and
-/// costs nothing.
-pub struct AsyncConnection<T, W, F = Call2Envelope, O: Observer = ()> {
+/// An [`Observer`] watches it, set before its handshake
+/// ([`builder`](Self::builder)), or else the [`DefaultObserver`].
+pub struct AsyncConnection<T, W, F = Call2Envelope, O: Observer = DefaultObserver> {
     transport: T,
     shared: Arc<Shared<W, F, O>>,
     end: End<W, F, O>,

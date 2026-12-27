@@ -9,7 +9,7 @@ mod clock;
 mod file;
 mod memory;
 
-use std::ffi::c_ulong;
+use std::ffi::{c_int, c_ulong};
 
 pub use clock::{boot_id, Clock};
 pub use file::{Published, Unnamed};
@@ -27,4 +27,18 @@ pub fn has_more_rights() -> bool {
     // SAFETY: it takes any number, and only reads what the system gave the process
     // when it started.
     unsafe { getauxval(AT_SECURE) != 0 }
+}
+
+/// Have `hook` called when this process ends normally: `main` returns, or something
+/// calls `exit`. Not when it's killed or aborts. Children made with `fork` alone have
+/// the hook too.
+///
+/// Whether it will be: there's room for at least 32.
+pub fn at_exit(hook: extern "C" fn()) -> bool {
+    extern "C" {
+        fn atexit(hook: extern "C" fn()) -> c_int;
+    }
+
+    // SAFETY: it keeps the function's address, and calls it as it is.
+    unsafe { atexit(hook) == 0 }
 }

@@ -56,7 +56,10 @@ flowchart TB
   an `Event` (`Request`, `Reply` or `Stale`). The C ABI
   (`comline-runtime-ffi`) is built on it too.
 - **`Observer`** (`observe`) isn't an axis: it's told what a handshake
-  and a driver, blocking or async, do, step by step, and can't change it. The default, `()`, compiles away.
+  and a driver, blocking or async, do, step by step, and can't change it. In a
+  release build the default compiles away, as `()` does. In a debug build it prints
+  failures that nothing else tells the program of, and records if `COMLINE_TRACE`
+  says so (`FromEnv`).
 
 ## One call over a connection
 

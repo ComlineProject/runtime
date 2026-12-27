@@ -426,6 +426,46 @@ fn frames_carry_no_bytes_unless_the_observer_asks() {
     server.join().unwrap();
 }
 
+/// Each as if it were the only one: one of these asks for the bytes.
+#[test]
+fn two_observers_watch_one_connection() {
+    let (dialler, acceptor) = duplex();
+    let server = thread::spawn(move || {
+        let mut conn = Connection::new_unverified(acceptor, Packed);
+        conn.provide(ECHO, EchoDispatcher).unwrap();
+        conn.serve().unwrap();
+    });
+    let observers = (Recording::<false>::default(), Recording::<true>::default());
+    let mut conn = watched(dialler, (observers, ()));
+    conn.call(ECHO, CALL_ECHO, &Number { n: 1 }).unwrap();
+
+    let ((without, with), ()) = conn.observer();
+    assert_eq!(without.records.len(), with.records.len());
+    for (without, with) in without.records.iter().zip(&with.records) {
+        match (without, with) {
+            (Record::Frame(direction, len, None), Record::Frame(other, length, Some(bytes))) => {
+                assert_eq!((direction, len), (other, length));
+                assert_eq!(bytes.len(), *len);
+            }
+            _ => assert_eq!(without, with),
+        }
+    }
+    drop(conn);
+    server.join().unwrap();
+}
+
+#[test]
+fn two_observers_ask_for_what_either_does() {
+    fn asks<O: Observer>(_: &O) -> (bool, bool) {
+        (O::EVENTS, O::PAYLOAD)
+    }
+
+    let with_bytes = Recording::<true>::default();
+    assert_eq!(asks(&((), ())), (false, false));
+    assert_eq!(asks(&((), Counter::default())), (true, false));
+    assert_eq!(asks(&(with_bytes, ())), (true, true));
+}
+
 #[test]
 fn a_borrowed_observer_stays_with_the_caller() {
     let (dialler, acceptor) = duplex();

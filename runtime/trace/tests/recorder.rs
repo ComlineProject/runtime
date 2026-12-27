@@ -168,6 +168,7 @@ fn check(record: &Record<'_>, connection: u64, next: &mut u64) -> u64 {
 mod live {
     use std::path::{Path, PathBuf};
 
+    use comline_runtime::observe::{DefaultObserver, FromEnv};
     use comline_runtime::trace::live::{default_directory, LiveTrace};
     use comline_trace::live::{directory, traces, Live};
 
@@ -243,6 +244,42 @@ mod live {
         drop(trace);
         assert!(!live.is_running());
         assert_eq!(live.region().totals().calls, 1);
+    }
+
+    const CHILD: &str = "COMLINE_TRACE_TEST_CHILD";
+
+    /// Not a test of its own: what [`connections_record_to_one_trace_when_asked`] runs.
+    /// It records one call of each observer that the environment decides on, and dies.
+    #[test]
+    fn child() {
+        if std::env::var_os(CHILD).is_none() {
+            return;
+        }
+        let (mut named, mut by_default) = (FromEnv::new(), DefaultObserver::default());
+        call(&mut named, 1, 0);
+        call(&mut by_default, 2, 0);
+        std::process::abort();
+    }
+
+    #[test]
+    fn connections_record_to_one_trace_when_asked() {
+        let directory = Directory::new("asked");
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["live::child", "--exact"])
+            .env(CHILD, "1")
+            .env("COMLINE_TRACE", &directory.0)
+            .env("COMLINE_TRACE_NAME", "shop")
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+
+        let found = traces(&directory.0).unwrap();
+        assert_eq!(found.len(), 1);
+        let live = Live::open(&found[0]).unwrap();
+        assert_eq!(live.region().header().program, Some("shop"));
+        // Only debug builds observe a connection that names no observer.
+        let observed = 1 + u64::from(cfg!(debug_assertions));
+        assert_eq!(live.region().totals().calls, observed);
     }
 
     #[test]

@@ -4,11 +4,8 @@ use std::ffi::OsString;
 use std::io;
 use std::path::PathBuf;
 
-/// Whether to record, and where.
-const TRACE: &str = "COMLINE_TRACE";
-
-/// What to call the program.
-const NAME: &str = "COMLINE_TRACE_NAME";
+/// The variable that says whether to record, and where.
+pub(super) const TRACE: &str = "COMLINE_TRACE";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Asked {
@@ -21,17 +18,8 @@ pub(super) enum Asked {
     RecordingIn(PathBuf),
 }
 
-pub(super) fn asked() -> io::Result<Asked> {
-    read(variable(TRACE))
-}
-
-/// The program's name, when one is given.
-pub(super) fn program() -> Option<String> {
-    let name = variable(NAME)?.to_string_lossy().into_owned();
-    Some(name).filter(|name| !name.is_empty())
-}
-
-fn read(value: Option<OsString>) -> io::Result<Asked> {
+/// What [`TRACE`] asks for with `value`.
+pub(super) fn asked(value: Option<OsString>) -> io::Result<Asked> {
     let Some(value) = value else {
         return Ok(Asked::Nothing);
     };
@@ -50,33 +38,27 @@ fn read(value: Option<OsString>) -> io::Result<Asked> {
     Err(io::Error::new(io::ErrorKind::InvalidInput, message))
 }
 
-/// A variable, unless this process has rights that whoever started it doesn't: they
-/// could make it write where they can't.
-fn variable(name: &str) -> Option<OsString> {
-    match comline_trace_host::has_more_rights() {
-        true => None,
-        false => std::env::var_os(name),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn a_value_says_whether_and_where() {
-        let asked = |value: &str| read(Some(value.into())).unwrap();
-        assert_eq!(read(None).unwrap(), Asked::Nothing);
-        assert_eq!(asked(""), Asked::Nothing);
-        assert_eq!(asked("0"), Asked::Nothing);
-        assert_eq!(asked("1"), Asked::Recording);
-        assert_eq!(asked("/run/shop"), Asked::RecordingIn("/run/shop".into()));
+        let given = |value: &str| asked(Some(value.into())).unwrap();
+        assert_eq!(asked(None).unwrap(), Asked::Nothing);
+        assert_eq!(given(""), Asked::Nothing);
+        assert_eq!(given("0"), Asked::Nothing);
+        assert_eq!(given("1"), Asked::Recording);
+
+        let directory = std::env::temp_dir();
+        let value = Some(directory.clone().into());
+        assert_eq!(asked(value).unwrap(), Asked::RecordingIn(directory));
     }
 
     #[test]
     fn a_value_that_says_neither_is_an_error() {
         for value in ["yes", "true", "2", "run/shop", "./shop", " 1"] {
-            let error = read(Some(value.into())).unwrap_err();
+            let error = asked(Some(value.into())).unwrap_err();
             assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{value}");
             assert!(error.to_string().contains(value), "{error}");
         }
