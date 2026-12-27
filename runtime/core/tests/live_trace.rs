@@ -1,6 +1,6 @@
 //! A trace other processes can follow: what they find in its file, and what's
 //! left of one whose process is gone.
-#![cfg(target_os = "linux")]
+#![cfg(all(target_os = "linux", feature = "live-trace"))]
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -11,8 +11,7 @@ use std::time::{Duration, SystemTime};
 
 use comline_runtime::contract::ConnectionId;
 use comline_runtime::observe::{Direction, Observation, Observer};
-use comline_runtime::trace::{Clock, Header, Layout};
-use comline_runtime_extra_std::trace::LiveTrace;
+use comline_runtime::trace::{Clock, Header, Layout, LiveTrace};
 
 const SMALL: Layout = Layout {
     sections: 2,

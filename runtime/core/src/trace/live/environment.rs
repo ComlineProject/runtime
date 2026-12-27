@@ -1,6 +1,6 @@
 //! What whoever starts the process asks of its trace.
 
-use std::ffi::{c_ulong, OsString};
+use std::ffi::OsString;
 use std::io;
 use std::path::PathBuf;
 
@@ -53,23 +53,10 @@ fn read(value: Option<OsString>) -> io::Result<Asked> {
 /// A variable, unless this process has rights that whoever started it doesn't: they
 /// could make it write where they can't.
 fn variable(name: &str) -> Option<OsString> {
-    match has_more_rights() {
+    match comline_trace_host::has_more_rights() {
         true => None,
         false => std::env::var_os(name),
     }
-}
-
-/// Whether it's a setuid program or the like, as the system sees it.
-fn has_more_rights() -> bool {
-    const AT_SECURE: c_ulong = 23;
-
-    extern "C" {
-        fn getauxval(kind: c_ulong) -> c_ulong;
-    }
-
-    // SAFETY: it takes any number, and only reads what the system gave the process
-    // when it started.
-    unsafe { getauxval(AT_SECURE) != 0 }
 }
 
 #[cfg(test)]

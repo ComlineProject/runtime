@@ -1,0 +1,12 @@
+[package]
+name = "comline-trace-host"
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+description = "What recording a Comline trace that others can follow asks of the system: shared memory, file locks and a clock"
+
+# Below `comline-runtime`, whose `live-trace` feature uses it, so that the runtime
+# has no system calls or `unsafe` of its own for that. Nothing in it outside Linux.
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1.0.0", features = ["fs", "mm", "time"] }

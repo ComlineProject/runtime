@@ -1,11 +1,10 @@
+use std::fs::File;
 use std::io;
 use std::ptr::NonNull;
 use std::sync::atomic::AtomicU64;
 use std::sync::Arc;
 
 use rustix::mm::{mmap, munmap, MapFlags, ProtFlags};
-
-use super::file::Unnamed;
 
 /// Memory shared with whoever opens the same file, as words that every one of
 /// them reads and writes atomically.
@@ -32,21 +31,12 @@ unsafe impl Sync for Mapping {}
 
 impl Memory {
     /// The first `count` words of `file`, which has them.
-    pub(super) fn map(file: &Unnamed, count: usize) -> io::Result<Self> {
+    pub(crate) fn map(file: &File, count: usize) -> io::Result<Self> {
         let len = count * size_of::<AtomicU64>();
         let access = ProtFlags::READ | ProtFlags::WRITE;
 
         // SAFETY: the system picks an address that nothing else is at.
-        let start = unsafe {
-            mmap(
-                std::ptr::null_mut(),
-                len,
-                access,
-                MapFlags::SHARED,
-                file.file(),
-                0,
-            )?
-        };
+        let start = unsafe { mmap(std::ptr::null_mut(), len, access, MapFlags::SHARED, file, 0)? };
         let start = NonNull::new(start.cast()).ok_or(io::ErrorKind::OutOfMemory)?;
         Ok(Self {
             words: start,

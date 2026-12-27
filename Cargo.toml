@@ -6,6 +6,7 @@ members = [
     "runtime/conformance",
     "runtime/reference",
     "runtime/trace",
+    "runtime/trace-host",
     "runtime-std-extra",
     "runtime/ffi",
     "runtime/ffi/bench",

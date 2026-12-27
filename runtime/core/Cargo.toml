@@ -6,7 +6,7 @@ license = "MPL-2.0"
 
 
 [features]
-default = ["std"]
+default = ["std", "live-trace"]
 
 # `contract` and the `comline.packed@1` format need only `serde`'s core traits and no
 # allocation. `alloc` adds owned generated types, the frame `transport`, and
@@ -26,6 +26,9 @@ std = [
     "dep:rmp",
     "dep:rmp-serde",
 ]
+# `trace::LiveTrace`: recording what connections do where other processes can follow
+# it. Linux only, for now: elsewhere this adds nothing.
+live-trace = ["std", "dep:comline-trace-host"]
 # `AsyncConnection`: an async driver for connections, on any executor. Only
 # the `futures` crates; generated async code needs Rust 1.75.
 async = ["std", "dep:futures-channel", "dep:futures-util"]
@@ -56,6 +59,10 @@ futures-util = { version = "0.3.31", optional = true, default-features = false, 
 bytes = { version = "1.10.0", optional = true }
 tokio = { version = "1.47.0", optional = true, features = ["net", "time"] }
 tokio-util = { version = "0.7.16", optional = true, features = ["codec"] }
+
+# `live-trace` layer
+[target.'cfg(target_os = "linux")'.dependencies]
+comline-trace-host = { version = "0.1.0", path = "../trace-host", optional = true }
 
 # `next_connection_id` on a target without atomic read-modify-write (Cortex-M0,
 # RISC-V without the A extension). `require-cas`: how to do one there is the

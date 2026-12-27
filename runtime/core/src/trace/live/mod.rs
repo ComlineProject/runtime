@@ -4,7 +4,7 @@
 //! each process, in the user's runtime directory:
 //!
 //! ```no_run
-//! use comline_runtime_extra_std::trace::LiveTrace;
+//! use comline_runtime::trace::LiveTrace;
 //!
 //! let trace = LiveTrace::open()?;
 //! // One for each connection, given to its builder's `observer`.
@@ -16,7 +16,7 @@
 //! variable](LiveTrace::from_env):
 //!
 //! ```no_run
-//! use comline_runtime_extra_std::trace::LiveTrace;
+//! use comline_runtime::trace::LiveTrace;
 //!
 //! let trace = LiveTrace::from_env()?;
 //! // `None` observes nothing, and costs next to nothing.
@@ -27,39 +27,46 @@
 //! What this process does for it is write to memory. Reading, naming and adding
 //! up is the other process's.
 //!
+//! - **Where it is:** `$XDG_RUNTIME_DIR/comline/trace/<process id>.ctrace`, unless
+//!   [set otherwise](Builder::directory).
+//! - **How large it is:** about 4.5 MiB at most, a section for each CPU core, unless
+//!   [set otherwise](Builder::layout).
 //! - **Only this user can open it.** It holds what calls carry only with
 //!   [`Builder::payloads`].
+//! - **Whether the process still runs** is what a lock (`flock`) on the file says. The
+//!   process holds it until it ends, however it does.
 //! - **It outlives a crash.** The file is removed when the `LiveTrace` is dropped,
-//!   and a process that was killed leaves its own. The newest few of each program are
-//!   kept to be read, and the next process to open a trace removes the rest.
+//!   and a process that was killed leaves its own. The next process to open a trace
+//!   keeps the three newest of those of each program, 16 in all, and removes the rest.
+//! - **Its times** are `CLOCK_MONOTONIC`'s. Where reading that is slow, as in some
+//!   virtual machines, they're the CPU's own counter's, if the CPU says it's steady
+//!   and the system lists it as usable. The file says which, and how fast it counts.
 //! - **A process that can't have one can still run.** `Option<O>` is an observer
 //!   when `O` is, so `LiveTrace::open().ok()` and
 //!   `trace.as_ref().map(LiveTrace::recording)` do.
 //!
-//! Linux only, for now.
+//! Linux only, for now, and with the `live-trace` feature, which is on by default.
+//! What it asks of the system is in `comline-trace-host`.
 
-mod clock;
 mod environment;
-mod file;
-mod memory;
 
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use comline_runtime::trace::{Header, Layout, Recorder, Recorders, Region};
+use comline_trace_host::{boot_id, Clock as HostClock, Published, Unnamed};
 
-use clock::Clock;
+use super::{Clock, Header, Layout, Recorder, Recorders, Region};
 use environment::Asked;
-use file::Published;
-pub use memory::Memory;
+
+pub use comline_trace_host::Memory;
 
 /// The recorder a [`LiveTrace`]'s connections share.
 type Shared<const PAYLOADS: bool> = Recorder<Memory, fn() -> u64, (), PAYLOADS>;
 
 /// The observer of one connection.
 pub type Recording<const PAYLOADS: bool = false> =
-    comline_runtime::trace::Recording<std::sync::Arc<std::sync::Mutex<Shared<PAYLOADS>>>>;
+    super::Recording<std::sync::Arc<std::sync::Mutex<Shared<PAYLOADS>>>>;
 
 /// This process's trace, while others can follow it. See the
 /// [module docs](self).
@@ -215,8 +222,8 @@ impl<const PAYLOADS: bool> Builder<PAYLOADS> {
         };
 
         let clock = match self.cpu_clock {
-            true => Clock::cpu()?,
-            false => Clock::choose(),
+            true => HostClock::cpu()?,
+            false => HostClock::choose(),
         };
         let program = environment::program().or(self.program).or_else(executable);
         let since_1970 = SystemTime::now().duration_since(UNIX_EPOCH);
@@ -224,8 +231,11 @@ impl<const PAYLOADS: bool> Builder<PAYLOADS> {
             region: true,
             payloads: KEPT,
             process: std::process::id(),
-            clock: clock.kind,
-            clock_id: clock::boot_id(),
+            clock: match clock.cpu {
+                true => Clock::Cpu,
+                false => Clock::Monotonic,
+            },
+            clock_id: boot_id(),
             ticks_per_second: clock.ticks_per_second,
             started: (clock.now)(),
             started_unix: since_1970.map_or(0, |since| since.as_nanos() as u64),
@@ -236,9 +246,8 @@ impl<const PAYLOADS: bool> Builder<PAYLOADS> {
         let unfit = || io::Error::new(io::ErrorKind::InvalidInput, "no region has such a layout");
         let words = self.layout.words(&header).ok_or_else(unfit)?;
 
-        let unnamed = file::create(&directory, words)?;
-        let memory = Memory::map(&unnamed, words)?;
-        let region = Region::new(memory, &header, self.layout).ok_or_else(unfit)?;
+        let unnamed = Unnamed::create(&directory, words)?;
+        let region = Region::new(unnamed.map()?, &header, self.layout).ok_or_else(unfit)?;
         let recorders = Recorders::new(&region, |section| {
             recorder(Recorder::new(section, clock.now))
         });

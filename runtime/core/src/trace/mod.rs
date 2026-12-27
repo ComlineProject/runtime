@@ -13,14 +13,23 @@
 //!   [`Recording`] is the observer that hands it that. [`Recorders`] has one for
 //!   each section, for any number of connections.
 //!
-//! Nothing here allocates, formats text, reads a clock or calls the system.
+//! None of these allocates, formats text, reads a clock or calls the system.
 //! Records are whole words, written to any [`Words`]: a ring, or a `Vec<u8>`.
+//!
+//! [`LiveTrace`](live::LiveTrace) puts them together: a trace that other processes
+//! can follow while this one runs (Linux only, for now).
 //!
 //! The format is specified in the docs (`proposals/comline.trace@1.md`), and its
 //! cases in the specification (`trace/`) hold this to it.
 
 mod codes;
 mod header;
+#[cfg(all(
+    feature = "live-trace",
+    target_os = "linux",
+    target_has_atomic = "64"
+))]
+pub mod live;
 mod record;
 #[cfg(target_has_atomic = "64")]
 mod recorder;
@@ -31,6 +40,12 @@ mod ring;
 mod words;
 
 pub use header::{Clock, Header};
+#[cfg(all(
+    feature = "live-trace",
+    target_os = "linux",
+    target_has_atomic = "64"
+))]
+pub use live::LiveTrace;
 pub use record::{Address, Link, Opened, Record};
 #[cfg(all(feature = "std", target_has_atomic = "64"))]
 pub use recorder::Recorders;
