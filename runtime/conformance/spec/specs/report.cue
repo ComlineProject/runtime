@@ -22,12 +22,15 @@ package conformance
 
 // A claim, with the cases that prove it and how far that evidence got
 // (`level`, of the catalog's ladder). Only a partial one lists failing cases.
+// `fuzzed_by` is the support claim's, copied: an observatory grants `fuzzed`
+// only when those keys ran clean in the runtime's fuzz report.
 #ProvenClaim:
 	close({
 		state!:    "supported" | "unsupported"
 		level?:    "passes" | "fuzzed"
 		note?:     string
 		tracking?: string
+		fuzzed_by?: [#FuzzKey, ...#FuzzKey]
 		proven_by!: [...#CaseId]
 		failing!: []
 	}) |
@@ -36,6 +39,7 @@ package conformance
 		level?:    "passes" | "fuzzed"
 		note?:     string
 		tracking?: string
+		fuzzed_by?: [#FuzzKey, ...#FuzzKey]
 		proven_by!: [...#CaseId]
 		failing!: [#CaseId, ...#CaseId]
 	})

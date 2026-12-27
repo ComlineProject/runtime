@@ -271,6 +271,15 @@ A claim's `level` says how far its evidence got, on the ladder
   `fuzzed_by`, and they must have run with no findings in a fuzz report at
   most 30 days older than the claim.
 
+A runtime names them in its support file, per claim: `fuzzed_by`, the fuzz
+targets and property tests (`proptest/<property>`) of its own fuzz report that
+exercise the feature. Its check copies them into the report, and reports a
+supported claim that names any at `fuzzed`; one that names none stays at
+`passes`. A report with a column per target does so only for the target that is
+fuzzed, as a clean run on one says nothing of another. The level is what the
+runtime claims, and an observatory lowers it when the fuzz report doesn't bear
+it out.
+
 Each feature's `requires` is the level a claim needs to be proven: `passes`
 for every feature, for now.
 
