@@ -27,6 +27,7 @@ const HEADER: Header<'static> = Header {
     started_unix: 0,
     runtime: "test",
     runtime_version: "0",
+    program: None,
 };
 
 const SMALL: Layout = Layout {

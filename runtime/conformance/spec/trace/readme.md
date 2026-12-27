@@ -49,7 +49,7 @@ A writer answers for `records`, `headers` and `writes`, and a reader for all but
   zero everywhere else.
 - **64-bit numbers** are decimal strings, and bytes lowercase hex, as in the vectors.
 - **`null`** is what a record says it doesn't know: no connection, no request id, no
-  protocol, no package, no wall-clock time.
+  protocol, no package, no wall-clock time, no name for the program.
 - **Codes are written as names,** in the order the format's page lists them:
   - **outcomes:** `none`, `ok`, `err`, `fault`;
   - **recoveries:** `params_refused`, `handler_failed`, `handler_panicked`,
@@ -72,8 +72,7 @@ requires a case for every kind of record and every error.
 
 It doesn't read anything back. What a reader makes of a file, a ring or a region
 was checked against a model when the cases were written, and is an
-implementation's to prove. No runtime does yet
-([runtime#159](https://github.com/ComlineProject/runtime/issues/159) is the first).
+implementation's to prove. The Rust runtime's writer and reader do, in their tests.
 
 The cases can't show that a ring is read correctly *while* another thread writes
 it. That takes a test of the implementation itself.

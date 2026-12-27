@@ -56,6 +56,10 @@ pub struct Header<'a> {
     pub runtime: &'a str,
 
     pub runtime_version: &'a str,
+
+    /// The program's name: its executable's, or what it says it is. `None` when
+    /// unknown.
+    pub program: Option<&'a str>,
 }
 
 impl<'a> Header<'a> {
@@ -72,8 +76,8 @@ impl<'a> Header<'a> {
         let clock_id = fields.array()?;
         let (ticks_per_second, started, started_unix) =
             (fields.u64()?, fields.u64()?, fields.u64()?);
-        let (name, version) = (fields.u16()?, fields.u16()?);
-        fields.take(4)?;
+        let (name, version, program) = (fields.u16()?, fields.u16()?, fields.u16()?);
+        fields.take(2)?;
 
         let header = Self {
             region: flags & 1 != 0,
@@ -92,6 +96,7 @@ impl<'a> Header<'a> {
             started_unix,
             runtime: fields.text(name)?,
             runtime_version: fields.text(version)?,
+            program: Some(fields.text(program)?).filter(|name| !name.is_empty()),
         };
         Some((header, rest))
     }

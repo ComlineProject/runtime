@@ -91,11 +91,12 @@ def written:
     + (if .connection == null then "ff" * 8 else .connection | u64 end) + $body;
 
 def header:
-  (.runtime.name + .runtime.version | text | padded) as $texts
+  (.program // "") as $program
+  | (.runtime.name + .runtime.version + $program | text | padded) as $texts
   | "434f545241434501" + (72 + ($texts | length / 2) | u32) + ((.region | bit(1)) + (.payloads | bit(2)) | u32) + (.process | u32)
     + (.clock | code(["none", "monotonic", "cpu", "simulated"]) - 1 | u8) + zeros(3) + .clock_id
     + (.ticks_per_second | u64) + (.started | u64) + (.started_unix | u64)
-    + (.runtime.name | length | u16) + (.runtime.version | length | u16) + zeros(4) + $texts;
+    + (.runtime.name | length | u16) + (.runtime.version | length | u16) + ($program | length | u16) + zeros(2) + $texts;
 
 def exact: (.expect // "exact") == "exact";
 def compare($bytes): select(.bytes != $bytes) | "\(.id): its bytes aren't what it writes: \($bytes)";

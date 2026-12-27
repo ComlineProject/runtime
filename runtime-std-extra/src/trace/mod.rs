@@ -18,8 +18,8 @@
 //! - **Only this user can open it.** It holds what calls carry only with
 //!   [`Builder::payloads`].
 //! - **It outlives a crash.** The file is removed when the `LiveTrace` is dropped,
-//!   and a process that was killed leaves its own. The newest few of those are kept
-//!   to be read, and the next process to open a trace removes the rest.
+//!   and a process that was killed leaves its own. The newest few of each program are
+//!   kept to be read, and the next process to open a trace removes the rest.
 //! - **A process that can't have one can still run.** `Option<O>` is an observer
 //!   when `O` is, so `LiveTrace::open().ok()` and
 //!   `trace.as_ref().map(LiveTrace::recording)` do.
@@ -70,6 +70,7 @@ impl LiveTrace {
             directory: None,
             everything: false,
             cpu_clock: false,
+            program: None,
         }
     }
 }
@@ -98,6 +99,7 @@ pub struct Builder<const PAYLOADS: bool = false> {
     directory: Option<PathBuf>,
     everything: bool,
     cpu_clock: bool,
+    program: Option<String>,
 }
 
 impl<const PAYLOADS: bool> Builder<PAYLOADS> {
@@ -119,6 +121,17 @@ impl<const PAYLOADS: bool> Builder<PAYLOADS> {
         }
     }
 
+    /// What tools call this program: its executable's file name unless set.
+    ///
+    /// For when that name says little, as `server` does, or when one executable runs
+    /// many programs. The traces that killed processes leave are kept by it, too.
+    pub fn program(self, name: impl Into<String>) -> Self {
+        Self {
+            program: Some(name.into()),
+            ..self
+        }
+    }
+
     /// Keep every observation, not only calls and failures.
     pub fn everything(self) -> Self {
         Self {
@@ -135,6 +148,7 @@ impl<const PAYLOADS: bool> Builder<PAYLOADS> {
             directory: self.directory,
             everything: true,
             cpu_clock: self.cpu_clock,
+            program: self.program,
         }
     }
 
@@ -164,6 +178,7 @@ impl<const PAYLOADS: bool> Builder<PAYLOADS> {
             true => Clock::cpu()?,
             false => Clock::choose(),
         };
+        let program = self.program.or_else(executable);
         let since_1970 = SystemTime::now().duration_since(UNIX_EPOCH);
         let header = Header {
             region: true,
@@ -176,6 +191,7 @@ impl<const PAYLOADS: bool> Builder<PAYLOADS> {
             started_unix: since_1970.map_or(0, |since| since.as_nanos() as u64),
             runtime: "comline-rust",
             runtime_version: env!("CARGO_PKG_VERSION"),
+            program: program.as_deref(),
         };
         let unfit = || io::Error::new(io::ErrorKind::InvalidInput, "no region has such a layout");
         let words = self.layout.words(&header).ok_or_else(unfit)?;
@@ -221,4 +237,13 @@ pub fn default_directory() -> io::Result<PathBuf> {
             "this process's user has no runtime directory (XDG_RUNTIME_DIR isn't set)",
         )),
     }
+}
+
+/// The file name of what this process runs.
+fn executable() -> Option<String> {
+    let path = std::env::current_exe().ok()?;
+    let name = path.file_name()?.to_string_lossy();
+    // What the system adds once the program was built again.
+    let name = name.strip_suffix(" (deleted)").unwrap_or(&name);
+    Some(name.into())
 }

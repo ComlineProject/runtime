@@ -65,16 +65,27 @@ pub struct Header<'a> {
     pub runtime: &'a str,
 
     pub runtime_version: &'a str,
+
+    /// The program's name, to tell it from others: `None` when unknown, which an
+    /// empty one reads as.
+    pub program: Option<&'a str>,
 }
 
 impl Header<'_> {
     /// How many bytes [`write`](Self::write) writes.
     pub fn encoded_len(&self) -> usize {
-        FIXED + padded(text(self.runtime).len() + text(self.runtime_version).len())
+        let texts = self.texts();
+        FIXED + padded(texts.iter().map(|text| text.len()).sum())
+    }
+
+    /// What follows the fixed part, in this order.
+    fn texts(&self) -> [&str; 3] {
+        let program = self.program.unwrap_or_default();
+        [self.runtime, self.runtime_version, program].map(text)
     }
 
     pub fn write<S: Words>(&self, out: &mut S) {
-        let (name, version) = (text(self.runtime), text(self.runtime_version));
+        let texts = self.texts();
         let flags = u32::from(self.region) | u32::from(self.payloads) << 1;
 
         let mut out = Packer::new(out);
@@ -87,11 +98,13 @@ impl Header<'_> {
         out.bytes(&self.ticks_per_second.to_le_bytes());
         out.bytes(&self.started.to_le_bytes());
         out.bytes(&self.started_unix.to_le_bytes());
-        out.bytes(&(name.len() as u16).to_le_bytes());
-        out.bytes(&(version.len() as u16).to_le_bytes());
-        out.bytes(&[0; 4]);
-        out.bytes(name.as_bytes());
-        out.bytes(version.as_bytes());
+        for text in texts {
+            out.bytes(&(text.len() as u16).to_le_bytes());
+        }
+        out.bytes(&[0; 2]);
+        for text in texts {
+            out.bytes(text.as_bytes());
+        }
         out.finish();
     }
 }

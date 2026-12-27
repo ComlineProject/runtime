@@ -448,6 +448,7 @@ fn header(value: &Value) -> Header<'_> {
         started_unix: number(&value["started_unix"]),
         runtime: text(&value["runtime"]["name"]),
         runtime_version: text(&value["runtime"]["version"]),
+        program: value["program"].as_str(),
     }
 }
 

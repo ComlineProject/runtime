@@ -1,7 +1,7 @@
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io;
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, FileExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -10,8 +10,13 @@ use rustix::fs::{fallocate, linkat, AtFlags, FallocateFlags, Mode, OFlags, CWD};
 /// What a trace's file name ends with, after the process's id.
 const EXTENSION: &str = "ctrace";
 
-/// How many traces of processes that are gone are kept, the newest ones.
-const KEPT: usize = 3;
+/// How many traces of processes that are gone are kept for each program, the newest
+/// ones.
+const KEPT_OF_EACH: usize = 3;
+
+/// How many of them are kept in all. A test's executable has another name each time
+/// it's built.
+const KEPT: usize = 16;
 
 /// How many traces one process can have at once, and names it tries for one.
 const NAMES: u32 = 64;
@@ -97,7 +102,8 @@ impl Drop for Published {
     }
 }
 
-/// Remove what processes that are gone left behind, but for the newest.
+/// Remove what processes that are gone left behind, but for the newest of each
+/// program.
 fn remove_old(directory: &Path) -> io::Result<()> {
     let mut old: Vec<(SystemTime, PathBuf, File)> = Vec::new();
     for entry in fs::read_dir(directory)? {
@@ -114,10 +120,38 @@ fn remove_old(directory: &Path) -> io::Result<()> {
     }
 
     old.sort_by_key(|(made, ..)| std::cmp::Reverse(*made));
-    for (_, path, _locked) in old.into_iter().skip(KEPT) {
-        fs::remove_file(path)?;
+    let mut kept = Vec::new();
+    for (_, path, file) in old {
+        let program = program(&file);
+        let of_it = kept.iter().filter(|&other| *other == program).count();
+        if kept.len() < KEPT && of_it < KEPT_OF_EACH {
+            kept.push(program);
+        } else {
+            fs::remove_file(path)?;
+        }
     }
     Ok(())
+}
+
+/// The bytes of the program's name in the trace `file` holds, none when it doesn't
+/// say.
+///
+/// Only to tell programs apart: a file that isn't a trace may give anything.
+fn program(file: &File) -> Vec<u8> {
+    let read = || {
+        // The lengths of the runtime's name, its version and the program's name. The
+        // texts themselves come 8 bytes after these.
+        const LENGTHS: u64 = 64;
+        let mut lengths = [0; 6];
+        file.read_exact_at(&mut lengths, LENGTHS)?;
+        let length = |at: usize| u16::from_le_bytes([lengths[at], lengths[at + 1]]);
+
+        let mut name = vec![0; length(4).into()];
+        let before = u64::from(length(0)) + u64::from(length(2));
+        file.read_exact_at(&mut name, LENGTHS + 8 + before)?;
+        io::Result::Ok(name)
+    };
+    read().unwrap_or_default()
 }
 
 /// The trace at `path`, locked, and when it was made, if its process is gone.

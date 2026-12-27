@@ -132,6 +132,7 @@ fn region() -> Region<Memory> {
         started_unix: 0,
         runtime: "",
         runtime_version: "",
+        program: None,
     };
     let layout = Layout {
         ring_size: 4096,

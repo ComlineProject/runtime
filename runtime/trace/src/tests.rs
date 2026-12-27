@@ -323,6 +323,7 @@ fn header(header: &Header<'_>) -> Value {
         "started": header.started.to_string(),
         "started_unix": header.started_unix.to_string(),
         "runtime": { "name": header.runtime, "version": header.runtime_version },
+        "program": header.program,
     })
 }
 
