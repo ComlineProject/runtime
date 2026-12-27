@@ -1,5 +1,83 @@
 {
   "benches": {
+    "async/handle-call/counter": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 4336
+          },
+          "i586-linux": {
+            "value": 5146
+          }
+        },
+        "value": 4064
+      }
+    },
+    "async/handle-call/none": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 4242
+          },
+          "i586-linux": {
+            "value": 5063
+          }
+        },
+        "value": 4003
+      }
+    },
+    "async/serve-notify/counter": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 6026
+          },
+          "i586-linux": {
+            "value": 7364
+          }
+        },
+        "value": 5565
+      }
+    },
+    "async/serve-notify/none": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 5775
+          },
+          "i586-linux": {
+            "value": 7160
+          }
+        },
+        "value": 5390
+      }
+    },
+    "async/serve-reply/counter": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 3667
+          },
+          "i586-linux": {
+            "value": 4475
+          }
+        },
+        "value": 3378
+      }
+    },
+    "async/serve-reply/none": {
+      "instructions": {
+        "targets": {
+          "aarch64-linux": {
+            "value": 3499
+          },
+          "i586-linux": {
+            "value": 4326
+          }
+        },
+        "value": 3263
+      }
+    },
     "connection/step": {
       "instructions": {
         "targets": {
@@ -2380,8 +2458,8 @@
       }
     }
   },
-  "commit": "5d156df5426e3f9db248d45b7ab7a0441ea0bbd5",
+  "commit": "974dece77aa37c388601fcdb42e7895a48026f68",
   "format": 2,
-  "run": "https://github.com/ComlineProject/runtime/actions/runs/52112456501",
+  "run": "https://github.com/ComlineProject/runtime/actions/runs/52115035049",
   "toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)"
 }
