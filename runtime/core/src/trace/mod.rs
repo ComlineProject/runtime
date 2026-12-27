@@ -23,13 +23,17 @@
 //! cases in the specification (`trace/`) hold this to it.
 
 mod codes;
+#[cfg(feature = "std")]
+mod environment;
 mod header;
-#[cfg(all(
-    feature = "live-trace",
-    target_os = "linux",
-    target_has_atomic = "64"
-))]
+#[cfg(all(feature = "live-trace", target_os = "linux", target_has_atomic = "64"))]
 pub mod live;
+#[cfg(all(
+    feature = "std",
+    not(all(feature = "live-trace", target_os = "linux", target_has_atomic = "64"))
+))]
+#[path = "no_live.rs"]
+pub(crate) mod process;
 mod record;
 #[cfg(target_has_atomic = "64")]
 mod recorder;
@@ -40,11 +44,9 @@ mod ring;
 mod words;
 
 pub use header::{Clock, Header};
-#[cfg(all(
-    feature = "live-trace",
-    target_os = "linux",
-    target_has_atomic = "64"
-))]
+#[cfg(all(feature = "live-trace", target_os = "linux", target_has_atomic = "64"))]
+pub(crate) use live::process;
+#[cfg(all(feature = "live-trace", target_os = "linux", target_has_atomic = "64"))]
 pub use live::LiveTrace;
 pub use record::{Address, Link, Opened, Record};
 #[cfg(all(feature = "std", target_has_atomic = "64"))]

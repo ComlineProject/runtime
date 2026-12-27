@@ -22,15 +22,15 @@ use crate::contract::{
     Call, Call1Envelope, ConnectionId, Envelope, Outcome, RuntimeError, WireFormat,
 };
 use crate::handshake::{self, Facts, Handshake, Handshake1};
-use crate::observe::{self, Direction, Observation, Observer};
+use crate::observe::{self, DefaultObserver, Direction, Observation, Observer};
 use crate::transport::{TimeLimit, Transport};
 
 /// A calling endpoint bound to one transport. Generic over the [`Envelope`];
 /// defaults to the `comline.call` envelope.
 ///
-/// An [`Observer`] watches it when one is set, before its handshake
-/// ([`builder`](Self::builder)).
-pub struct Client<T, W, F = Call1Envelope, O = ()> {
+/// An [`Observer`] watches it, set before its handshake
+/// ([`builder`](Self::builder)), or else the [`DefaultObserver`].
+pub struct Client<T, W, F = Call1Envelope, O = DefaultObserver> {
     transport: T,
     format: W,
     envelope: F,
@@ -69,7 +69,7 @@ impl<T: Transport, W: WireFormat, F: Envelope> Client<T, W, F> {
             transport,
             format,
             envelope,
-            observer: (),
+            observer: DefaultObserver::default(),
         }
     }
 
@@ -112,7 +112,7 @@ impl<T: Transport, W: WireFormat, F: Envelope> Client<T, W, F> {
 ///     .observer(Counter::default())
 ///     .connect(&mut Handshake1, IR_HASH)?;
 /// ```
-pub struct ClientBuilder<T, W, F = Call1Envelope, O = ()> {
+pub struct ClientBuilder<T, W, F = Call1Envelope, O = DefaultObserver> {
     transport: T,
     format: W,
     envelope: F,

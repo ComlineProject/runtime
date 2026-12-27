@@ -12,7 +12,7 @@ use crate::contract::{
     Call, Call2Envelope, ConnectionEnvelope, ConnectionId, ProtocolNumber, RuntimeError,
     TransportOp, WireFormat,
 };
-use crate::observe::{self, Observation, Observer};
+use crate::observe::{self, DefaultObserver, Observation, Observer};
 
 use super::driver::{lock, Command, Shared};
 use super::peer::{AsyncPeer, OwnedOutcome};
@@ -24,7 +24,7 @@ use super::peer::{AsyncPeer, OwnedOutcome};
 /// sends what's queued and ends. [`downgrade`](Self::downgrade) gives one
 /// that doesn't. What a handler is given is one too, whose calls count as
 /// nested, and which doesn't keep the connection alive, nor do its clones.
-pub struct AsyncHandle<W, F = Call2Envelope, O = ()> {
+pub struct AsyncHandle<W, F = Call2Envelope, O = DefaultObserver> {
     pub(super) shared: Arc<Shared<W, F, O>>,
     pub(super) from_handler: bool,
     /// Counted in `Shared::handles`: keeps the connection alive.
@@ -341,7 +341,7 @@ impl<W, F, O: Observer> Drop for Waiting<W, F, O> {
 ///
 /// Like tokio's `WeakSender`, but it calls directly: an upgraded handle
 /// would, once dropped, end a connection no other handle keeps alive.
-pub struct WeakHandle<W, F = Call2Envelope, O = ()>(pub(super) AsyncHandle<W, F, O>);
+pub struct WeakHandle<W, F = Call2Envelope, O = DefaultObserver>(pub(super) AsyncHandle<W, F, O>);
 
 impl<W, F, O> Clone for WeakHandle<W, F, O> {
     fn clone(&self) -> Self {

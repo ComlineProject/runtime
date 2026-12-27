@@ -18,7 +18,7 @@ use comline_runtime::contract::{
     Reply, RuntimeError, WireFormat,
 };
 use comline_runtime::format::Packed;
-use comline_runtime::observe::Observer;
+use comline_runtime::observe::{DefaultObserver, Observer};
 use comline_runtime::serve::Server;
 use comline_runtime::transport::Transport;
 
@@ -79,9 +79,9 @@ pub fn record_call() -> Call {
     Call::new(CONNECTION_CALL.0, CONNECTION_CALL.1)
 }
 
-pub type ScriptedClient<O = ()> = Client<Scripted, Packed, Call1Envelope, O>;
-pub type ScriptedServer<O = ()> = Server<Record, Packed, Call1Envelope, O>;
-pub type ScriptedConnection<O = ()> = Connection<Scripted, Packed, Call2Envelope, O>;
+pub type ScriptedClient<O = DefaultObserver> = Client<Scripted, Packed, Call1Envelope, O>;
+pub type ScriptedServer<O = DefaultObserver> = Server<Record, Packed, Call1Envelope, O>;
+pub type ScriptedConnection<O = DefaultObserver> = Connection<Scripted, Packed, Call2Envelope, O>;
 
 /// A client about to call, and the params: the reply is there already.
 pub fn client<O: Observer + Default>() -> (ScriptedClient<O>, Reading) {

@@ -14,7 +14,8 @@
 //! measures (`State`, `comline.packed@1`). In one binary with it, the compiler
 //! stops inlining what both call, and `runtime.rs`'s benchmarks grow with
 //! nothing in the runtime changed. The same calls with an observer are in
-//! `observers.rs` for the same reason.
+//! `observers.rs` for the same reason. These name none, so they also hold the
+//! default to costing nothing in a release build.
 
 use std::hint::black_box;
 

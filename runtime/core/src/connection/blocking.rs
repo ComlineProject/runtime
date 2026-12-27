@@ -10,7 +10,7 @@ use crate::contract::{
 };
 use crate::handshake::v2::Negotiated;
 use crate::handshake::{Handshake, Handshake1};
-use crate::observe::{self, Direction, Observation, Observer, Recovery};
+use crate::observe::{self, DefaultObserver, Direction, Observation, Observer, Recovery};
 use crate::panics;
 use crate::transport::{TimeLimit, Transport};
 
@@ -56,10 +56,9 @@ pub const DEFAULT_MAX_NESTED: usize = 32;
 /// sets another limit) a request is answered with a fault and its handler
 /// doesn't run, so the peer doesn't decide how much stack is used.
 ///
-/// An [`Observer`] watches it when one is set, before its handshake
-/// ([`builder`](Self::builder)); the default, `()`, observes nothing and
-/// costs nothing.
-pub struct Connection<T, W, F = Call2Envelope, O = ()> {
+/// An [`Observer`] watches it, set before its handshake
+/// ([`builder`](Self::builder)), or else the [`DefaultObserver`].
+pub struct Connection<T, W, F = Call2Envelope, O = DefaultObserver> {
     link: Link<T, W, F, O>,
     providers: Providers<T, W, F, O>,
     /// What the connection's handshake agreed, when it negotiated protocol by
@@ -161,7 +160,7 @@ where
 /// What a handler on a [`Connection`] is given: the connection it was called
 /// on, to call the peer back or reach its [`Extensions`]. While a call made
 /// through it waits, the peer's requests keep being served.
-pub struct Handle<'a, T, W, F, O = ()> {
+pub struct Handle<'a, T, W, F, O = DefaultObserver> {
     link: &'a mut Link<T, W, F, O>,
     providers: &'a Providers<T, W, F, O>,
     /// How many requests are being handled, this handler's included. Passed

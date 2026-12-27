@@ -5,7 +5,7 @@ use crate::connection::state::State;
 use crate::contract::{Call2Envelope, ConnectionEnvelope, ConnectionId, RuntimeError, WireFormat};
 use crate::handshake::v2::Negotiated;
 use crate::handshake::{self, Facts, Handshake};
-use crate::observe::Observer;
+use crate::observe::{DefaultObserver, Observer};
 use crate::transport::Transport;
 
 use super::{Connection, Link, Providers, DEFAULT_MAX_NESTED};
@@ -21,7 +21,7 @@ use super::{Connection, Link, Providers, DEFAULT_MAX_NESTED};
 ///
 /// The handshake's deadline and the frame limit are the transport's
 /// ([`Transport::handshake_timeout`], [`Transport::max_frame`]).
-pub struct ConnectionBuilder<T, W, F = Call2Envelope, O = ()> {
+pub struct ConnectionBuilder<T, W, F = Call2Envelope, O = DefaultObserver> {
     transport: T,
     format: W,
     envelope: F,
@@ -37,7 +37,7 @@ impl<T: Transport, W: WireFormat, F: ConnectionEnvelope> Connection<T, W, F> {
             transport,
             format,
             envelope,
-            observer: (),
+            observer: DefaultObserver::default(),
             max_nested: DEFAULT_MAX_NESTED,
         }
     }

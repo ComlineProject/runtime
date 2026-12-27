@@ -8,7 +8,7 @@ use crate::connection::extensions::next_connection_id;
 use crate::contract::{Call2Envelope, ConnectionEnvelope, RuntimeError, WireFormat};
 use crate::handshake::v2::Negotiated;
 use crate::handshake::{self, AsyncHandshake, Facts, WatchedAsync};
-use crate::observe::Observer;
+use crate::observe::{DefaultObserver, Observer};
 use crate::transport::AsyncTransport;
 
 use super::{AsyncConnection, Backlog, BoxFuture, ConnectionOptions, Timer};
@@ -32,7 +32,7 @@ use super::{AsyncConnection, Backlog, BoxFuture, ConnectionOptions, Timer};
 /// timer and the limits carry over to the connection.
 /// [`options`](Self::options) sets everything at once, from a
 /// [`ConnectionOptions`].
-pub struct AsyncConnectionBuilder<T, W, F = Call2Envelope, O = ()> {
+pub struct AsyncConnectionBuilder<T, W, F = Call2Envelope, O = DefaultObserver> {
     transport: T,
     format: W,
     envelope: F,
@@ -53,7 +53,7 @@ where
             transport,
             format,
             envelope,
-            observer: (),
+            observer: DefaultObserver::default(),
             options: ConnectionOptions::new(),
         }
     }

@@ -4,11 +4,18 @@
 //! frames sent and received, calls made and answered, requests served, and
 //! the failures the drivers otherwise recover from silently. It can't change
 //! what happens. It's a generic parameter on [`Connection`], [`Server`] and
-//! [`Client`], and on [`AsyncConnection`], `()` by default, which observes
-//! nothing: every hook sits behind [`Observer::EVENTS`], so a driver without an
-//! observer compiles to what it did without hooks. [`Connection::builder`],
+//! [`Client`], and on [`AsyncConnection`]. [`Connection::builder`],
 //! [`Client::builder`], [`Server::observed`] and [`AsyncConnection::builder`]
 //! set one, before the handshake, which is observed too.
+//!
+//! **Without one, debug builds have [`DefaultObserver`]:** it prints the failures that
+//! nothing else tells the program of, and records what the connection does if the
+//! environment asks for it. A release build does that only on a connection that's given
+//! `FromEnv`.
+//!
+//! **An observer that switches them off costs nothing.** Every hook sits behind
+//! [`Observer::EVENTS`], so with `()`, and by default in a release build, a driver
+//! compiles to what it did without hooks.
 //!
 //! **No clock.** The runtime never reads the time for an observer.
 //! Observations arrive in the order things happen, and the observer
@@ -50,12 +57,24 @@
 //! [`Client::builder`]: crate::client::Client::builder
 //! [`Server::observed`]: crate::serve::Server::observed
 
+use core::fmt;
+
 use crate::contract::{ConnectionId, OutcomeKind, ProtocolNumber, Reply, RuntimeError};
 #[cfg(feature = "alloc")]
 use crate::handshake::{
     per_protocol::{Negotiated, PackageFacts},
     Facts,
 };
+
+mod by_default;
+#[cfg(feature = "std")]
+mod from_env;
+
+pub use by_default::DefaultObserver;
+#[cfg(feature = "std")]
+pub(crate) use from_env::say;
+#[cfg(feature = "std")]
+pub use from_env::FromEnv;
 
 /// What watches a connection. See the [module docs](self).
 pub trait Observer {
@@ -71,7 +90,7 @@ pub trait Observer {
     fn observe(&mut self, connection: ConnectionId, observation: &Observation<'_>);
 }
 
-/// Observes nothing, and costs nothing: the default.
+/// Observes nothing, and costs nothing.
 impl Observer for () {
     const EVENTS: bool = false;
 
@@ -99,6 +118,42 @@ impl<O: Observer> Observer for Option<O> {
         if let Some(observer) = self {
             observer.observe(connection, observation);
         }
+    }
+}
+
+/// Two observers of one connection, such as one that counts and one that records. The
+/// first hears of everything first, and frames' bytes only reach one that has
+/// [`PAYLOAD`](Observer::PAYLOAD). For more, one of the two can be a pair itself.
+impl<A: Observer, B: Observer> Observer for (A, B) {
+    const EVENTS: bool = A::EVENTS || B::EVENTS;
+    const PAYLOAD: bool = A::PAYLOAD || B::PAYLOAD;
+
+    #[inline(always)]
+    fn observe(&mut self, connection: ConnectionId, observation: &Observation<'_>) {
+        pass(&mut self.0, connection, observation);
+        pass(&mut self.1, connection, observation);
+    }
+}
+
+/// Hand `observation` to `observer` as if it were the only one: only if it observes,
+/// and without the bytes it doesn't ask for.
+#[inline(always)]
+fn pass<O: Observer>(observer: &mut O, connection: ConnectionId, observation: &Observation<'_>) {
+    match *observation {
+        _ if !O::EVENTS => {}
+        Observation::Frame {
+            direction,
+            len,
+            bytes: Some(_),
+        } if !O::PAYLOAD => {
+            let frame = Observation::Frame {
+                direction,
+                len,
+                bytes: None,
+            };
+            observer.observe(connection, &frame);
+        }
+        _ => observer.observe(connection, observation),
     }
 }
 
@@ -292,6 +347,24 @@ pub enum Recovery {
     /// ([`AsyncConnection::set_max_unanswered`](crate::connection::AsyncConnection::set_max_unanswered)):
     /// its handler didn't run. The caller hears a fault.
     TooManyUnanswered,
+}
+
+/// What went wrong, of a request that whoever shows this has named: `its handler
+/// panicked`.
+impl fmt::Display for Recovery {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Recovery::ParamsRefused(error) => write!(f, "its arguments were refused: {error}"),
+            Recovery::HandlerFailed(error) => write!(f, "its handler failed: {error}"),
+            Recovery::HandlerPanicked => f.write_str("its handler panicked"),
+            Recovery::UnknownCall => f.write_str("nothing here provides that call"),
+            Recovery::ReplyTooLarge { len } => {
+                write!(f, "its reply was over the limit, with {len} bytes")
+            }
+            Recovery::NestedTooDeep => f.write_str("too many requests were inside one another"),
+            Recovery::TooManyUnanswered => f.write_str("too many requests were unanswered"),
+        }
+    }
 }
 
 /// Counts what happens on the connections it observes: bytes and frames
