@@ -83,6 +83,13 @@ that pass. A witness that disagrees with the encoder is a fault in the
 specification's vectors, fixed there, unless the encoder is what's wrong.
 `tests/properties.rs` checks `encoded_len` against `encode` over random values.
 
+## Traces
+
+`comline.trace@1` isn't part of the wire, so it's in no feature and no claim. Its
+cases are in `spec/trace/`, and [`tests/trace.rs`](tests/trace.rs) holds
+`comline_runtime::trace` to those a writer answers for: `records`, `headers` and
+`writes`.
+
 ## Support, and its proof
 
 Rust's claims are in [`support/rust.json`](support/rust.json), held to the

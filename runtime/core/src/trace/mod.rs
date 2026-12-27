@@ -1,0 +1,28 @@
+//! Writing `comline.trace@1`: what a connection did, as records a tool reads
+//! afterwards from a file, or while the process runs from memory it shares.
+//!
+//! - A [`Record`] is one thing that happened. Most are an
+//!   [`Observation`](crate::observe::Observation), written as it is; a host adds
+//!   the others, such as a clock's reading or what a connection runs over.
+//! - A [`Header`] starts a file, or a region of shared memory.
+//! - A [`Ring`] keeps the latest records in memory it's given, which another
+//!   process can read as they're written.
+//!
+//! Nothing here allocates, formats text, reads a clock or calls the system.
+//! Records are whole words, written to any [`Words`]: a ring, or a `Vec<u8>`.
+//!
+//! The format is specified in the docs (`proposals/comline.trace@1.md`), and its
+//! cases in the specification (`trace/`) hold this to it.
+
+mod codes;
+mod header;
+mod record;
+#[cfg(target_has_atomic = "64")]
+mod ring;
+mod words;
+
+pub use header::{Clock, Header};
+pub use record::{Address, Link, Opened, Record};
+#[cfg(target_has_atomic = "64")]
+pub use ring::{Positions, Ring};
+pub use words::Words;
