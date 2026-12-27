@@ -68,9 +68,10 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test --locked -p comline-runtime-conformance --no-default-features --features std --lib
 
-  # `comline-runtime` without `std`: the `alloc` tier, and `alloc` plus the
-  # JSON-RPC envelope, built for wasm32 (no `std` there to lean on) and tested
-  # on the host. In the wasm image, which has the wasm32 target.
+  # `comline-runtime` without `std`: with no features, which is only built, the
+  # `alloc` tier, and `alloc` plus the JSON-RPC envelope, built for wasm32 (no
+  # `std` there to lean on) and tested on the host. In the wasm image, which has
+  # the wasm32 target.
   wasm32_core:
     name: wasm32 core
     runs-on: ubuntu-24.04
@@ -85,6 +86,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --verbose -p comline-runtime --no-default-features --target wasm32-unknown-unknown
       - run: cargo build --verbose -p comline-runtime --no-default-features --features alloc,jsonrpc --target wasm32-unknown-unknown
       - run: cargo test --verbose -p comline-runtime --no-default-features --features alloc,jsonrpc
       - run: cargo build --verbose -p comline-runtime --no-default-features --features alloc --target wasm32-unknown-unknown

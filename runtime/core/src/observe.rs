@@ -51,8 +51,11 @@
 //! [`Server::observed`]: crate::serve::Server::observed
 
 use crate::contract::{ConnectionId, OutcomeKind, ProtocolNumber, Reply, RuntimeError};
-use crate::handshake::per_protocol::{Negotiated, PackageFacts};
-use crate::handshake::Facts;
+#[cfg(feature = "alloc")]
+use crate::handshake::{
+    per_protocol::{Negotiated, PackageFacts},
+    Facts,
+};
 
 /// What watches a connection. See the [module docs](self).
 pub trait Observer {
@@ -116,13 +119,14 @@ pub enum Observation<'a> {
     /// `local` what this side brings to it. Its frames follow as
     /// [`Frame`](Self::Frame)s, then [`HandshakeDone`](Self::HandshakeDone) or
     /// [`HandshakeFailed`](Self::HandshakeFailed). A connection opened without
-    /// one has none of these.
+    /// one has none of these. Needs `alloc`, as handshakes do.
     ///
     /// `package` is this side's package, from a handshake that knows it
     /// ([`Handshake::package`](crate::handshake::Handshake::package)); `None`
     /// from any other. It's what finds the schema: `local`'s IR hash can only
     /// check it's the right one, since generated code passes a digest of all
     /// the package's schemas.
+    #[cfg(feature = "alloc")]
     HandshakeStarted {
         name: &'a str,
         local: &'a Facts<'a>,
@@ -131,7 +135,9 @@ pub enum Observation<'a> {
 
     /// The handshake succeeded. `agreed` is what came of each protocol, its
     /// number and why it was refused if it was, from a handshake that
-    /// negotiates protocol by protocol; `None` from any other.
+    /// negotiates protocol by protocol; `None` from any other. Needs `alloc`,
+    /// as handshakes do.
+    #[cfg(feature = "alloc")]
     HandshakeDone { agreed: Option<&'a Negotiated> },
 
     /// The handshake failed: either side refused, the transport failed, or its
@@ -345,11 +351,9 @@ impl Observer for Counter {
             | Observation::CutOff { .. } => self.refused += 1,
             Observation::TransportFailed { .. } => self.transport_failures += 1,
             Observation::HandshakeFailed { .. } => self.handshakes_failed += 1,
-            Observation::HandshakeStarted { .. }
-            | Observation::HandshakeDone { .. }
-            | Observation::Closed
-            | Observation::Encoding
-            | Observation::Handled { .. } => {}
+            #[cfg(feature = "alloc")]
+            Observation::HandshakeStarted { .. } | Observation::HandshakeDone { .. } => {}
+            Observation::Closed | Observation::Encoding | Observation::Handled { .. } => {}
         }
     }
 }
