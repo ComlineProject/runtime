@@ -12,6 +12,18 @@
 //! # Ok::<(), std::io::Error>(())
 //! ```
 //!
+//! Or only when whoever starts the program asks for it, with [an environment
+//! variable](LiveTrace::from_env):
+//!
+//! ```no_run
+//! use comline_runtime_extra_std::trace::LiveTrace;
+//!
+//! let trace = LiveTrace::from_env()?;
+//! // `None` observes nothing, and costs next to nothing.
+//! let observer = trace.as_ref().map(LiveTrace::recording);
+//! # Ok::<(), std::io::Error>(())
+//! ```
+//!
 //! What this process does for it is write to memory. Reading, naming and adding
 //! up is the other process's.
 //!
@@ -27,6 +39,7 @@
 //! Linux only, for now.
 
 mod clock;
+mod environment;
 mod file;
 mod memory;
 
@@ -37,6 +50,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use comline_runtime::trace::{Header, Layout, Recorder, Recorders, Region};
 
 use clock::Clock;
+use environment::Asked;
 use file::Published;
 pub use memory::Memory;
 
@@ -62,6 +76,21 @@ impl LiveTrace {
     /// One that keeps calls and failures, in the user's runtime directory.
     pub fn open() -> io::Result<Self> {
         Self::builder().open()
+    }
+
+    /// One when the environment asks for it, so that a program can be followed
+    /// without a new build. `COMLINE_TRACE` says:
+    ///
+    /// - nothing, when it isn't set, is empty or is `0`: `None`;
+    /// - `1`: as [`open`](Self::open);
+    /// - an absolute path: in that directory, which should be on a filesystem in
+    ///   memory ([`Builder::directory`]).
+    ///
+    /// Anything else is an error. It never makes a trace hold what calls carry, and
+    /// says nothing in a program that has more rights than whoever starts it, such
+    /// as a setuid one.
+    pub fn from_env() -> io::Result<Option<Self>> {
+        Self::builder().open_from_env()
     }
 
     pub fn builder() -> Builder {
@@ -125,6 +154,8 @@ impl<const PAYLOADS: bool> Builder<PAYLOADS> {
     ///
     /// For when that name says little, as `server` does, or when one executable runs
     /// many programs. The traces that killed processes leave are kept by it, too.
+    ///
+    /// `COMLINE_TRACE_NAME` in the environment comes before it.
     pub fn program(self, name: impl Into<String>) -> Self {
         Self {
             program: Some(name.into()),
@@ -165,6 +196,15 @@ impl<const PAYLOADS: bool> Builder<PAYLOADS> {
         }
     }
 
+    /// As the environment asks, `None` when it doesn't ask for a trace.
+    fn asked(self) -> io::Result<Option<Self>> {
+        Ok(match environment::asked()? {
+            Asked::Nothing => None,
+            Asked::Recording => Some(self),
+            Asked::RecordingIn(directory) => Some(self.directory(directory)),
+        })
+    }
+
     fn make<const KEPT: bool>(
         self,
         recorder: impl Fn(Recorder<Memory, fn() -> u64>) -> Shared<KEPT>,
@@ -178,7 +218,7 @@ impl<const PAYLOADS: bool> Builder<PAYLOADS> {
             true => Clock::cpu()?,
             false => Clock::choose(),
         };
-        let program = self.program.or_else(executable);
+        let program = environment::program().or(self.program).or_else(executable);
         let since_1970 = SystemTime::now().duration_since(UNIX_EPOCH);
         let header = Header {
             region: true,
@@ -218,11 +258,23 @@ impl Builder {
             false => recorder,
         })
     }
+
+    /// One when the environment asks for it ([`LiveTrace::from_env`]), with these
+    /// settings. A directory it names comes before the one set here.
+    pub fn open_from_env(self) -> io::Result<Option<LiveTrace>> {
+        self.asked()?.map(Self::open).transpose()
+    }
 }
 
 impl Builder<true> {
     pub fn open(self) -> io::Result<LiveTrace<true>> {
         self.make(Recorder::payloads)
+    }
+
+    /// One when the environment asks for it ([`LiveTrace::from_env`]), with these
+    /// settings. It holds what calls carry because the program says so.
+    pub fn open_from_env(self) -> io::Result<Option<LiveTrace<true>>> {
+        self.asked()?.map(Self::open).transpose()
     }
 }
 

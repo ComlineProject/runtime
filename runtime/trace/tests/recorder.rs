@@ -73,6 +73,8 @@ fn a_recorder_is_followed_while_it_writes() {
     let region = Region::new(&memory[..]).unwrap();
     let done = AtomicBool::new(false);
 
+    // Before anything is written: what's gone when a follower starts isn't lost to it.
+    let mut followers = region.follow();
     let (mut read, mut lost) = (0, 0);
     thread::scope(|scope| {
         let writers: Vec<_> = (0..)
@@ -96,7 +98,6 @@ fn a_recorder_is_followed_while_it_writes() {
             done.store(true, Ordering::Release);
         });
 
-        let mut followers = region.follow();
         let mut next = [0; 2];
         loop {
             let last = done.load(Ordering::Acquire);
