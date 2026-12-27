@@ -128,7 +128,9 @@ impl Record<'_> {
         self.parts().write(time, connection, out);
     }
 
-    #[inline]
+    /// Always inlined, with what it calls for the short records: a driver knows
+    /// which observation it makes, so all that's left there is that one's words.
+    #[inline(always)]
     pub(super) fn parts(&self) -> Parts<'_> {
         match *self {
             Record::Clock { unix } => Parts::new(0x01).word(unix.unwrap_or(0)),
@@ -216,7 +218,7 @@ impl Address {
     const LEN: usize = 18;
 }
 
-#[inline]
+#[inline(always)]
 fn observed<'a>(observation: &'a Observation<'a>) -> Parts<'a> {
     match *observation {
         Observation::HandshakeStarted {
@@ -340,7 +342,7 @@ enum Tail<'a> {
 }
 
 impl<'a> Parts<'a> {
-    #[inline]
+    #[inline(always)]
     fn new(kind: u8) -> Self {
         Self {
             kind,
@@ -352,17 +354,17 @@ impl<'a> Parts<'a> {
         }
     }
 
-    #[inline]
+    #[inline(always)]
     fn detail(self, detail: u8) -> Self {
         Self { detail, ..self }
     }
 
-    #[inline]
+    #[inline(always)]
     fn code(self, code: u16) -> Self {
         Self { code, ..self }
     }
 
-    #[inline]
+    #[inline(always)]
     fn word(mut self, word: u64) -> Self {
         self.fields[self.count] = word;
         self.count += 1;
@@ -370,12 +372,12 @@ impl<'a> Parts<'a> {
     }
 
     /// Two 4-byte fields.
-    #[inline]
+    #[inline(always)]
     fn halves(self, first: u32, second: u32) -> Self {
         self.word(u64::from(first) | u64::from(second) << 32)
     }
 
-    #[inline]
+    #[inline(always)]
     fn tail(self, tail: Tail<'a>) -> Self {
         Self { tail, ..self }
     }
@@ -385,24 +387,71 @@ impl<'a> Parts<'a> {
         HEAD + 8 * self.count + padded(self.tail.len())
     }
 
+    /// All of it when it's only a few words: its length in words, and those, with
+    /// room for its time.
+    #[inline(always)]
+    pub(super) fn short(&self, connection: Option<ConnectionId>) -> Option<Short> {
+        let (Tail::None, 0..=2) = (&self.tail, self.count) else {
+            return None;
+        };
+        let words = [
+            self.first(),
+            0,
+            number(connection),
+            self.fields[0],
+            self.fields[1],
+        ];
+        Some(Short {
+            words,
+            count: HEAD / 8 + self.count,
+        })
+    }
+
+    #[inline(always)]
+    fn first(&self) -> u64 {
+        self.len() as u32 as u64
+            | u64::from(self.kind) << 32
+            | u64::from(self.detail) << 40
+            | u64::from(self.code) << 48
+    }
+
     #[inline]
     pub(super) fn write<S: Words>(&self, time: u64, connection: Option<ConnectionId>, out: &mut S) {
-        let connection = match connection {
-            Some(ConnectionId(id)) => id,
-            None => NO_CONNECTION,
-        };
-        out.word(
-            self.len() as u32 as u64
-                | u64::from(self.kind) << 32
-                | u64::from(self.detail) << 40
-                | u64::from(self.code) << 48,
-        );
+        out.word(self.first());
         out.word(time);
-        out.word(connection);
+        out.word(number(connection));
         for &field in &self.fields[..self.count] {
             out.word(field);
         }
         self.tail.write(out);
+    }
+}
+
+/// A record of a few words, as most are.
+#[derive(Clone, Copy)]
+pub(super) struct Short {
+    words: [u64; 5],
+    count: usize,
+}
+
+impl Short {
+    #[inline(always)]
+    pub(super) fn at(mut self, time: u64) -> Self {
+        self.words[1] = time;
+        self
+    }
+
+    #[inline(always)]
+    pub(super) fn words(&self) -> &[u64] {
+        &self.words[..self.count]
+    }
+}
+
+#[inline(always)]
+fn number(connection: Option<ConnectionId>) -> u64 {
+    match connection {
+        Some(ConnectionId(id)) => id,
+        None => NO_CONNECTION,
     }
 }
 

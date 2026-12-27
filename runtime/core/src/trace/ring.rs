@@ -2,6 +2,7 @@ use core::sync::atomic::{fence, AtomicU64, Ordering};
 
 use crate::contract::ConnectionId;
 
+use super::record::Short;
 use super::words::Words;
 use super::Record;
 
@@ -110,21 +111,54 @@ impl<'m> Ring<'m> {
             return false;
         }
 
-        if self.written + len - self.oldest > self.size() {
-            self.make_room(len);
-        }
+        self.reserve(len);
         let mut out = Cursor {
             words: self.words,
             at: (self.written / 8) as usize,
         };
         parts.write(time, connection, &mut out);
+        self.finish(len);
+        true
+    }
 
-        // Only now is the record there, for a reader and after a crash.
+    /// Write a record that's these words, and fits any ring.
+    #[inline]
+    pub(super) fn append_short(&mut self, record: &Short) {
+        let record = record.words();
+        let len = record.len() as u64 * 8;
+        self.reserve(len);
+
+        let at = self.index(self.written);
+        match self.words.get(at..at + record.len()) {
+            Some(words) => {
+                for (to, word) in words.iter().zip(record) {
+                    to.store(word.to_le(), Ordering::Relaxed);
+                }
+            }
+            None => {
+                for (offset, word) in record.iter().enumerate() {
+                    let to = &self.words[(at + offset) & (self.words.len() - 1)];
+                    to.store(word.to_le(), Ordering::Relaxed);
+                }
+            }
+        }
+        self.finish(len);
+    }
+
+    #[inline]
+    fn reserve(&mut self, len: u64) {
+        if self.written + len - self.oldest > self.size() {
+            self.make_room(len);
+        }
+    }
+
+    /// Only now is the record there, for a reader and after a crash.
+    #[inline]
+    fn finish(&mut self, len: u64) {
         self.written += len;
         self.positions
             .written
             .store(self.written.to_le(), Ordering::Release);
-        true
     }
 
     /// Give up the oldest records, until `len` bytes fit. `oldest` moves past

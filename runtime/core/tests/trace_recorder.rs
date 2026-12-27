@@ -300,7 +300,7 @@ fn each_connection_ends_once() {
     call(&mut first, 1, 0);
     call(&mut second, 2, 0);
     call(&mut first, 1, 1);
-    assert_eq!(ended(), []);
+    assert!(ended().is_empty());
     drop(first);
     assert_eq!(ended(), [1]);
 

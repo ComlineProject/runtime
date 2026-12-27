@@ -3,6 +3,7 @@ use core::sync::atomic::{fence, AtomicU64, Ordering};
 use crate::contract::ConnectionId;
 use crate::observe::{Direction, Observation};
 
+use super::record::Short;
 use super::ring::{Positions, Ring, FEWEST_WORDS, SHORTEST};
 use super::words::Words;
 use super::{Header, Record};
@@ -264,13 +265,23 @@ impl<M: AsRef<[AtomicU64]>> Section<M> {
     }
 
     /// Write `record` to the ring.
-    #[inline]
     pub(super) fn append(
         &mut self,
         record: &Record<'_>,
         time: u64,
         connection: Option<ConnectionId>,
     ) -> bool {
+        self.ring(|ring| ring.append(record, time, connection))
+    }
+
+    /// Write a record of a few words to the ring.
+    #[inline]
+    pub(super) fn append_short(&mut self, record: &Short) {
+        self.ring(|ring| ring.append_short(record));
+    }
+
+    #[inline]
+    fn ring<R>(&mut self, write: impl FnOnce(&mut Ring<'_>) -> R) -> R {
         let words = self.words();
         let mut ring = Ring {
             words: &words[self.ring_at..],
@@ -278,14 +289,16 @@ impl<M: AsRef<[AtomicU64]>> Section<M> {
             written: self.written,
             oldest: self.oldest,
         };
-        let kept = ring.append(record, time, connection);
+        let done = write(&mut ring);
         (self.written, self.oldest) = (ring.written, ring.oldest);
-        kept
+        done
     }
 
     /// Add what `observation` comes to, to the totals. The same numbers as
     /// [`Counter`](crate::observe::Counter)'s, in the order it has them.
-    #[inline]
+    ///
+    /// Always inlined, as that one is: what's left is the total it adds to.
+    #[inline(always)]
     pub(super) fn count(&self, observation: &Observation<'_>) {
         let counter = match *observation {
             Observation::HandshakeFailed { .. } => 0,

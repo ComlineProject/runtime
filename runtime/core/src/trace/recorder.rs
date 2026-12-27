@@ -3,6 +3,7 @@ use core::sync::atomic::AtomicU64;
 use crate::contract::{ConnectionId, OutcomeKind};
 use crate::observe::{Observation, Observer};
 
+use super::record::Short;
 use super::region::{Section, Trace};
 use super::Record;
 
@@ -101,7 +102,7 @@ where
         self.section.trace((self.now)())
     }
 
-    #[inline]
+    #[inline(always)]
     fn keeps(&self, observation: &Observation<'_>) -> bool {
         match observation {
             Observation::Frame { .. } | Observation::Encoding => self.everything,
@@ -117,6 +118,37 @@ where
         if !self.section.describe(&record, time, connection) {
             self.section.append(&record, time, Some(connection));
         }
+    }
+
+    /// Out of line, so that each place a driver observes from has only the
+    /// record's words to put together.
+    #[inline(never)]
+    fn keep_short(&mut self, record: Short, failed: bool) {
+        let time = (self.now)();
+        self.section.append_short(&record.at(time));
+        if failed {
+            self.failed(time);
+        }
+    }
+
+    /// A record with something of any length in it, a long frame's cut.
+    #[inline(never)]
+    fn keep_long(&mut self, connection: ConnectionId, observation: &Observation<'_>) {
+        let time = (self.now)();
+        let cut = match *observation {
+            Observation::Frame {
+                direction,
+                len,
+                bytes: Some(bytes),
+            } => Observation::Frame {
+                direction,
+                len,
+                bytes: Some(&bytes[..bytes.len().min(self.payload_limit)]),
+            },
+            other => other,
+        };
+        let record = Record::Observed(&cut);
+        self.section.append(&record, time, Some(connection));
     }
 
     #[cold]
@@ -149,7 +181,7 @@ impl<F: FnMut(&Trace<'_>)> Sink for F {
 }
 
 /// Whether a sink is handed the trace over `observation`.
-#[inline]
+#[inline(always)]
 fn is_failure(observation: &Observation<'_>) -> bool {
     match observation {
         Observation::HandshakeFailed { .. }
@@ -182,38 +214,23 @@ where
 {
     const PAYLOAD: bool = PAYLOADS;
 
-    #[inline]
+    #[inline(always)]
     fn record(&mut self, connection: ConnectionId, observation: &Observation<'_>) {
         self.section.count(observation);
         if !self.keeps(observation) {
             return;
         }
 
-        if let Observation::HandshakeStarted { .. } = observation {
-            return self.open(connection, observation);
-        }
-        let time = (self.now)();
-        let cut;
-        let kept = match *observation {
-            Observation::Frame {
-                direction,
-                len,
-                bytes: Some(bytes),
-            } if bytes.len() > self.payload_limit => {
-                cut = Observation::Frame {
-                    direction,
-                    len,
-                    bytes: Some(&bytes[..self.payload_limit]),
-                };
-                &cut
+        let record = Record::Observed(observation);
+        match observation {
+            Observation::HandshakeStarted { .. } => self.open(connection, observation),
+            Observation::HandshakeDone { .. } | Observation::Frame { bytes: Some(_), .. } => {
+                self.keep_long(connection, observation);
             }
-            _ => observation,
-        };
-        self.section
-            .append(&Record::Observed(kept), time, Some(connection));
-
-        if is_failure(observation) {
-            self.failed(time);
+            _ => match record.parts().short(Some(connection)) {
+                Some(short) => self.keep_short(short, is_failure(observation)),
+                None => self.keep_long(connection, observation),
+            },
         }
     }
 
@@ -227,7 +244,7 @@ where
 impl<R: Records> Records for &mut R {
     const PAYLOAD: bool = R::PAYLOAD;
 
-    #[inline]
+    #[inline(always)]
     fn record(&mut self, connection: ConnectionId, observation: &Observation<'_>) {
         (**self).record(connection, observation);
     }
@@ -241,7 +258,7 @@ impl<R: Records> Records for &mut R {
 impl<R: Records> Records for std::sync::Arc<std::sync::Mutex<R>> {
     const PAYLOAD: bool = R::PAYLOAD;
 
-    #[inline]
+    #[inline(always)]
     fn record(&mut self, connection: ConnectionId, observation: &Observation<'_>) {
         self.lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -286,7 +303,7 @@ impl<R: Records> Recording<R> {
 impl<R: Records> Observer for Recording<R> {
     const PAYLOAD: bool = R::PAYLOAD;
 
-    #[inline]
+    #[inline(always)]
     fn observe(&mut self, connection: ConnectionId, observation: &Observation<'_>) {
         if self.connection != Some(connection) {
             self.moved_on(connection);

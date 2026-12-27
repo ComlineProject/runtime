@@ -94,7 +94,7 @@ impl<O: Observer> Observer for Option<O> {
     const EVENTS: bool = O::EVENTS;
     const PAYLOAD: bool = O::PAYLOAD;
 
-    #[inline]
+    #[inline(always)]
     fn observe(&mut self, connection: ConnectionId, observation: &Observation<'_>) {
         if let Some(observer) = self {
             observer.observe(connection, observation);
