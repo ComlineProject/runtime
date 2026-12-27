@@ -100,6 +100,10 @@ impl Handshake for Handshake2 {
         self.negotiated()
     }
 
+    fn package(&self) -> Option<PackageFacts<'_>> {
+        Some(self.local.hello.package())
+    }
+
     fn initiate<T: Transport>(
         &mut self,
         transport: &mut T,
@@ -194,6 +198,10 @@ impl AsyncHandshake for Handshake2 {
 
     fn agreed(&self) -> Option<&Negotiated> {
         self.negotiated()
+    }
+
+    fn package(&self) -> Option<PackageFacts<'_>> {
+        Some(self.local.hello.package())
     }
 
     async fn initiate<T: AsyncTransport>(

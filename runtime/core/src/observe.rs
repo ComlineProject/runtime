@@ -31,6 +31,16 @@
 //! happened. An observer there is short, since the connection's other callers
 //! wait for it, and never calls the connection, which would wait for itself.
 //!
+//! **Dropped with the connection.** A connection owns its observer and drops it
+//! when this side is done, however it ends, so an observer that needs to know
+//! implements `Drop`. One shared by several connections gives each a handle
+//! that does. Two cases differ:
+//!
+//! - an [`AsyncConnection`]'s handles still reach its observer once it ended,
+//!   so it's dropped with the last of them, weak ones included;
+//! - a [`Server`] keeps its observer from one connection to the next, where a
+//!   new id says the last one ended.
+//!
 //! [`Connection`]: crate::connection::Connection
 //! [`AsyncConnection`]: crate::connection::AsyncConnection
 //! [`AsyncConnection::builder`]: crate::connection::AsyncConnection::builder
@@ -41,7 +51,7 @@
 //! [`Server::observed`]: crate::serve::Server::observed
 
 use crate::contract::{ConnectionId, OutcomeKind, ProtocolNumber, Reply, RuntimeError};
-use crate::handshake::per_protocol::Negotiated;
+use crate::handshake::per_protocol::{Negotiated, PackageFacts};
 use crate::handshake::Facts;
 
 /// What watches a connection. See the [module docs](self).
@@ -107,7 +117,17 @@ pub enum Observation<'a> {
     /// [`Frame`](Self::Frame)s, then [`HandshakeDone`](Self::HandshakeDone) or
     /// [`HandshakeFailed`](Self::HandshakeFailed). A connection opened without
     /// one has none of these.
-    HandshakeStarted { name: &'a str, local: &'a Facts<'a> },
+    ///
+    /// `package` is this side's package, from a handshake that knows it
+    /// ([`Handshake::package`](crate::handshake::Handshake::package)); `None`
+    /// from any other. It's what finds the schema: `local`'s IR hash can only
+    /// check it's the right one, since generated code passes a digest of all
+    /// the package's schemas.
+    HandshakeStarted {
+        name: &'a str,
+        local: &'a Facts<'a>,
+        package: Option<&'a PackageFacts<'a>>,
+    },
 
     /// The handshake succeeded. `agreed` is what came of each protocol, its
     /// number and why it was refused if it was, from a handshake that
