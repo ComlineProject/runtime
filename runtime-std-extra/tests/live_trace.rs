@@ -304,3 +304,72 @@ fn a_program_can_say_its_name() {
     let end = header.iter().rposition(|&byte| byte != 0).unwrap() + 1;
     assert!(header[..end].ends_with(b"shop"));
 }
+
+const ENVIRONMENT_CHILD: &str = "COMLINE_LIVE_TRACE_ENVIRONMENT_CHILD";
+
+/// Not a test of its own: what [`environment`] runs with other variables. It says
+/// what came of asking for a trace, and the header of the one it got.
+#[test]
+fn environment_child() {
+    let Some(directory) = std::env::var_os(ENVIRONMENT_CHILD) else {
+        return;
+    };
+    let builder = LiveTrace::builder().layout(SMALL).directory(directory);
+    match builder.program("code").open_from_env() {
+        Ok(None) => println!("\nnone"),
+        Ok(Some(trace)) => {
+            let region = fs::read(trace.path()).unwrap();
+            let texts = &region[72..u32_at(&region, 8)];
+            let texts = String::from_utf8_lossy(texts);
+            let flags = u32_at(&region, 12);
+            let path = trace.path().parent().unwrap().display();
+            println!("\n{path} {flags} {}", texts.trim_end_matches('\0'));
+        }
+        Err(error) => println!("\nerror {error}"),
+    }
+}
+
+/// What a process says that has `variables`, and records in `directory` unless they
+/// say otherwise.
+fn environment(directory: &Path, variables: &[(&str, &str)]) -> String {
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args(["environment_child", "--exact", "--nocapture"])
+        .env(ENVIRONMENT_CHILD, directory)
+        .env_remove("COMLINE_TRACE")
+        .env_remove("COMLINE_TRACE_NAME")
+        .envs(variables.iter().copied())
+        .output()
+        .unwrap();
+    let output = String::from_utf8(output.stdout).unwrap();
+    let said = |line: &&str| {
+        ["none", "error", "/"]
+            .iter()
+            .any(|start| line.starts_with(start))
+    };
+    output.lines().find(said).expect(&output).into()
+}
+
+#[test]
+fn the_environment_switches_it_on() {
+    let directories = [Directory::new(), Directory::new()];
+    let [own, other] = directories.each_ref().map(|one| one.0.to_str().unwrap());
+    let run = |variables: &[_]| environment(Path::new(own), variables);
+    let runtime = concat!("comline-rust", env!("CARGO_PKG_VERSION"));
+
+    assert_eq!(run(&[]), "none");
+    assert_eq!(run(&[("COMLINE_TRACE", "0")]), "none");
+    assert!(!Path::new(own).exists(), "nothing was made");
+
+    let asked = run(&[("COMLINE_TRACE", "1")]);
+    assert_eq!(asked, format!("{own} 1 {runtime}code"));
+    let asked = run(&[("COMLINE_TRACE", other), ("COMLINE_TRACE_NAME", "shop")]);
+    assert_eq!(asked, format!("{other} 1 {runtime}shop"));
+    let asked = run(&[("COMLINE_TRACE", "1"), ("COMLINE_TRACE_NAME", "")]);
+    assert_eq!(asked, format!("{own} 1 {runtime}code"));
+
+    let asked = run(&[("COMLINE_TRACE", "yes")]);
+    assert!(
+        asked.starts_with("error COMLINE_TRACE is \"yes\""),
+        "{asked}"
+    );
+}

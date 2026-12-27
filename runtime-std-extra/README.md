@@ -14,7 +14,11 @@ Linux only, for now.
   otherwise.
 - **Whether its process still runs:** it holds a lock (`flock`) on the file until it
   ends, however it does.
-- **Which program it is:** the executable's file name, or what `Builder::program` says.
+- **When:** `LiveTrace::open` always records. `LiveTrace::from_env` does when
+  `COMLINE_TRACE` is `1`, or the absolute path of a directory to record in, so a
+  program that has this one line can be followed without a new build.
+- **Which program it is:** the executable's file name, or what `Builder::program` says,
+  or what `COMLINE_TRACE_NAME` says, which comes first.
 - **After a crash:** the file stays. The next process to open a trace keeps the three
   newest of those of each program, 16 in all, and removes the rest.
 - **The clock:** `CLOCK_MONOTONIC`. Where reading that is slow, as in some virtual
