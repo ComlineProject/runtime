@@ -5,6 +5,7 @@ members = [
     "runtime/core/async-bench",
     "runtime/conformance",
     "runtime/reference",
+    "runtime/trace",
     "runtime-std-extra",
     "runtime/ffi",
     "runtime/ffi/bench",
