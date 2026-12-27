@@ -155,6 +155,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "comline-runtime-async-bench"
+version = "0.1.0"
+dependencies = [
+ "comline-runtime",
+ "futures-util",
+ "gungraun",
+ "serde",
+]
+
+[[package]]
 name = "comline-runtime-conformance"
 version = "0.1.0"
 dependencies = [

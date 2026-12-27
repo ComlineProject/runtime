@@ -10,15 +10,17 @@ langsframew names a benchmark `<group>/<function>/<case>`. The runtime's
 (runtime/core/benches/runtime.rs) get the shared definitions' ids, from
 runtime/conformance/spec/benches/README.md, and the blocking drivers'
 (runtime/core/benches/drivers.rs), their observers'
-(runtime/core/benches/observers.rs) and the C ABI's
+(runtime/core/benches/observers.rs), the async driver's
+(runtime/core/async-bench/benches/asynchronous.rs) and the C ABI's
 (runtime/ffi/bench/benches/ffi.rs) the same style under `drivers/`,
-`observers/` and `ffi/`:
+`observers/`, `async/` and `ffi/`:
 
     formats/encode_small_scalar/json    format/encode/small-scalar/json@1
     envelopes/decode_call2/256          envelope/decode/comline.call@2/256
     handshake/handshake_check/frame     handshake/check
     drivers/client_call/call            drivers/client-call
     observers/client_call/counter       observers/client-call/counter
+    asynchronous/handle_call/none       async/handle-call/none
     abi/abi_feed_jsonrpc1/stream_b16    ffi/abi/feed/jsonrpc@1/stream/16
     core/core_name_hash/name            ffi/core/name-hash
 
@@ -54,6 +56,9 @@ def bench_id(name):
             return f"{group}/{function.replace('_', '-')}"
         case "observers":
             return f"{group}/{function.replace('_', '-')}/{case[0]}"
+        # `async` is a keyword, which a Rust name can't be.
+        case "asynchronous":
+            return f"async/{function.replace('_', '-')}/{case[0]}"
         case "abi" | "core":
             call, _, envelope = rest.rpartition("_")
             if envelope in ENVELOPES:
