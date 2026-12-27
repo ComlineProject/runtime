@@ -1,0 +1,224 @@
+//! A trace that other processes can follow while this one runs.
+//!
+//! [`LiveTrace`] records connections into memory shared through a file, one for
+//! each process, in the user's runtime directory:
+//!
+//! ```no_run
+//! use comline_runtime_extra_std::trace::LiveTrace;
+//!
+//! let trace = LiveTrace::open()?;
+//! // One for each connection, given to its builder's `observer`.
+//! let observer = trace.recording();
+//! # Ok::<(), std::io::Error>(())
+//! ```
+//!
+//! What this process does for it is write to memory. Reading, naming and adding
+//! up is the other process's.
+//!
+//! - **Only this user can open it.** It holds what calls carry only with
+//!   [`Builder::payloads`].
+//! - **It outlives a crash.** The file is removed when the `LiveTrace` is dropped,
+//!   and a process that was killed leaves its own. The newest few of those are kept
+//!   to be read, and the next process to open a trace removes the rest.
+//! - **A process that can't have one can still run.** `Option<O>` is an observer
+//!   when `O` is, so `LiveTrace::open().ok()` and
+//!   `trace.as_ref().map(LiveTrace::recording)` do.
+//!
+//! Linux only, for now.
+
+mod clock;
+mod file;
+mod memory;
+
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use comline_runtime::trace::{Header, Layout, Recorder, Recorders, Region};
+
+use clock::Clock;
+use file::Published;
+pub use memory::Memory;
+
+/// The recorder a [`LiveTrace`]'s connections share.
+type Shared<const PAYLOADS: bool> = Recorder<Memory, fn() -> u64, (), PAYLOADS>;
+
+/// The observer of one connection.
+pub type Recording<const PAYLOADS: bool = false> =
+    comline_runtime::trace::Recording<std::sync::Arc<std::sync::Mutex<Shared<PAYLOADS>>>>;
+
+/// This process's trace, while others can follow it. See the
+/// [module docs](self).
+///
+/// Dropping it removes the file. Whoever has it open can still read it, and
+/// connections that still record to it can go on.
+#[derive(Debug)]
+pub struct LiveTrace<const PAYLOADS: bool = false> {
+    recorders: Recorders<Shared<PAYLOADS>>,
+    file: Published,
+}
+
+impl LiveTrace {
+    /// One that keeps calls and failures, in the user's runtime directory.
+    pub fn open() -> io::Result<Self> {
+        Self::builder().open()
+    }
+
+    pub fn builder() -> Builder {
+        Builder {
+            layout: Layout::per_core(),
+            directory: None,
+            everything: false,
+            cpu_clock: false,
+        }
+    }
+}
+
+impl<const PAYLOADS: bool> LiveTrace<PAYLOADS> {
+    /// The observer for one more connection.
+    pub fn recording(&self) -> Recording<PAYLOADS> {
+        self.recorders.recording()
+    }
+
+    /// The file it's in.
+    pub fn path(&self) -> &Path {
+        self.file.path()
+    }
+
+    /// The recorders themselves, to write out what they hold.
+    pub fn recorders(&self) -> &Recorders<Shared<PAYLOADS>> {
+        &self.recorders
+    }
+}
+
+/// Settings for a [`LiveTrace`].
+#[derive(Debug, Clone)]
+pub struct Builder<const PAYLOADS: bool = false> {
+    layout: Layout,
+    directory: Option<PathBuf>,
+    everything: bool,
+    cpu_clock: bool,
+}
+
+impl<const PAYLOADS: bool> Builder<PAYLOADS> {
+    /// How much it holds, for how many connections: [`Layout::per_core`] unless
+    /// set.
+    pub fn layout(self, layout: Layout) -> Self {
+        Self { layout, ..self }
+    }
+
+    /// Where the file goes, instead of `comline/trace` in the user's runtime
+    /// directory. Tools that list the processes to follow look only there.
+    ///
+    /// It has to be on a filesystem in memory: anywhere else, the system writes
+    /// what's recorded to the disk every few seconds.
+    pub fn directory(self, directory: impl Into<PathBuf>) -> Self {
+        Self {
+            directory: Some(directory.into()),
+            ..self
+        }
+    }
+
+    /// Keep every observation, not only calls and failures.
+    pub fn everything(self) -> Self {
+        Self {
+            everything: true,
+            ..self
+        }
+    }
+
+    /// Keep everything, and what frames carry with it: whatever the calls do,
+    /// secrets included.
+    pub fn payloads(self) -> Builder<true> {
+        Builder {
+            layout: self.layout,
+            directory: self.directory,
+            everything: true,
+            cpu_clock: self.cpu_clock,
+        }
+    }
+
+    /// Read the time from the CPU's own counter (x86-64 only).
+    ///
+    /// It's used without this where the system's clock is slow and the CPU says
+    /// that its counter is steady. Many virtual machines don't say, and there every
+    /// record then costs a system call. Set this where the counter is known to be
+    /// good: if it isn't, the trace's times are wrong.
+    pub fn cpu_clock(self) -> Self {
+        Self {
+            cpu_clock: true,
+            ..self
+        }
+    }
+
+    fn make<const KEPT: bool>(
+        self,
+        recorder: impl Fn(Recorder<Memory, fn() -> u64>) -> Shared<KEPT>,
+    ) -> io::Result<LiveTrace<KEPT>> {
+        let directory = match self.directory {
+            Some(directory) => directory,
+            None => default_directory()?,
+        };
+
+        let clock = match self.cpu_clock {
+            true => Clock::cpu()?,
+            false => Clock::choose(),
+        };
+        let since_1970 = SystemTime::now().duration_since(UNIX_EPOCH);
+        let header = Header {
+            region: true,
+            payloads: KEPT,
+            process: std::process::id(),
+            clock: clock.kind,
+            clock_id: clock::boot_id(),
+            ticks_per_second: clock.ticks_per_second,
+            started: (clock.now)(),
+            started_unix: since_1970.map_or(0, |since| since.as_nanos() as u64),
+            runtime: "comline-rust",
+            runtime_version: env!("CARGO_PKG_VERSION"),
+        };
+        let unfit = || io::Error::new(io::ErrorKind::InvalidInput, "no region has such a layout");
+        let words = self.layout.words(&header).ok_or_else(unfit)?;
+
+        let unnamed = file::create(&directory, words)?;
+        let memory = Memory::map(&unnamed, words)?;
+        let region = Region::new(memory, &header, self.layout).ok_or_else(unfit)?;
+        let recorders = Recorders::new(&region, |section| {
+            recorder(Recorder::new(section, clock.now))
+        });
+        let recorders = recorders.ok_or_else(unfit)?;
+
+        // Only whole ones are ever seen.
+        let file = unnamed.publish()?;
+        Ok(LiveTrace { recorders, file })
+    }
+}
+
+impl Builder {
+    pub fn open(self) -> io::Result<LiveTrace> {
+        let everything = self.everything;
+        self.make(|recorder| match everything {
+            true => recorder.everything(),
+            false => recorder,
+        })
+    }
+}
+
+impl Builder<true> {
+    pub fn open(self) -> io::Result<LiveTrace<true>> {
+        self.make(Recorder::payloads)
+    }
+}
+
+/// `comline/trace` in the user's runtime directory: in memory, and only this
+/// user's.
+pub fn default_directory() -> io::Result<PathBuf> {
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+    match runtime.filter(|runtime| runtime.is_absolute()) {
+        Some(runtime) => Ok(runtime.join("comline/trace")),
+        None => Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "this process's user has no runtime directory (XDG_RUNTIME_DIR isn't set)",
+        )),
+    }
+}

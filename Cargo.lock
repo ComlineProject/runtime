@@ -170,6 +170,10 @@ dependencies = [
 [[package]]
 name = "comline-runtime-extra-std"
 version = "0.1.0"
+dependencies = [
+ "comline-runtime",
+ "rustix",
+]
 
 [[package]]
 name = "comline-runtime-ffi"
