@@ -98,17 +98,25 @@ a reader answers for.
 Rust's claims are in [`support/rust.json`](support/rust.json), held to the
 vectors by the specification's rules. `rust_support_is_proven` writes
 [`reports/rust.json`](reports/rust.json): the claims, with the cases that
-prove each and the level their evidence reached (`passes` when every case of
-a supported feature does), as a langsframew claims report written with
-`langsframew-runner`'s `claims`. The report is drift-checked like the
-vectors, and the docs' language reference is rendered from it.
+prove each and the level their evidence reached, as a langsframew claims
+report written with `langsframew-runner`'s `claims`. The report is
+drift-checked like the vectors, and the docs' language reference is rendered
+from it.
+
+A supported feature, every case of which passes, is at the level `passes`, or
+at `fuzzed` when its claim names what fuzzes it: `fuzzed_by`, targets of
+[`runtime/fuzz`](../fuzz/README.md) and property tests as
+`proptest/<property>`. The Observatory grants `fuzzed` only if they ran clean in
+the fuzz report. A new target or property that exercises a feature belongs in
+its claim.
 
 The Observatory has a column per target instead: `reports.yml` runs the same
 test on each (`x86_64-linux`, `aarch64-linux`, `aarch64-macos`,
 `x86_64-windows`, and emulated or cross-compiled: `s390x-linux`,
 `powerpc-linux`, `armv5te-linux`, `i586-linux`, `wasm32-wasip1`) with `CONFORMANCE_CLAIMS=<path>` and
 `CONFORMANCE_TARGET=<target>`, which writes what the cases came to there, a
-failing one included, and publishes them all as `rust.claims.json`.
+failing one included, and publishes them all as `rust.claims.json`. Only
+`x86_64-linux` is fuzzed, so only its claims are at `fuzzed`.
 
 With no operating system (`thumbv7em-none`, `thumbv6m-none`,
 `riscv32imc-none`, `armv4t-none`, `armebv7r-none`) the test can't run, so

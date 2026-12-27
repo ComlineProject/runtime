@@ -304,6 +304,10 @@ pub struct Claim {
     pub note: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tracking: Option<String>,
+    /// What exercises the feature in the fuzz report CI writes: fuzz targets,
+    /// and property tests as `proptest/<property>`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fuzzed_by: Vec<String>,
     /// For a partial claim: the cases known to fail.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub failing: Vec<String>,

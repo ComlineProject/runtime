@@ -4,6 +4,16 @@ What each version of the Comline specification ([`VERSION`](VERSION))
 changes, newest first. While Comline is in its early days (0.x), a minor
 version may change anything; see [the spec](README.md#the-spec).
 
+## 0.28
+
+A support claim may name what fuzzes its feature, `fuzzed_by`: keys of the
+runtime's own fuzz report (its fuzz targets, and its property tests as
+`proptest/<property>`), which the report carries. An observatory grants the
+`fuzzed` level, checked since 0.20, only when they ran clean, in a fuzz report at
+most 30 days older than the claim. See
+[Support, and its proof](README.md#support-and-its-proof). No vector changes, and
+a runtime that names none stays at `passes`.
+
 ## 0.27
 
 Traces: a header says which program it's from (docs#291), in four bytes that

@@ -114,15 +114,28 @@ fn vectors_are_current() {
     );
 }
 
-/// `claim` as this run found it: with every case that didn't pass (`not_passed`)
-/// as failing, whatever was expected of it.
-fn as_measured(claim: &claims::Claim, not_passed: Vec<String>) -> claims::Claim {
+/// The target the fuzz jobs run on (`.github/workflows/fuzz.yml`), as the
+/// claims report names it. A clean run there says nothing of the others.
+const FUZZED_TARGET: &str = "x86_64-linux";
+
+/// How far a supported claim's evidence got, on the catalog's ladder. That what
+/// it names ran clean is the Observatory's to check, against the fuzz report.
+fn level(fuzzed_by: &[String]) -> String {
+    if fuzzed_by.is_empty() { "passes" } else { "fuzzed" }.into()
+}
+
+/// `claim` as this run found it on `target`: with every case that didn't pass
+/// (`not_passed`) as failing, whatever was expected of it.
+fn as_measured(claim: &claims::Claim, not_passed: Vec<String>, target: &str) -> claims::Claim {
     let mut claim = claim.clone();
+    if target != FUZZED_TARGET {
+        claim.fuzzed_by.clear();
+    }
     if claim.state == claims::State::Unsupported {
         return claim;
     }
     (claim.state, claim.level) = if not_passed.is_empty() {
-        (claims::State::Supported, Some("passes".into()))
+        (claims::State::Supported, Some(level(&claim.fuzzed_by)))
     } else {
         (claims::State::Partial, None)
     };
@@ -245,17 +258,20 @@ fn rust_support_is_proven() {
             State::Unsupported => claims::State::Unsupported,
         });
         // Every case of a supported feature passed (anything else is a
-        // problem above): the ladder's first level.
+        // problem above).
         if claim.state == State::Supported {
-            proven.level = Some("passes".into());
+            proven.level = Some(level(&claim.fuzzed_by));
         }
+        proven.fuzzed_by = claim.fuzzed_by.clone();
         proven.note = claim.note.clone();
         proven.tracking = claim.tracking.clone();
         proven.failing = claim.failing.clone();
         proven.proven_by = proven_by;
-        measured
-            .claims
-            .insert(feature.id.clone(), as_measured(&proven, not_passed));
+        if let Some((_, target)) = &measuring {
+            measured
+                .claims
+                .insert(feature.id.clone(), as_measured(&proven, not_passed, target));
+        }
         subject.claims.insert(feature.id.clone(), proven);
     }
 
@@ -280,6 +296,42 @@ fn rust_support_is_proven() {
         problems.is_empty(),
         "{}\nIf only the report is stale: CONFORMANCE_BLESS=1 cargo test -p comline-runtime-conformance",
         problems.join("\n")
+    );
+}
+
+/// Everything a claim names in `fuzzed_by` is in the fuzz report: a target of
+/// `runtime/fuzz`, or a property test `fuzz.yml` runs. The Observatory would
+/// take a claim naming anything else back to `passes`.
+#[test]
+fn what_fuzzes_a_feature_exists() {
+    let text = |path: &str| {
+        let path = root().join(path);
+        fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    };
+    let targets = text("../fuzz/Cargo.toml");
+    let properties = [
+        text("tests/properties.rs"),
+        text("tests/payload.rs"),
+        text("../ffi/tests/differential.rs"),
+    ];
+    let support: Support = read(&root().join("support/rust.json"));
+    let unknown: Vec<String> = support
+        .support
+        .iter()
+        .flat_map(|(feature, claim)| claim.fuzzed_by.iter().map(move |key| (feature, key)))
+        .filter(|(_, key)| match key.strip_prefix("proptest/") {
+            Some(property) => {
+                let test = format!("    fn {property}(");
+                !properties.iter().any(|file| file.contains(&test))
+            }
+            None => !targets.contains(&format!("path = \"fuzz_targets/{key}.rs\"")),
+        })
+        .map(|(feature, key)| format!("`{feature}` names `{key}`"))
+        .collect();
+    assert!(
+        unknown.is_empty(),
+        "no fuzz target or property test: {}",
+        unknown.join(", ")
     );
 }
 
