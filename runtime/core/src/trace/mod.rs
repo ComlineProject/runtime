@@ -7,6 +7,11 @@
 //! - A [`Header`] starts a file, or a region of shared memory.
 //! - A [`Ring`] keeps the latest records in memory it's given, which another
 //!   process can read as they're written.
+//! - A [`Region`] is such memory, laid out: rings, totals, and what each open
+//!   connection speaks.
+//! - A [`Recorder`] writes what connections do into a region, and
+//!   [`Recording`] is the observer that hands it that. [`Recorders`] has one for
+//!   each section, for any number of connections.
 //!
 //! Nothing here allocates, formats text, reads a clock or calls the system.
 //! Records are whole words, written to any [`Words`]: a ring, or a `Vec<u8>`.
@@ -18,11 +23,21 @@ mod codes;
 mod header;
 mod record;
 #[cfg(target_has_atomic = "64")]
+mod recorder;
+#[cfg(target_has_atomic = "64")]
+mod region;
+#[cfg(target_has_atomic = "64")]
 mod ring;
 mod words;
 
 pub use header::{Clock, Header};
 pub use record::{Address, Link, Opened, Record};
+#[cfg(all(feature = "std", target_has_atomic = "64"))]
+pub use recorder::Recorders;
+#[cfg(target_has_atomic = "64")]
+pub use recorder::{Frames, Recorder, Recording, Records, Sink};
+#[cfg(target_has_atomic = "64")]
+pub use region::{Layout, Region, Section, Trace};
 #[cfg(target_has_atomic = "64")]
 pub use ring::{Positions, Ring};
 pub use words::Words;

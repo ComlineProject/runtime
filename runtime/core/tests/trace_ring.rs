@@ -33,20 +33,20 @@ fn check(record: &[u64]) {
 
 /// Follows the ring as the format says, until the writer is done. Returns the
 /// bytes read, those lost, and the position it started from.
-fn follow(words: &[AtomicU64], positions: &Positions, done: &AtomicBool) -> (u64, u64, u64) {
+fn follow(words: &[AtomicU64], positions: Positions<'_>, done: &AtomicBool) -> (u64, u64, u64) {
     let load = |position: &AtomicU64, order| u64::from_le(position.load(order));
-    let first = load(&positions.oldest, Ordering::Relaxed);
+    let first = load(positions.oldest, Ordering::Relaxed);
     let (mut at, mut read, mut lost) = (first, 0, 0);
 
     loop {
         // Before `written`, so that the last pass sees everything.
         let last = done.load(Ordering::Acquire);
-        let written = load(&positions.written, Ordering::Acquire);
+        let written = load(positions.written, Ordering::Acquire);
         let mut copy: Vec<u64> = (at / 8..written / 8)
             .map(|word| load(&words[word as usize % WORDS], Ordering::Relaxed))
             .collect();
         fence(Ordering::Acquire);
-        let oldest = load(&positions.oldest, Ordering::Relaxed);
+        let oldest = load(positions.oldest, Ordering::Relaxed);
 
         if oldest > at {
             let passed = ((oldest - at) / 8) as usize;
@@ -77,12 +77,13 @@ fn follow(words: &[AtomicU64], positions: &Positions, done: &AtomicBool) -> (u64
 #[test]
 fn a_ring_is_read_whole_while_it_s_written() {
     let words: Vec<AtomicU64> = (0..WORDS).map(|_| AtomicU64::new(0)).collect();
-    let positions = Positions::default();
+    let positions: [AtomicU64; 4] = Default::default();
+    let positions = Positions::from(&positions);
     let done = AtomicBool::new(false);
 
     let (read, lost, first) = thread::scope(|scope| {
-        let reader = scope.spawn(|| follow(&words, &positions, &done));
-        let mut ring = Ring::new(&words, &positions).unwrap();
+        let reader = scope.spawn(|| follow(&words, positions, &done));
+        let mut ring = Ring::new(&words, positions).unwrap();
         for n in 0..RECORDS {
             let bytes = payload(n);
             let frame = Observation::Frame {
@@ -109,30 +110,19 @@ fn a_ring_is_read_whole_while_it_s_written() {
 /// Memory that can't be a ring's is refused.
 #[test]
 fn a_ring_needs_memory_and_positions_that_fit() {
-    let words =
-        |count: usize| -> Vec<AtomicU64> { (0..count).map(|_| AtomicU64::new(0)).collect() };
-    let at = |oldest: u64, written: u64| Positions {
-        written: AtomicU64::new(written.to_le()),
-        oldest: AtomicU64::new(oldest.to_le()),
-        ..Positions::default()
+    let is_ring = |words: usize, oldest: u64, written: u64| {
+        let words: Vec<AtomicU64> = (0..words).map(|_| AtomicU64::new(0)).collect();
+        let positions = [written, oldest, 0, 0].map(|at| AtomicU64::new(at.to_le()));
+        Ring::new(&words, Positions::from(&positions)).is_some()
     };
 
-    assert!(Ring::new(&words(512), &at(0, 0)).is_some());
-    assert!(Ring::new(&words(1024), &at(8192, 16384)).is_some());
+    assert!(is_ring(512, 0, 0));
+    assert!(is_ring(1024, 8192, 16384));
 
-    assert!(Ring::new(&words(0), &at(0, 0)).is_none(), "no memory");
-    assert!(Ring::new(&words(256), &at(0, 0)).is_none(), "too little");
-    assert!(
-        Ring::new(&words(768), &at(0, 0)).is_none(),
-        "not a power of two"
-    );
-    assert!(Ring::new(&words(512), &at(64, 0)).is_none(), "backwards");
-    assert!(
-        Ring::new(&words(512), &at(0, 4104)).is_none(),
-        "more than it holds"
-    );
-    assert!(
-        Ring::new(&words(512), &at(0, 4)).is_none(),
-        "not whole words"
-    );
+    assert!(!is_ring(0, 0, 0), "no memory");
+    assert!(!is_ring(256, 0, 0), "too little");
+    assert!(!is_ring(768, 0, 0), "not a power of two");
+    assert!(!is_ring(512, 64, 0), "backwards");
+    assert!(!is_ring(512, 0, 4104), "more than it holds");
+    assert!(!is_ring(512, 0, 4), "not whole words");
 }

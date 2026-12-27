@@ -410,6 +410,47 @@ fn with_record<R>(
     observed(observation, then)
 }
 
+/// Hands `then` what a driver would have observed for the record a case
+/// describes: only the kinds a region's cases have.
+fn with_observation(value: &Value, then: impl FnOnce(ConnectionId, &Observation<'_>)) {
+    with_record(value, |record, _, connection| {
+        let connection = connection.unwrap();
+        match record {
+            Record::Observed(observation) => then(connection, observation),
+            Record::Opened(opened) => then(
+                connection,
+                &Observation::HandshakeStarted {
+                    name: opened.handshake,
+                    local: &opened.facts,
+                    package: opened.package.as_ref(),
+                },
+            ),
+            other => panic!("no driver observes {other:?}"),
+        }
+    });
+}
+
+fn header(value: &Value) -> Header<'_> {
+    Header {
+        region: value["region"].as_bool().unwrap(),
+        payloads: value["payloads"].as_bool().unwrap(),
+        process: number(&value["process"]),
+        clock: match text(&value["clock"]) {
+            "none" => Clock::None,
+            "monotonic" => Clock::Monotonic,
+            "cpu" => Clock::Cpu,
+            "simulated" => Clock::Simulated,
+            other => panic!("{other}"),
+        },
+        clock_id: hex16(&value["clock_id"]),
+        ticks_per_second: number(&value["ticks_per_second"]),
+        started: number(&value["started"]),
+        started_unix: number(&value["started_unix"]),
+        runtime: text(&value["runtime"]["name"]),
+        runtime_version: text(&value["runtime"]["version"]),
+    }
+}
+
 fn bytes(record: &Record<'_>, time: u64, connection: Option<ConnectionId>) -> Vec<u8> {
     let mut out = Vec::new();
     record.write(time, connection, &mut out);
@@ -443,25 +484,7 @@ fn records_are_written_as_their_cases_say() {
 #[test]
 fn headers_are_written_as_their_cases_say() {
     for case in cases("headers").iter().filter(|case| is_exact(case)) {
-        let header = &case["header"];
-        let header = Header {
-            region: header["region"].as_bool().unwrap(),
-            payloads: header["payloads"].as_bool().unwrap(),
-            process: number(&header["process"]),
-            clock: match text(&header["clock"]) {
-                "none" => Clock::None,
-                "monotonic" => Clock::Monotonic,
-                "cpu" => Clock::Cpu,
-                "simulated" => Clock::Simulated,
-                other => panic!("{other}"),
-            },
-            clock_id: hex16(&header["clock_id"]),
-            ticks_per_second: number(&header["ticks_per_second"]),
-            started: number(&header["started"]),
-            started_unix: number(&header["started_unix"]),
-            runtime: text(&header["runtime"]["name"]),
-            runtime_version: text(&header["runtime"]["version"]),
-        };
+        let header = header(&case["header"]);
         let mut written = Vec::new();
         header.write(&mut written);
         assert_eq!(written, hex(&case["bytes"]), "{}", id(case));
@@ -471,14 +494,16 @@ fn headers_are_written_as_their_cases_say() {
 
 #[cfg(target_has_atomic = "64")]
 mod ring {
+    use std::cell::Cell;
+    use std::rc::Rc;
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    use comline_runtime::trace::{Positions, Ring};
+    use comline_runtime::trace::{Frames, Layout, Positions, Recorder, Records, Region, Ring};
 
     use super::*;
 
     /// `size` bytes of memory, zero but for `patches`.
-    fn memory(size: usize, patches: &Value) -> Vec<u8> {
+    fn memory_of(size: usize, patches: &Value) -> Vec<u8> {
         let mut memory = vec![0; size];
         for patch in patches.as_array().unwrap() {
             let (at, bytes) = (number::<usize>(&patch["offset"]), hex(&patch["bytes"]));
@@ -492,7 +517,7 @@ mod ring {
         for case in cases("writes") {
             let size = number(&case["size"]);
             let initial = case.get("initial");
-            let start = initial.map_or(vec![0; size], |initial| memory(size, &initial["ring"]));
+            let start = initial.map_or(vec![0; size], |initial| memory_of(size, &initial["ring"]));
             let words: Vec<_> = start
                 .chunks_exact(8)
                 .map(|word| AtomicU64::new(u64::from_ne_bytes(word.try_into().unwrap())))
@@ -501,13 +526,15 @@ mod ring {
                 let position = initial.map_or(0, |initial| number::<u64>(&initial[name]));
                 AtomicU64::new(position.to_le())
             };
-            let positions = Positions {
-                written: at("written"),
-                oldest: at("oldest"),
-                ..Positions::default()
-            };
+            let positions = [
+                at("written"),
+                at("oldest"),
+                AtomicU64::new(0),
+                AtomicU64::new(0),
+            ];
+            let positions = Positions::from(&positions);
 
-            let mut ring = Ring::new(&words, &positions).unwrap();
+            let mut ring = Ring::new(&words, positions).unwrap();
             for append in case["append"].as_array().unwrap() {
                 for _ in 0..number::<u64>(&append["times"]) {
                     with_record(&append["record"], |record, time, connection| {
@@ -521,11 +548,11 @@ mod ring {
                 .iter()
                 .flat_map(|word| word.load(Ordering::Relaxed).to_ne_bytes())
                 .collect();
-            assert_eq!(left, memory(size, &result["ring"]), "{}", id(&case));
+            assert_eq!(left, memory_of(size, &result["ring"]), "{}", id(&case));
             for (name, position) in [
-                ("written", &positions.written),
-                ("oldest", &positions.oldest),
-                ("skipped", &positions.skipped),
+                ("written", positions.written),
+                ("oldest", positions.oldest),
+                ("skipped", positions.skipped),
             ] {
                 let position = u64::from_le(position.load(Ordering::Relaxed));
                 assert_eq!(
@@ -535,6 +562,54 @@ mod ring {
                     id(&case)
                 );
             }
+        }
+    }
+
+    /// The regions a recorder leaves behind, given what their cases say it was
+    /// told: the new one, and the one with two sections.
+    ///
+    /// The others hold what this one doesn't write yet, such as a `link`, or what
+    /// only goes wrong.
+    #[test]
+    fn a_recorder_leaves_the_regions_its_cases_hold() {
+        let cases = cases("regions");
+        for name in ["regions/new", "regions/two-sections"] {
+            let case = cases.iter().find(|case| id(case) == name).unwrap();
+            let sections = case["result"]["sections"].as_array().unwrap();
+            let header = header(&case["result"]["header"]);
+            let size: usize = number(&case["size"]);
+            let layout = Layout {
+                sections: sections.len() as u32,
+                slots: sections[0]["slots"].as_array().unwrap().len() as u32,
+                slot_size: 256,
+                ring_size: 4096,
+            };
+            assert_eq!(layout.words(&header), Some(size / 8), "{name}");
+
+            let memory: Rc<[AtomicU64]> = (0..size / 8).map(|_| AtomicU64::new(0)).collect();
+            let region = Region::new(memory.clone(), &header, layout).unwrap();
+            for (index, section) in (0..).zip(sections) {
+                let time = Rc::new(Cell::new(0));
+                let now = time.clone();
+                let section_of = region.section(index).unwrap();
+                let mut recorder = Recorder::new(section_of, move || now.get());
+
+                let connections = section["slots"].as_array().unwrap().iter();
+                let connections = connections.map(|slot| &slot["connection"]);
+                let records = section["records"].as_array().unwrap().iter();
+                for value in connections.filter(|value| !value.is_null()).chain(records) {
+                    time.set(number(&value["time"]));
+                    with_observation(value, |connection, observation| {
+                        recorder.record(connection, observation, &mut Frames::default());
+                    });
+                }
+            }
+
+            let left: Vec<u8> = memory
+                .iter()
+                .flat_map(|word| word.load(Ordering::Relaxed).to_ne_bytes())
+                .collect();
+            assert_eq!(left, memory_of(size, &case["at"]), "{name}");
         }
     }
 }

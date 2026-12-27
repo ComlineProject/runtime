@@ -88,7 +88,8 @@ specification's vectors, fixed there, unless the encoder is what's wrong.
 `comline.trace@1` isn't part of the wire, so it's in no feature and no claim. Its
 cases are in `spec/trace/`, and [`tests/trace.rs`](tests/trace.rs) holds
 `comline_runtime::trace` to those a writer answers for: `records`, `headers` and
-`writes`.
+`writes`. Of `regions`, a reader's, a `Recorder` also has to leave behind the two it
+can: `regions/new` and `regions/two-sections`.
 
 ## Support, and its proof
 
