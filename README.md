@@ -23,8 +23,13 @@ latest verification reports of `main`, which the docs
 - `rust.claims.json`: the runtime's conformance claims against the
   specification's wire features, a subject per target (`x86_64-linux`,
   `aarch64-linux`, `aarch64-macos`, `x86_64-windows`, `s390x-linux`,
-  `powerpc-linux`, `armv5te-linux`, `i586-linux`, `wasm32-wasip1`): what the
-  vectors came to on each, the last five under emulation or cross-compiled, from `.github/workflows/reports.yml` on every push to `main`.
+  `powerpc-linux`, `armv5te-linux`, `i586-linux`, `wasm32-wasip1`, and with no
+  operating system `thumbv7em-none`, `thumbv6m-none`, `riscv32imc-none`,
+  `armv4t-none`, `armebv7r-none`): what the vectors came to on each, all but the
+  first four under emulation or cross-compiled, from
+  `.github/workflows/claims.yml` on every push to `main`. The first four each
+  publish when they finish, and the others together: a subject measured at
+  another commit than the report's names it in `commit`.
   Versions without a target are `runtime/conformance/reports/rust.json`,
   which was held to the vectors on `x86_64-linux`. Format: langsframew's
   claims report. Its versions before 2026-12-21 were backfilled once from that

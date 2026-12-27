@@ -10299,7 +10299,6 @@
           "state": "supported"
         }
       },
-      "commit": "4eac712f0c3695380c7c1e0d55236c5805849560",
       "name": "rust"
     }
   ]
