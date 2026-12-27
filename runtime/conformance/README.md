@@ -110,13 +110,14 @@ at `fuzzed` when its claim names what fuzzes it: `fuzzed_by`, targets of
 the fuzz report. A new target or property that exercises a feature belongs in
 its claim.
 
-The Observatory has a column per target instead: `reports.yml` runs the same
+The Observatory has a column per target instead: `claims.yml` runs the same
 test on each (`x86_64-linux`, `aarch64-linux`, `aarch64-macos`,
 `x86_64-windows`, and emulated or cross-compiled: `s390x-linux`,
-`powerpc-linux`, `armv5te-linux`, `i586-linux`, `wasm32-wasip1`) with `CONFORMANCE_CLAIMS=<path>` and
-`CONFORMANCE_TARGET=<target>`, which writes what the cases came to there, a
-failing one included, and publishes them all as `rust.claims.json`. Only
-`x86_64-linux` is fuzzed, so only its claims are at `fuzzed`.
+`powerpc-linux`, `armv5te-linux`, `i586-linux`, `wasm32-wasip1`) with
+`CONFORMANCE_CLAIMS=<path>` and `CONFORMANCE_TARGET=<target>`, which writes what
+the cases came to there, a failing one included, and publishes the columns to
+`rust.claims.json` as they are measured: a target that couldn't be keeps its last
+one. Only `x86_64-linux` is fuzzed, so only its claims are at `fuzzed`.
 
 With no operating system (`thumbv7em-none`, `thumbv6m-none`,
 `riscv32imc-none`, `armv4t-none`, `armebv7r-none`) the test can't run, so

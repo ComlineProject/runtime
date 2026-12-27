@@ -1,0 +1,291 @@
+name: Claims
+
+# The runtime's conformance claims for the Observatory, a column per target, in
+# `rust.claims.json` on the `reports` branch.
+#
+# Each target's column is published apart from the others, so one without a
+# runner, or that fails, holds back only itself: its column stays at the commit
+# it last measured, and the Observatory says so. The native targets publish one
+# by one (claims-target.yml); the rest all run on x86_64 Linux, which has
+# runners to spare, and publish together, those that were measured: fourteen
+# publishes at once would race for the branch, and `publish-report` gives up
+# after eight tries. A target taken out of these lists keeps its column until
+# someone publishes the whole report without `merge`.
+#
+# It publishes from `main` only: a pull request, which runs it only when these
+# workflows change, and a manual run from another branch are dry runs.
+#
+# Report-only: a mismatch doesn't stop a job, as the report names the failing
+# cases. build_test.yml runs the same test on the native targets, and is what
+# fails. A run that ended early wrote no report, which does stop it.
+#
+# Only the publishing jobs can write, and they run none of the repository's
+# code.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - '.github/workflows/claims.yml'
+      - '.github/workflows/claims-target.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  native:
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-linux, os: ubuntu-24.04 }
+          - { target: aarch64-linux, os: ubuntu-24.04-arm }
+          - { target: aarch64-macos, os: macos-15 }
+          - { target: x86_64-windows, os: windows-2025 }
+    # A newer commit replaces a target's run, so one waiting for a runner
+    # doesn't hold back the next.
+    concurrency:
+      group: ${{ github.workflow }}-${{ matrix.target }}-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    permissions:
+      contents: write
+    uses: ./.github/workflows/claims-target.yml
+    with:
+      target: ${{ matrix.target }}
+      os: ${{ matrix.os }}
+
+  # Targets measured on x86_64 Linux, each here for what no other covers: under
+  # QEMU's user mode, or as they are (i586), or in wasmtime. The same test as
+  # the native ones'.
+  # - s390x: big-endian, 64-bit
+  # - powerpc: big-endian and 32-bit, no 64-bit atomics
+  # - armv5te: no 64-bit atomics, floats in software
+  # - i586: floats on the x87
+  # - wasm32-wasip1: 32-bit, no threads, a panic aborts
+  emulated:
+    name: ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # `triple`: cross-compiled, with `packages`' linker `cc`, and run by `runner`.
+        include:
+          - target: s390x-linux
+            triple: s390x-unknown-linux-gnu
+            packages: qemu-user gcc-s390x-linux-gnu libc6-dev-s390x-cross
+            cc: s390x-linux-gnu-gcc
+            runner: qemu-s390x -L /usr/s390x-linux-gnu
+          - target: powerpc-linux
+            triple: powerpc-unknown-linux-gnu
+            packages: qemu-user gcc-powerpc-linux-gnu libc6-dev-powerpc-cross
+            cc: powerpc-linux-gnu-gcc
+            runner: qemu-ppc -L /usr/powerpc-linux-gnu
+          - target: armv5te-linux
+            triple: armv5te-unknown-linux-gnueabi
+            packages: qemu-user gcc-arm-linux-gnueabi libc6-dev-armel-cross
+            cc: arm-linux-gnueabi-gcc
+            runner: qemu-arm -L /usr/arm-linux-gnueabi
+          - target: i586-linux
+            triple: i586-unknown-linux-gnu
+            packages: gcc-multilib
+            cc: gcc
+          - target: wasm32-wasip1
+            triple: wasm32-wasip1
+            runner: wasmtime run --dir=/ --env CONFORMANCE_CLAIMS --env CONFORMANCE_TARGET
+    concurrency:
+      group: ${{ github.workflow }}-${{ matrix.target }}-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.target }}
+      - name: Wasmtime
+        if: matrix.target == 'wasm32-wasip1'
+        env:
+          VERSION: v52.0.1
+          SHA256: d9ba28a44c5eef07c6ca9290264433087895a601aef48ba7ea37d92922fdca9b
+        run: |
+          name="wasmtime-$VERSION-x86_64-linux"
+          curl -fsSL -o "$RUNNER_TEMP/$name.tar.xz" \
+            "https://github.com/bytecodealliance/wasmtime/releases/download/$VERSION/$name.tar.xz"
+          echo "$SHA256  $RUNNER_TEMP/$name.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/$name.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+      - name: Cross toolchain
+        env:
+          TRIPLE: ${{ matrix.triple }}
+          PACKAGES: ${{ matrix.packages }}
+          LINKER: ${{ matrix.cc }}
+          RUNNER: ${{ matrix.runner }}
+        run: |
+          rustup target add "$TRIPLE"
+          if [ -n "$PACKAGES" ]; then
+            sudo apt-get update -q
+            # shellcheck disable=SC2086 # packages are space-separated on purpose
+            sudo apt-get install -y -q --no-install-recommends $PACKAGES
+          fi
+          var="CARGO_TARGET_$(tr 'a-z-' 'A-Z_' <<<"$TRIPLE")"
+          {
+            echo "CARGO_BUILD_TARGET=$TRIPLE"
+            if [ -n "$LINKER" ]; then echo "${var}_LINKER=$LINKER"; fi
+            if [ -n "$RUNNER" ]; then echo "${var}_RUNNER=$RUNNER"; fi
+          } >> "$GITHUB_ENV"
+      - name: Conformance
+        continue-on-error: true
+        env:
+          CONFORMANCE_TARGET: ${{ matrix.target }}
+        run: |
+          CONFORMANCE_CLAIMS="$GITHUB_WORKSPACE/claims/$CONFORMANCE_TARGET.json" \
+            cargo test --locked -p comline-runtime-conformance --test conformance rust_support_is_proven
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: emulated-${{ matrix.target }}
+          path: claims/${{ matrix.target }}.json
+          if-no-files-found: error
+
+  # The same claims with no operating system, where the test itself can't run:
+  # `comline-reference` built for the target answers the corpus's questions
+  # from a core QEMU emulates (runtime/reference/README.md), and the `claims`
+  # example, on the host, asks them and judges.
+  #
+  # Each is here for what no other target covers:
+  # - thumbv7em: no OS and no `std`, with atomics
+  # - thumbv6m: no atomic read-modify-write, and no unaligned reads; its code
+  #   runs on a Cortex-M3, as no Cortex-M0 board of QEMU's has the memory
+  # - riscv32imc: no atomic instructions at all; the core has none either
+  # - armv4t: Arm as of 1994, no atomics, and unaligned reads made to fault
+  # - armebv7r: big-endian with no OS, on a Cortex-R5
+  #
+  # `nightly`: the target has no prebuilt `core`, so that builds it.
+  bare:
+    name: ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: thumbv7em-none
+            triple: thumbv7em-none-eabi
+            packages: qemu-system-arm
+            machine: qemu-system-arm -M mps2-an386
+          - target: thumbv6m-none
+            triple: thumbv6m-none-eabi
+            packages: qemu-system-arm
+            machine: qemu-system-arm -M mps2-an385
+          - target: riscv32imc-none
+            triple: riscv32imc-unknown-none-elf
+            packages: qemu-system-misc
+            machine: qemu-system-riscv32 -M virt -bios none -cpu rv32,a=false,f=false,d=false,zawrs=false,zfa=false
+          - target: armv4t-none
+            triple: armv4t-none-eabi
+            packages: qemu-system-arm
+            machine: qemu-system-arm -M versatilepb -cpu ti925t
+            nightly: nightly-2026-08-26
+          - target: armebv7r-none
+            triple: armebv7r-none-eabi
+            packages: qemu-system-arm
+            machine: qemu-system-arm -M versatilepb -cpu cortex-r5
+            nightly: nightly-2026-08-26
+    concurrency:
+      group: ${{ github.workflow }}-${{ matrix.target }}-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: true
+    env:
+      TARGET: ${{ matrix.target }}
+      TRIPLE: ${{ matrix.triple }}
+      PACKAGES: ${{ matrix.packages }}
+      MACHINE: ${{ matrix.machine }}
+      NIGHTLY: ${{ matrix.nightly }}
+    steps:
+      - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.target }}
+      - name: Toolchain and QEMU
+        run: |
+          if [ -n "$NIGHTLY" ]; then
+            rustup toolchain install "$NIGHTLY" --profile minimal --component rust-src
+          else
+            rustup target add "$TRIPLE"
+          fi
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends "$PACKAGES"
+      - name: Build
+        run: |
+          set -- build --locked --release -p comline-reference --no-default-features --target "$TRIPLE"
+          if [ -n "$NIGHTLY" ]; then
+            cargo "+$NIGHTLY" "$@" -Z build-std=core,alloc
+          else
+            cargo "$@"
+          fi
+      - name: Conformance
+        timeout-minutes: 10
+        run: |
+          # shellcheck disable=SC2086 # a command and its arguments
+          cargo run --locked -p comline-runtime-conformance --example claims -- "claims/$TARGET.json" "$TARGET" \
+            $MACHINE -display none -serial none -monitor none \
+            -semihosting-config enable=on,target=native \
+            -kernel "target/$TRIPLE/release/comline-reference"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: emulated-${{ matrix.target }}
+          path: claims/${{ matrix.target }}.json
+          if-no-files-found: error
+
+  # The emulated targets' columns, in one commit. Whatever became of the others:
+  # one that failed keeps its last column.
+  publish:
+    name: publish emulated
+    needs: [emulated, bare]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          # This job pushes to the reports branch with the checkout's token.
+          persist-credentials: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: emulated-*
+          path: claims
+          merge-multiple: true
+      - name: Claims report
+        run: |
+          mkdir -p reports
+          jq -s --arg commit "$GITHUB_SHA" '{ format: 1, commit: $commit, subjects: map(.subjects[]) }' \
+            claims/*.json > reports/rust.claims.json
+          jq -r '.subjects[].axes.target' reports/rust.claims.json
+      - uses: Kinflou/langsframew/.github/actions/publish-report@684f609dfd43d8fe8f2ca65153b20304fa4e498d # v0.19.0
+        with:
+          reports: reports/rust.claims.json
+          readme: .github/reports-branch.md
+          merge: true
+          dry-run: ${{ github.ref != 'refs/heads/main' }}
