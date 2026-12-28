@@ -19,7 +19,7 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: ComlineProject/.github/.github/workflows/toolchains.yml@1b17b628f69d8a613507009f25db731fea19bb4d # 2026-12-24
+    uses: ComlineProject/.github/.github/workflows/toolchains.yml@28b6ae904084e526059fe5cf5bda803aa83bc0ef # 2026-12-29
     with:
       build-args: --locked
       test-args: --locked
