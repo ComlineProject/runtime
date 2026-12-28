@@ -14,18 +14,19 @@
 //! measures (`State`, `comline.packed@1`). In one binary with it, the compiler
 //! stops inlining what both call, and `runtime.rs`'s benchmarks grow with
 //! nothing in the runtime changed. The same calls with an observer are in
-//! `observers.rs` for the same reason.
+//! `observers.rs` for the same reason. These name none, so they also hold the
+//! default to costing nothing in a release build.
 
 use std::hint::black_box;
 
-use gungraun::{library_benchmark, library_benchmark_group, main};
+use gungraun::{library_benchmark, library_benchmark_group, main, LibraryBenchmarkConfig};
 
 use comline_runtime::contract::{Outcome, Peer};
 
 mod definitions;
 mod scripted;
 
-use definitions::{Reading, CONNECTION_PROTOCOL};
+use definitions::{Reading, CONNECTION_PROTOCOL, COUNT_COPIES_AS_LOOPS};
 use scripted::{
     calling, client, record_call, server, serving, Scripted, ScriptedClient, ScriptedConnection,
     ScriptedServer,
@@ -84,4 +85,8 @@ library_benchmark_group!(
     ]
 );
 
-main!(library_benchmark_groups = [drivers]);
+main!(
+    config = LibraryBenchmarkConfig::default()
+        .env(COUNT_COPIES_AS_LOOPS.0, COUNT_COPIES_AS_LOOPS.1),
+    library_benchmark_groups = [drivers]
+);

@@ -11,7 +11,7 @@ mod write;
 
 use read::{
     is_peer_refusal, method_of, one_outcome, outcome_of, params_of, parse, present, request_id,
-    ErrIn, Version,
+    ErrIn, Object, Version,
 };
 use write::{put_request, put_request_body, put_u64};
 #[cfg(test)]
@@ -25,8 +25,12 @@ mod tests;
 /// checked: writing it costs every frame the same, and a peer refuses what it
 /// can't read. So bytes given to `encode_request_body` or a reply must be one
 /// JSON value, and params an array, an object or nothing. Anything else is a
-/// frame a peer refuses or, if it's still JSON (`[],"x":1`), one where what
-/// follows the first value is read as other members and lost.
+/// frame a peer refuses or, if it's still JSON, one where what follows the
+/// first value is read as other members. Those are ignored (`[],"x":1`), except
+/// an `id` in a one-way call, which has none of its own: the params `[],"id":1`
+/// make it a call that gets an answer, and an end waiting on its own call 1
+/// takes that answer for its reply. The peer can't tell such a frame from a
+/// call, so check params that come from someone else before passing them on.
 ///
 /// Request:  `{"jsonrpc":"2.0","method":<name>,"params":<params>,"id":<n>}`,
 ///           without `params` when there are none
@@ -40,7 +44,8 @@ mod tests;
 /// ordinal space stays entirely non-negative, so the two can never collide.
 ///
 /// It is also a [`ConnectionEnvelope`], for calls in both directions: a
-/// message with a `method` is a request, any other a reply. A request names
+/// message with a `method` is a request, any other a reply, and one with a
+/// `result` or an `error` beside its `method` is refused. A request names
 /// no protocol, only its method - bare (`send`) or qualified
 /// (`chat.Chat/send`), as the schema's `method_names` chose - which the
 /// receiver looks up among the protocols it provides. A one-way call is a
@@ -132,8 +137,8 @@ impl Envelope for JsonRpcEnvelope {
             _version: Version,
             #[serde(borrow, default, deserialize_with = "present")]
             result: Option<&'a RawValue>,
-            #[serde(borrow, default)]
-            error: Option<ErrIn<'a>>,
+            #[serde(borrow, default, deserialize_with = "present")]
+            error: Option<Object<ErrIn<'a>>>,
             id: u64,
         }
         let r: RespIn = parse(frame)?;
@@ -211,11 +216,14 @@ impl ConnectionEnvelope for JsonRpcEnvelope {
             id: Option<u64>,
             #[serde(borrow, default, deserialize_with = "present")]
             result: Option<&'a RawValue>,
-            #[serde(borrow, default)]
-            error: Option<ErrIn<'a>>,
+            #[serde(borrow, default, deserialize_with = "present")]
+            error: Option<Object<ErrIn<'a>>>,
         }
         let m: MessageIn = parse(frame)?;
         Some(match m.method {
+            // Neither a request nor a reply: a result of `1,"method":"m"`
+            // would otherwise call `m` on the end that asked.
+            Some(_) if m.result.is_some() || m.error.is_some() => return None,
             Some(method) => Frame::Request {
                 protocol: None,
                 request: Request {

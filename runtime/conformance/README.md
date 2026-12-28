@@ -83,22 +83,41 @@ that pass. A witness that disagrees with the encoder is a fault in the
 specification's vectors, fixed there, unless the encoder is what's wrong.
 `tests/properties.rs` checks `encoded_len` against `encode` over random values.
 
+## Traces
+
+`comline.trace@1` isn't part of the wire, so it's in no feature and no claim. Its
+cases are in `spec/trace/`, and [`tests/trace.rs`](tests/trace.rs) holds
+`comline_runtime::trace` to those a writer answers for: `records`, `headers` and
+`writes`. Of `regions`, a reader's, a `Recorder` also has to leave behind the two it
+can: `regions/new` and `regions/two-sections`.
+[`comline-trace`](../trace) reads traces, and its own tests hold it to every group
+a reader answers for.
+
 ## Support, and its proof
 
 Rust's claims are in [`support/rust.json`](support/rust.json), held to the
 vectors by the specification's rules. `rust_support_is_proven` writes
 [`reports/rust.json`](reports/rust.json): the claims, with the cases that
-prove each and the level their evidence reached (`passes` when every case of
-a supported feature does), as a langsframew claims report written with
-`langsframew-runner`'s `claims`. The report is drift-checked like the
-vectors, and the docs' language reference is rendered from it.
+prove each and the level their evidence reached, as a langsframew claims
+report written with `langsframew-runner`'s `claims`. The report is
+drift-checked like the vectors, and the docs' language reference is rendered
+from it.
 
-The Observatory has a column per target instead: `reports.yml` runs the same
+A supported feature, every case of which passes, is at the level `passes`, or
+at `fuzzed` when its claim names what fuzzes it: `fuzzed_by`, targets of
+[`runtime/fuzz`](../fuzz/README.md) and property tests as
+`proptest/<property>`. The Observatory grants `fuzzed` only if they ran clean in
+the fuzz report. A new target or property that exercises a feature belongs in
+its claim.
+
+The Observatory has a column per target instead: `claims.yml` runs the same
 test on each (`x86_64-linux`, `aarch64-linux`, `aarch64-macos`,
 `x86_64-windows`, and emulated or cross-compiled: `s390x-linux`,
-`powerpc-linux`, `armv5te-linux`, `i586-linux`, `wasm32-wasip1`) with `CONFORMANCE_CLAIMS=<path>` and
-`CONFORMANCE_TARGET=<target>`, which writes what the cases came to there, a
-failing one included, and publishes them all as `rust.claims.json`.
+`powerpc-linux`, `armv5te-linux`, `i586-linux`, `wasm32-wasip1`) with
+`CONFORMANCE_CLAIMS=<path>` and `CONFORMANCE_TARGET=<target>`, which writes what
+the cases came to there, a failing one included, and publishes the columns to
+`rust.claims.json` as they are measured: a target that couldn't be keeps its last
+one. Only `x86_64-linux` is fuzzed, so only its claims are at `fuzzed`.
 
 With no operating system (`thumbv7em-none`, `thumbv6m-none`,
 `riscv32imc-none`, `armv4t-none`, `armebv7r-none`) the test can't run, so
@@ -125,7 +144,10 @@ Other crates depend on this one by git rev
 - `questions(case)`, `judge(case, answers)` and `byte_diff(got, expected)`;
 - the `Implementation` trait, with `InProcess` (`comline-runtime`) and
   `Lines` (any reader and writer speaking the ops protocol, such as a
-  child process's stdout and stdin); `run_all(cases, implementation)`.
+  child process's stdout and stdin); `run_all(cases, implementation)`. These
+  come with the `langsframew` feature, on by default. Without it (`std`
+  alone) a caller runs the implementation itself, as `comline conformance`
+  does: `Question::request` and `parse_reply` are the ops protocol's lines.
 
 [`comline-reference`](../reference/README.md) is `comline-runtime` as a
 process speaking the ops protocol, for comparing another runtime with the

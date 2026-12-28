@@ -4,6 +4,73 @@ What each version of the Comline specification ([`VERSION`](VERSION))
 changes, newest first. While Comline is in its early days (0.x), a minor
 version may change anything; see [the spec](README.md#the-spec).
 
+## 0.28
+
+A support claim may name what fuzzes its feature, `fuzzed_by`: keys of the
+runtime's own fuzz report (its fuzz targets, and its property tests as
+`proptest/<property>`), which the report carries. An observatory grants the
+`fuzzed` level, checked since 0.20, only when they ran clean, in a fuzz report at
+most 30 days older than the claim. See
+[Support, and its proof](README.md#support-and-its-proof). No vector changes, and
+a runtime that names none stays at `passes`.
+
+## 0.27
+
+Traces: a header says which program it's from (docs#291), in four bytes that
+were zero, and the text after the runtime's version. The format is still
+`comline.trace@1`, and no bytes of an earlier case change: their headers now read
+with `program` as `null`. New cases: `headers/program`, `headers/program-longer`,
+`headers/program-without-a-runtime-name`, `headers/program-past-the-end` and
+`regions/program`. A runtime that writes no traces has nothing to do.
+
+## 0.26
+
+Traces: [`trace/`](trace/readme.md) holds cases of `comline.trace@1`, what a
+process writes down about its own connections (docs#242): every kind of record
+and every error, headers, whole files, reading and writing the ring, and regions
+of shared memory. A trace isn't part of the wire, so no vector and no feature
+changes, and a runtime that writes no traces has nothing to do.
+
+## 0.25
+
+Benchmarks: a new format shape, `byte-array`, is 64 KiB in one `u8[]`, so a
+runtime that encodes or decodes bytes one at a time shows it (runtime#215). No
+vector changes. A runtime that reports benchmarks gains
+`format/<encode|decode>/byte-array/<format>`.
+
+## 0.24
+
+`jsonrpc@1` refuses frames JSON-RPC 2.0 doesn't allow, which a payload that
+isn't one JSON value could make out of a good reply (runtime#206):
+
+- a response with both `result` and `error`, a `null` one too: `null` used to
+  count as absent beside the other. A peer that writes `"result": null` beside
+  its errors, or `"error": null` beside its results, is refused now;
+- an `error` that isn't an object, and a message that isn't one;
+- on a connection, a `method` beside a `result` or an `error`.
+
+New cases for the first two, in a response, a request and a peer's refusal:
+`reject-response-null-result-and-error`, `reject-response-result-and-null-error`,
+`reject-response-null-error`, `reject-response-error-list`,
+`reject-response-list`, `reject-request-list`,
+`reject-peer-refusal-null-result-and-error` and
+`reject-peer-refusal-error-list`. The third has none: a `reject` case can't
+say that a frame is read on a connection. No frame a runtime writes changes.
+
+## 0.23
+
+A constant, an error after `!` and a validator are named by the rule for types
+(core#298): by a name the schema declares or a `use` brings in, or by a path
+from a name in scope or a root. So `common::LIMIT` works after
+`use package::common`, and a bare `LIMIT` doesn't. The `references` group gains
+48 cases, and three refusals are stated:
+
+- a path from a name in scope to nothing (`types::Nowhere`) is
+  `reference::not-in-scope`, a type's too;
+- two errors of one name, both thrown in one schema, are
+  `reference::defined-twice`, whichever way the functions write them;
+- so is a thrown error with the name of something the schema declares.
+
 ## 0.22
 
 `stream`: the default frame limit is 32,767 bytes on a target whose sizes are

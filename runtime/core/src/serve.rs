@@ -9,19 +9,21 @@ use crate::contract::{
     RuntimeError, WireFormat,
 };
 use crate::handshake::{self, Facts, Handshake, Handshake1};
-use crate::observe::{self, Direction, Observation, Observer, Recovery};
+use crate::observe::{self, DefaultObserver, Direction, Observation, Observer, Recovery};
+use crate::panics;
 use crate::transport::Transport;
 
 /// Serves one protocol implementation over a [`Transport`], reusing its buffers
 /// across calls (§4.6 — no per-call allocation on the frame path). Generic over
 /// the [`Envelope`]; defaults to the `comline.call` envelope.
 ///
-/// An [`Observer`] watches it when one is set ([`observed`](Self::observed)).
+/// An [`Observer`] watches it, set with [`observed`](Self::observed), or else the
+/// [`DefaultObserver`].
 /// Each transport given to [`serve`](Self::serve), [`serve_with`](Self::serve_with)
 /// or [`serve_unverified`](Self::serve_unverified) is a connection of its own,
 /// with its own [`id`](Self::id); [`serve_one`](Self::serve_one) goes on under
 /// the current one.
-pub struct Server<D, W, F = Call1Envelope, O = ()> {
+pub struct Server<D, W, F = Call1Envelope, O = DefaultObserver> {
     dispatch: D,
     format: W,
     envelope: F,
@@ -48,7 +50,7 @@ impl<D: Dispatch, W: WireFormat, F: Envelope> Server<D, W, F> {
             body: Vec::new(),
             response: Vec::new(),
             id: next_connection_id(),
-            observer: (),
+            observer: DefaultObserver::default(),
         }
     }
 
@@ -153,14 +155,15 @@ impl<D: Dispatch, W: WireFormat, F: Envelope, O: Observer> Server<D, W, F, O> {
         );
 
         self.body.clear();
-        // An error the dispatcher returns fails *this call*, not the
-        // connection: a fault answers it, so the caller doesn't wait out its
+        // An error the dispatcher returns, or a panic, fails *this call*, not
+        // the connection: a fault answers it, so the caller doesn't wait out its
         // timeout for a reply that was never coming, and the loop goes on to
         // the next call.
         //
         // What this can't see is the call's arity: a *one-way* call that
-        // errors here is answered too, and its caller reads that fault as the
-        // reply to its next call. The dispatcher is the layer that knows. A
+        // errors here is answered too, and its caller finds that fault ahead of
+        // the reply to its next call. `Client` skips it; one that doesn't is a
+        // reply behind from then on. The dispatcher is the layer that knows. A
         // generated one records `reply.failed(error)` for a request/response
         // call and `reply.dropped(error)` for a one-way one, which leaves an
         // unknown call and an answer that doesn't encode to be errors. An
@@ -169,11 +172,11 @@ impl<D: Dispatch, W: WireFormat, F: Envelope, O: Observer> Server<D, W, F, O> {
         let (outcome, recovery) = {
             let mut reply = Reply::new(&mut self.body);
             let dispatched = match idx {
-                Some(idx) => {
+                Some(idx) => panics::catch(|| {
                     self.dispatch
                         .dispatch(Kind::Id(idx), req.params, &self.format, &mut reply)
-                }
-                None => Err(RuntimeError::UnknownCall),
+                }),
+                None => Some(Err(RuntimeError::UnknownCall)),
             };
             observe::settle(dispatched, &reply)
         };
@@ -286,7 +289,7 @@ impl<D: Dispatch, W: WireFormat, F: Envelope, O: Observer> Server<D, W, F, O> {
     ) -> Result<(), RuntimeError> {
         self.id = next_connection_id();
         let local = Facts::new(ir_hash, self.format.name(), self.envelope.name());
-        handshake::respond(handshake, transport, &local)?;
+        handshake::respond(handshake, transport, &local, &mut self.observer, self.id)?;
         self.serve_calls(transport)
     }
 }

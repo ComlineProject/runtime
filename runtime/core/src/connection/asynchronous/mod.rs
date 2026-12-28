@@ -1,9 +1,12 @@
+mod backlog;
 mod builder;
 mod driver;
+mod gone;
 mod handle;
 mod options;
 mod peer;
 
+pub use backlog::Backlog;
 pub use builder::AsyncConnectionBuilder;
 pub use handle::{AsyncHandle, WeakHandle};
 pub use options::ConnectionOptions;
@@ -18,7 +21,6 @@ use alloc::collections::BTreeMap;
 use futures_channel::mpsc;
 use futures_util::stream::FuturesUnordered;
 
-use crate::connection::extensions::next_connection_id;
 use crate::connection::{Extensions, State};
 use crate::contract::stream::DEFAULT_MAX_FRAME;
 use crate::contract::{
@@ -27,9 +29,12 @@ use crate::contract::{
 };
 use crate::handshake::v2::Negotiated;
 use crate::handshake::{AsyncHandshake, Handshake1};
+use crate::observe::{DefaultObserver, Observer};
 use crate::transport::AsyncTransport;
 
+use backlog::{Held, Unsent};
 use driver::{Calls, Command, Driver, End, Providers, Shared};
+use gone::Gone;
 
 /// One end of a connection, driven by a future: register what this side
 /// provides with [`provide`](Self::provide), take [`handle`](Self::handle)s
@@ -48,15 +53,19 @@ use driver::{Calls, Command, Driver, End, Providers, Shared};
 /// [`weak_handle`](Self::weak_handle) calls the peer without keeping it
 /// alive, for a side that serves until the peer leaves; one that never
 /// takes a handle does that too.
-pub struct AsyncConnection<T, W, F = Call2Envelope> {
+///
+/// An [`Observer`] watches it, set before its handshake
+/// ([`builder`](Self::builder)), or else the [`DefaultObserver`].
+pub struct AsyncConnection<T, W, F = Call2Envelope, O: Observer = DefaultObserver> {
     transport: T,
-    shared: Arc<Shared<W, F>>,
-    end: End<W, F>,
+    shared: Arc<Shared<W, F, O>>,
+    end: End<W, F, O>,
     commands: mpsc::UnboundedReceiver<Command>,
     /// A [`handle`](Self::handle) was taken, so the last one ends it.
     handed_out: AtomicBool,
-    providers: Providers<W, F>,
+    providers: Providers<W, F, O>,
     limit: usize,
+    max_unanswered: Backlog,
     /// What the connection's handshake agreed, when it negotiated protocol by
     /// protocol (`comline.handshake@2`): what [`provide`](Self::provide) checks against.
     agreed: Option<Negotiated>,
@@ -96,36 +105,7 @@ where
     /// [`new_unverified`](AsyncConnection::new_unverified) with another
     /// envelope.
     pub fn with_envelope_unverified(transport: T, format: W, envelope: F) -> Self {
-        let (commands_tx, commands) = mpsc::unbounded();
-        let shared = Arc::new(Shared {
-            format,
-            envelope,
-            id: next_connection_id(),
-            calls: Mutex::new(Calls {
-                state: State::unordered(),
-                waiting: BTreeMap::new(),
-                ended_by: None,
-                outcome: None,
-                closers: Vec::new(),
-            }),
-            commands: commands_tx,
-            // The connection's own, until it runs.
-            handles: AtomicUsize::new(1),
-            extensions: Mutex::new(Extensions::default()),
-            handlers_waiting: AtomicUsize::new(0),
-            timer: OnceLock::new(),
-            max_frame: AtomicUsize::new(DEFAULT_MAX_FRAME),
-        });
-        Self {
-            transport,
-            end: End(Arc::clone(&shared)),
-            shared,
-            commands,
-            handed_out: AtomicBool::new(false),
-            providers: Vec::new(),
-            limit: 1,
-            agreed: None,
-        }
+        Self::builder(transport, format, envelope).unverified()
     }
 
     /// The `comline.handshake@1` exchange over `transport` with another envelope:
@@ -169,6 +149,60 @@ where
         Self::builder(transport, format, envelope)
             .accept(handshake, ir_hash)
             .await
+    }
+}
+
+impl<T, W, F, O> AsyncConnection<T, W, F, O>
+where
+    T: AsyncTransport,
+    W: WireFormat + Send + Sync + 'static,
+    F: ConnectionEnvelope + Send + Sync + 'static,
+    O: Observer + Send + 'static,
+{
+    /// The connection `id` over `transport`, its handshake done, with every
+    /// option's default.
+    fn open(
+        transport: T,
+        format: W,
+        envelope: F,
+        observer: O,
+        id: ConnectionId,
+        agreed: Option<Negotiated>,
+    ) -> Self {
+        let (commands_tx, commands) = mpsc::unbounded();
+        let shared = Arc::new(Shared {
+            format,
+            envelope,
+            id,
+            calls: Mutex::new(Calls {
+                state: State::unordered(),
+                waiting: BTreeMap::new(),
+                ended_by: None,
+                outcome: None,
+                closers: Vec::new(),
+                observer,
+            }),
+            commands: commands_tx,
+            // The connection's own, until it runs.
+            handles: AtomicUsize::new(1),
+            extensions: Mutex::new(Extensions::default()),
+            handlers_waiting: AtomicUsize::new(0),
+            timer: OnceLock::new(),
+            max_frame: AtomicUsize::new(DEFAULT_MAX_FRAME),
+            gone: Gone::default(),
+            unsent: Unsent::new(Backlog::DEFAULT),
+        });
+        Self {
+            transport,
+            end: End(Arc::clone(&shared)),
+            shared,
+            commands,
+            handed_out: AtomicBool::new(false),
+            providers: Vec::new(),
+            limit: 1,
+            max_unanswered: Backlog::DEFAULT,
+            agreed,
+        }
     }
 
     /// Provide `protocol` on this connection: the peer's requests to it go to
@@ -223,8 +257,8 @@ where
     ///   anything is queued or a request id is spent; the connection keeps
     ///   working.
     /// - A handler's reply over it is sent as a fault, so the caller hears
-    ///   [`RuntimeError::Provider`]. This runtime doesn't log; a provider
-    ///   that wants to know checks its replies' size itself.
+    ///   [`RuntimeError::Provider`], and an observer
+    ///   [`Recovery::ReplyTooLarge`](crate::observe::Recovery::ReplyTooLarge).
     ///
     /// A frame the transport refuses to send all the same (its limit is
     /// lower than this) ends [`run`](Self::run) with
@@ -233,11 +267,50 @@ where
         self.shared.max_frame.store(max_frame, Ordering::Relaxed);
     }
 
+    /// How many of the peer's requests may be unanswered, and how many bytes
+    /// of them; by default [`Backlog::DEFAULT`]. One counts from its arrival
+    /// until its reply is written, so this covers a peer that sends faster
+    /// than its requests are handled, and one that doesn't read the replies.
+    ///
+    /// Over it, once the handlers have had a turn:
+    ///
+    /// - A request is answered with a fault, and its handler doesn't run. The
+    ///   caller hears [`RuntimeError::Provider`], as for any fault: the
+    ///   envelopes have no way yet to say that this side is busy.
+    /// - A one-way request that the envelope marks as one (`jsonrpc@1` does)
+    ///   ends the connection, and [`run`](Self::run) returns
+    ///   [`RuntimeError::Busy`]: nobody could be told that it was lost.
+    ///   `comline.call@2` and `@3` don't mark them, so there it's answered with
+    ///   a fault that its caller ignores, and **is lost**.
+    /// - A peer that doesn't read the faults either ends the connection the
+    ///   same way, once 1 MiB of them wait.
+    ///
+    /// An observer hears of each
+    /// ([`Recovery::TooManyUnanswered`](crate::observe::Recovery::TooManyUnanswered),
+    /// [`Observation::CutOff`](crate::observe::Observation::CutOff)).
+    ///
+    /// Replies are read all the while, so a handler that calls the peer back
+    /// doesn't get stuck. More handlers than this don't run at once, whatever
+    /// [`concurrent`](Self::concurrent) says.
+    pub fn set_max_unanswered(&mut self, max: Backlog) {
+        self.max_unanswered = max;
+    }
+
+    /// How much of this side's own, calls and notifications, may wait to be
+    /// sent; by default [`Backlog::DEFAULT`]. Over it, a call or a
+    /// notification is [`RuntimeError::Busy`]: nothing is queued, and the
+    /// connection keeps working.
+    ///
+    /// Before [`run`](Self::run) starts nothing is sent, so all of it waits.
+    pub fn set_max_unsent(&mut self, max: Backlog) {
+        self.shared.unsent.set_max(max);
+    }
+
     /// A handle to call the peer with, from any task. Calls made before
     /// [`run`](Self::run) starts are sent once it does. It keeps the
     /// connection alive: once every handle taken is gone, `run` sends
     /// what's queued and ends.
-    pub fn handle(&self) -> AsyncHandle<W, F> {
+    pub fn handle(&self) -> AsyncHandle<W, F, O> {
         self.handed_out.store(true, Ordering::SeqCst);
         self.shared.handles.fetch_add(1, Ordering::SeqCst);
         AsyncHandle {
@@ -250,7 +323,7 @@ where
     /// A handle that calls the peer without keeping the connection alive,
     /// as [`AsyncHandle::downgrade`]. `handle().downgrade()` before `run`
     /// would take, then drop, a handle that does, ending it.
-    pub fn weak_handle(&self) -> WeakHandle<W, F> {
+    pub fn weak_handle(&self) -> WeakHandle<W, F, O> {
         WeakHandle(AsyncHandle {
             shared: Arc::clone(&self.shared),
             from_handler: false,
@@ -272,6 +345,8 @@ where
     /// receive (a frame over its limit is [`RuntimeError::FrameTooLarge`]),
     /// a received frame is malformed ([`RuntimeError::Envelope`]), or the
     /// peer says it couldn't read a request ([`RuntimeError::PeerRefused`]).
+    /// A peer that goes too far past the limit on its requests is
+    /// [`RuntimeError::Busy`] ([`set_max_unanswered`](Self::set_max_unanswered)).
     /// A send that finds the peer gone ([`RuntimeError::is_closed`]) ends it
     /// as a closed stream does.
     ///
@@ -280,6 +355,14 @@ where
     /// finish, and their replies are sent if the peer still takes them.
     /// Calls to the peer fail from then on, so a handler calling it back
     /// doesn't wait forever.
+    ///
+    /// **Handlers are told** that nobody waits for them any more
+    /// ([`AsyncPeer::caller_gone`]), however the connection ends. When the
+    /// peer closed, `run` returns only once they have finished, so one that
+    /// waits on something else forever keeps it from returning: await
+    /// `caller_gone` beside such a wait. When this side closes, or the
+    /// connection fails, they get one more turn, and are dropped at the next
+    /// `await` that has to wait.
     ///
     /// Calls still waiting, and any made after, then fail with
     /// [`RuntimeError::Transport`], whose cause says why it ended:
@@ -301,6 +384,9 @@ where
             queue: VecDeque::new(),
             running: FuturesUnordered::new(),
             outbox: VecDeque::new(),
+            unanswered: Held::default(),
+            max_unanswered: self.max_unanswered,
+            refusals: 0,
             unflushed: false,
             closing: unheld,
             peer_gone: false,

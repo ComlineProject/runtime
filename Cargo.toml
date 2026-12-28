@@ -2,8 +2,11 @@
 resolver = "2"
 members = [
     "runtime/core",
+    "runtime/core/async-bench",
     "runtime/conformance",
     "runtime/reference",
+    "runtime/trace",
+    "runtime/trace-host",
     "runtime-std-extra",
     "runtime/ffi",
     "runtime/ffi/bench",

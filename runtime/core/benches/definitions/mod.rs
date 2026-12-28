@@ -4,8 +4,9 @@
 
 //! The shared benchmark definitions (`runtime/conformance/spec/benches/`), in Rust.
 //!
-//! The format shapes are declared as generated Rust declares types, with plain
-//! `serde` derives, and each function builds the value its shape in
+//! The format shapes are declared as generated Rust declares types, with
+//! `serde` derives and the runtime's adapters where generated code uses them,
+//! and each function builds the value its shape in
 //! `formats.json` holds: the benches measure what generated code runs, so
 //! they encode and decode these types, not the conformance crate's `Value`.
 //! The constants are the envelope, handshake and connection definitions.
@@ -21,6 +22,26 @@ use comline_runtime::handshake::v2::{
     WireEntry, WireKind, Exchange, Hash128, Hello, PackageVersion, Protocol, Release,
 };
 use serde::{Deserialize, Serialize};
+
+// ── how the benches run ──────────────────────────────────────────────────────
+
+/// An environment variable each bench target sets for its benchmarks, so a
+/// large copy counts the work it does.
+///
+/// On x86_64, glibc copies 8 KiB or more, and fills 2 KiB or more, with one
+/// repeated instruction (`rep movsb`, `rep stosb`). A processor moves many
+/// bytes at a time for it, but Callgrind counts one instruction per byte: a
+/// copy of 64 KiB counted 65,543, where 4 KiB counted 418. With both
+/// thresholds out of reach, glibc uses its vector loop at every size, and
+/// 64 KiB counts 6,178.
+///
+/// Gungraun clears the environment, so this can't be set around `cargo
+/// bench`. Other architectures' glibc ignores it.
+pub const COUNT_COPIES_AS_LOOPS: (&str, &str) = (
+    "GLIBC_TUNABLES",
+    "glibc.cpu.x86_rep_movsb_threshold=0x7fffffffffffffff:\
+     glibc.cpu.x86_rep_stosb_threshold=0x7fffffffffffffff",
+);
 
 // ── envelopes.json ───────────────────────────────────────────────────────────
 
@@ -250,6 +271,26 @@ pub fn large_array() -> Vec<Sample> {
             weight: (31 * i % 65536) as u16,
         })
         .collect()
+}
+
+/// `byte-array`: a `u8[]` through the adapters generated code gives it, as the
+/// wrapper around a function's returned `u8[]` has them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ByteArray(
+    #[serde(
+        deserialize_with = "comline_runtime::bounds::decode::bytes",
+        serialize_with = "comline_runtime::bounds::encode::bytes"
+    )]
+    pub Vec<u8>,
+);
+
+/// The number of bytes in `byte-array`.
+pub const BYTE_ARRAY_LEN: usize = 65536;
+
+/// `byte-array`: byte `i` is `31i mod 256`.
+pub fn byte_array() -> ByteArray {
+    ByteArray((0..BYTE_ARRAY_LEN).map(|i| (31 * i % 256) as u8).collect())
 }
 
 /// `enum-heavy`.

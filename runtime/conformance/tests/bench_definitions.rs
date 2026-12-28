@@ -205,6 +205,7 @@ fn mirror_bytes(id: &str, format: &str) -> Vec<u8> {
         "string-heavy" => encode(format, &definitions::string_heavy()),
         "nested" => encode(format, &definitions::nested()),
         "large-array" => encode(format, &definitions::large_array()),
+        "byte-array" => encode(format, &definitions::byte_array()),
         "enum-heavy" => encode(format, &definitions::enum_heavy()),
         other => panic!("shape `{other}` has no mirror in core/benches/definitions"),
     }
@@ -222,6 +223,7 @@ fn shapes_round_trip_in_every_format() {
             "string-heavy",
             "nested",
             "large-array",
+            "byte-array",
             "enum-heavy"
         ]
     );
@@ -249,6 +251,11 @@ fn shapes_round_trip_in_every_format() {
         panic!("large-array isn't an array");
     };
     assert_eq!(items.len(), definitions::LARGE_ARRAY_LEN);
+    let bytes = formats.shapes.iter().find(|s| s.id == "byte-array");
+    let Some(Value::Array(items)) = bytes.map(|s| &s.value) else {
+        panic!("byte-array isn't an array");
+    };
+    assert_eq!(items.len(), definitions::BYTE_ARRAY_LEN);
 }
 
 #[test]

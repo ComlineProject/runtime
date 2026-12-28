@@ -10,8 +10,8 @@
 //!
 //! [`Shaped`] wraps a format's deserializer and goes with every value it
 //! reads, however deep. A struct written in the other shape is refused, and
-//! so are bytes where a string is expected (MessagePack's `bin`). Nothing
-//! else changes, and nothing is allocated.
+//! so are bytes where a string is expected (MessagePack's `bin`), and a string
+//! where a byte array is. Nothing else changes, and nothing is allocated.
 
 use core::fmt;
 
@@ -47,6 +47,12 @@ struct StructVisitor<V> {
 /// The visitor of a string: never bytes.
 struct StrVisitor<V> {
     visitor: V,
+}
+
+/// The visitor of a byte array: never bytes or a string.
+struct ArrayVisitor<V> {
+    visitor: V,
+    shape: StructShape,
 }
 
 struct ShapedSeed<S> {
@@ -96,8 +102,6 @@ impl<'de, D: Deserializer<'de>> Deserializer<'de> for Shaped<D> {
         deserialize_f32,
         deserialize_f64,
         deserialize_char,
-        deserialize_bytes,
-        deserialize_byte_buf,
         deserialize_option,
         deserialize_unit,
         deserialize_seq,
@@ -112,6 +116,17 @@ impl<'de, D: Deserializer<'de>> Deserializer<'de> for Shaped<D> {
 
     fn deserialize_string<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, D::Error> {
         self.de.deserialize_string(StrVisitor { visitor })
+    }
+
+    /// A byte array is an array of integers in both formats, so it's read as
+    /// one, just as a `Vec<u8>` is: never from a string, which the formats' own
+    /// `deserialize_bytes` would take.
+    fn deserialize_bytes<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, D::Error> {
+        self.de.deserialize_seq(ArrayVisitor { visitor, shape: self.shape })
+    }
+
+    fn deserialize_byte_buf<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, D::Error> {
+        self.deserialize_bytes(visitor)
     }
 
     fn deserialize_unit_struct<V: Visitor<'de>>(self, name: &'static str, visitor: V) -> Result<V::Value, D::Error> {
@@ -283,6 +298,21 @@ impl<'de, V: Visitor<'de>> Visitor<'de> for StrVisitor<V> {
     // `visit_bytes` is left to the default, which refuses it: a string is
     // never bytes on the wire, though serde's own string visitors take UTF-8
     // bytes for one.
+}
+
+impl<'de, V: Visitor<'de>> Visitor<'de> for ArrayVisitor<V> {
+    type Value = V::Value;
+
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        self.visitor.expecting(f)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
+        self.visitor.visit_seq(ShapedAccess { access: seq, shape: self.shape })
+    }
+
+    // The rest is left to the defaults, which refuse it. `rmp-serde` hands
+    // over a string that isn't UTF-8 as bytes, even when asked for a sequence.
 }
 
 impl<'de, A: SeqAccess<'de>> SeqAccess<'de> for ShapedAccess<A> {

@@ -52,7 +52,7 @@ future, not as spawned tasks.
   [`AsyncHandshake`], a custom one included, as the blocking
   [`Connection`]'s do a [`Handshake`](crate::handshake::Handshake).
   [`builder`](AsyncConnection::builder) sets a connection up before its
-  handshake runs: its clock, the handshake's deadline, its frame limit,
+  handshake runs: its clock, the handshake's deadline, its limits,
   one by one or from a [`ConnectionOptions`], which a package's generated
   `connect`, `accept` and `serve` take.
 - **Providers** implement [`AsyncDispatch`]; their handlers get an
@@ -61,11 +61,17 @@ future, not as spawned tasks.
   except while every running handler waits on a call to the peer: then
   the next starts, since it may be that call's nested request.
   [`concurrent`](AsyncConnection::concurrent) lets several run at once.
+  What a handler sends the peer before it returns goes out before its
+  reply, as on a blocking connection.
 - **Timeouts** need a clock, which the executor has:
   [`set_timer`](AsyncConnection::set_timer), or the builder's
   [`timer`](AsyncConnectionBuilder::timer). Without one,
   [`AsyncPeer::call_with_timeout`] waits. Dropping a call's future gives up
   on it too, so the executor's own timeout works as well.
+- **A peer that leaves** doesn't stop the handlers running for it, and
+  [`run`](AsyncConnection::run) waits for them. One that waits on something
+  other than the peer awaits [`AsyncPeer::caller_gone`] beside it, to hear
+  that nobody waits for its answer any more.
 - **Handshake deadline:** with the builder's timer, the handshake has
   [`DEFAULT_HANDSHAKE_TIMEOUT`] in all
   ([`handshake_timeout`](AsyncConnectionBuilder::handshake_timeout) sets
@@ -80,6 +86,15 @@ future, not as spawned tasks.
   handler's reply over it is sent as a fault. A frame over the transport's
   limit arriving from the peer ends [`run`](AsyncConnection::run) with
   that error.
+- **What piles up is limited** too, by default to [`Backlog::DEFAULT`] each
+  way: the peer's requests that aren't answered yet
+  ([`set_max_unanswered`](AsyncConnection::set_max_unanswered)), which past
+  it are refused with a fault, and this side's own frames that aren't sent
+  yet ([`set_max_unsent`](AsyncConnection::set_max_unsent)), past which a
+  call is [`RuntimeError::Busy`](crate::contract::RuntimeError::Busy).
+- **Observed** by an [`Observer`](crate::observe::Observer) when the builder is
+  given [one](AsyncConnectionBuilder::observer): the handshake, every frame and
+  call, and what the driver recovers from.
 
 [`Stream`]: futures_util::Stream
 [`Sink`]: futures_util::Sink
@@ -104,8 +119,8 @@ mod tests;
 #[cfg(feature = "async")]
 pub use asynchronous::{
     Answer, AsyncConnection, AsyncConnectionBuilder, AsyncDispatch, AsyncHandle, AsyncPeer,
-    BoxFuture, ConnectionOptions, OwnedOutcome, Timer, WeakHandle,
+    Backlog, BoxFuture, ConnectionOptions, OwnedOutcome, Timer, WeakHandle,
 };
-pub use blocking::{Connection, ConnectionBuilder, Handle};
+pub use blocking::{Connection, ConnectionBuilder, Handle, DEFAULT_MAX_NESTED};
 pub use extensions::Extensions;
 pub use state::{Event, State};

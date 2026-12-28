@@ -43,6 +43,15 @@ pub mod serve;
 #[cfg(feature = "alloc")]
 pub mod transport;
 
+// Writing `comline.trace@1`: what the observers see, as records in a file or in
+// memory another process follows.
+#[cfg(feature = "alloc")]
+pub mod trace;
+
+// Keeps a handler's panic from ending its connection.
+#[cfg(feature = "alloc")]
+mod panics;
+
 // What a generated `validate()` reports, and the `Validate` trait it implements.
 #[cfg(feature = "alloc")]
 pub mod validation;

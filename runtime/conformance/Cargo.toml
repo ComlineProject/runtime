@@ -10,16 +10,19 @@ publish = false
 # must reproduce, computed here from `comline-runtime`; see README.md.
 
 [features]
-default = ["std"]
+default = ["std", "langsframew"]
 # Without `std` (and it is for `target_os = "none"`): what answers a question,
 # for `comline-reference` on bare metal. `std` adds the cases, the runner that
 # judges them, and the formats that need it.
 std = [
     "comline-runtime/std",
-    "dep:langsframew-runner",
     "serde/std",
     "serde_json/std",
 ]
+# Asking an implementation a whole corpus (`runner::run_all`, `Lines`,
+# `InProcess`) and writing claims reports. The CLI goes without: it runs the
+# implementation itself, and needs only the questions and the judging.
+langsframew = ["std", "dep:langsframew-runner"]
 
 [dependencies]
 comline-runtime = { path = "../core", default-features = false, features = ["jsonrpc"] }
@@ -27,10 +30,18 @@ comline-runtime = { path = "../core", default-features = false, features = ["jso
 # always the revision spec/REV pins: the fact names and values the profiles
 # use.
 comline-catalog = { path = "spec/rust" }
-# Running the corpus (cases, implementations, outcomes); see runner.rs.
+# Running the corpus; see runner.rs.
 langsframew-runner = { git = "https://github.com/Kinflou/langsframew", tag = "v0.9.0", optional = true }
 serde = { version = "1.0.190", default-features = false, features = ["alloc", "derive"] }
 serde_json = { version = "1.0.108", default-features = false, features = ["alloc"] }
+
+[[test]]
+name = "conformance"
+required-features = ["langsframew"]
+
+[[example]]
+name = "claims"
+required-features = ["langsframew"]
 
 [dev-dependencies]
 # Generated Rust uses it for fixed arrays longer than 32.

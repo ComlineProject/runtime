@@ -16,9 +16,9 @@ cargo build --release -p comline-reference
 target/release/comline-reference
 ```
 
-Build it at the same commit as the vectors you vendor (`VECTORS_REV`), so it
-answers the way they do. It reads requests from stdin until stdin ends, then
-exits 0.
+Build it at a commit that vendors the same specification commit as you do
+([`spec/REV`](../conformance/spec/REV)), so it answers the way your vectors do.
+It reads requests from stdin until stdin ends, then exits 0.
 
 ### On bare metal
 
@@ -34,7 +34,7 @@ qemu-system-arm -M mps2-an386 -display none -serial none -monitor none \
 ```
 
 Without `std` the runtime has no JSON or MessagePack format, so it answers
-`not_implemented` for them. `reports.yml` has the machine for each target, and
+`not_implemented` for them. `claims.yml` has the machine for each target, and
 [`bare/`](bare) their memory. A new target needs both, and its reset code and
 semihosting call in `src/bare.rs`.
 

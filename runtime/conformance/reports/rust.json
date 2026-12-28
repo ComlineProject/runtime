@@ -6,7 +6,11 @@
       "claims": {
         "envelope-call1": {
           "failing": [],
-          "level": "passes",
+          "fuzzed_by": [
+            "envelope_decode",
+            "proptest/opaque_envelopes_give_any_payload_back"
+          ],
+          "level": "fuzzed",
           "proven_by": [
             "envelope-call1/request",
             "envelope-call1/request-large-id",
@@ -25,7 +29,13 @@
         },
         "envelope-call2": {
           "failing": [],
-          "level": "passes",
+          "fuzzed_by": [
+            "envelope_decode",
+            "ffi_vs_core",
+            "proptest/opaque_envelopes_give_any_payload_back",
+            "proptest/calls_on_a_connection_say_which_way_a_frame_goes"
+          ],
+          "level": "fuzzed",
           "proven_by": [
             "envelope-call2/request",
             "envelope-call2/request-two-byte-protocol",
@@ -48,7 +58,12 @@
         },
         "envelope-call3": {
           "failing": [],
-          "level": "passes",
+          "fuzzed_by": [
+            "ffi_vs_core",
+            "proptest/opaque_envelopes_give_any_payload_back",
+            "proptest/calls_on_a_connection_say_which_way_a_frame_goes"
+          ],
+          "level": "fuzzed",
           "proven_by": [
             "envelope-call3/request",
             "envelope-call3/request-two-byte-protocol",
@@ -74,7 +89,16 @@
         },
         "envelope-jsonrpc": {
           "failing": [],
-          "level": "passes",
+          "fuzzed_by": [
+            "envelope_decode",
+            "ffi_vs_core",
+            "proptest/jsonrpc_gives_structured_params_back",
+            "proptest/jsonrpc_gives_any_result_back",
+            "proptest/jsonrpc_says_which_way_a_frame_goes",
+            "proptest/a_payload_cant_change_a_jsonrpc_frame",
+            "proptest/a_payload_cant_change_a_jsonrpc_outcome"
+          ],
+          "level": "fuzzed",
           "proven_by": [
             "envelope-jsonrpc/request",
             "envelope-jsonrpc/request-large-id",
@@ -95,6 +119,12 @@
             "envelope-jsonrpc/reject-request-scalar-params",
             "envelope-jsonrpc/reject-request-null-id",
             "envelope-jsonrpc/reject-response-result-and-error",
+            "envelope-jsonrpc/reject-response-null-result-and-error",
+            "envelope-jsonrpc/reject-response-result-and-null-error",
+            "envelope-jsonrpc/reject-response-null-error",
+            "envelope-jsonrpc/reject-response-error-list",
+            "envelope-jsonrpc/reject-response-list",
+            "envelope-jsonrpc/reject-request-list",
             "envelope-jsonrpc/reject-response-error-without-message",
             "envelope-jsonrpc/reject-response-without-version",
             "envelope-jsonrpc/accept-request-params-null",
@@ -135,6 +165,8 @@
             "envelope-jsonrpc/reject-peer-refusal-without-id",
             "envelope-jsonrpc/reject-peer-refusal-result",
             "envelope-jsonrpc/reject-peer-refusal-result-and-error",
+            "envelope-jsonrpc/reject-peer-refusal-null-result-and-error",
+            "envelope-jsonrpc/reject-peer-refusal-error-list",
             "envelope-jsonrpc/reject-peer-refusal-without-message",
             "envelope-jsonrpc/reject-peer-refusal-other-version",
             "envelope-jsonrpc/reject-peer-refusal-repeated-id"
@@ -143,7 +175,15 @@
         },
         "format-json": {
           "failing": [],
-          "level": "passes",
+          "fuzzed_by": [
+            "decode_no_panic",
+            "seed_vs_derive",
+            "proptest/json_round_trips",
+            "proptest/json_writes_only_json",
+            "proptest/json_decodes_only_values",
+            "proptest/seed_agrees_with_derive"
+          ],
+          "level": "fuzzed",
           "proven_by": [
             "format-json/bool-true",
             "format-json/bool-false",
@@ -246,7 +286,14 @@
         },
         "format-msgpack": {
           "failing": [],
-          "level": "passes",
+          "fuzzed_by": [
+            "decode_no_panic",
+            "seed_vs_derive",
+            "proptest/msgpack_round_trips",
+            "proptest/msgpack_decodes_only_values",
+            "proptest/seed_agrees_with_derive"
+          ],
+          "level": "fuzzed",
           "proven_by": [
             "format-msgpack/bool-true",
             "format-msgpack/bool-false",
@@ -351,7 +398,15 @@
         },
         "format-packed": {
           "failing": [],
-          "level": "passes",
+          "fuzzed_by": [
+            "decode_no_panic",
+            "seed_vs_derive",
+            "packed_canonical",
+            "proptest/packed_round_trips",
+            "proptest/packed_is_canonical",
+            "proptest/seed_agrees_with_derive"
+          ],
+          "level": "fuzzed",
           "proven_by": [
             "format-packed/bool-true",
             "format-packed/bool-false",
@@ -468,7 +523,11 @@
         },
         "handshake-1": {
           "failing": [],
-          "level": "passes",
+          "fuzzed_by": [
+            "envelope_decode",
+            "ffi_vs_core"
+          ],
+          "level": "fuzzed",
           "proven_by": [
             "handshake-1/json-call1",
             "handshake-1/msgpack-call1",
@@ -489,7 +548,10 @@
         },
         "handshake-2": {
           "failing": [],
-          "level": "passes",
+          "fuzzed_by": [
+            "ffi_handshake2"
+          ],
+          "level": "fuzzed",
           "proven_by": [
             "handshake-2/hello",
             "handshake-2/hello-symmetric-wide",
@@ -588,7 +650,11 @@
         },
         "outcome": {
           "failing": [],
-          "level": "passes",
+          "fuzzed_by": [
+            "envelope_decode",
+            "ffi_vs_core"
+          ],
+          "level": "fuzzed",
           "proven_by": [
             "outcome/ok",
             "outcome/ok-empty",
@@ -603,7 +669,11 @@
         },
         "sizes-json": {
           "failing": [],
-          "level": "passes",
+          "fuzzed_by": [
+            "sizes_vs_core",
+            "proptest/json_encoded_len_is_the_length"
+          ],
+          "level": "fuzzed",
           "proven_by": [
             "sizes-json/bool",
             "sizes-json/u8",
@@ -667,7 +737,11 @@
         },
         "sizes-msgpack": {
           "failing": [],
-          "level": "passes",
+          "fuzzed_by": [
+            "sizes_vs_core",
+            "proptest/msgpack_encoded_len_is_the_length"
+          ],
+          "level": "fuzzed",
           "proven_by": [
             "sizes-msgpack/bool",
             "sizes-msgpack/u8",
@@ -734,7 +808,11 @@
         },
         "sizes-packed": {
           "failing": [],
-          "level": "passes",
+          "fuzzed_by": [
+            "sizes_vs_core",
+            "proptest/packed_encoded_len_is_the_length"
+          ],
+          "level": "fuzzed",
           "proven_by": [
             "sizes-packed/bool",
             "sizes-packed/u8",
@@ -800,7 +878,10 @@
         },
         "stream": {
           "failing": [],
-          "level": "passes",
+          "fuzzed_by": [
+            "stream_split"
+          ],
+          "level": "fuzzed",
           "proven_by": [
             "stream/prefix-zero",
             "stream/prefix-small",

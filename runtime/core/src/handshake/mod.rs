@@ -25,11 +25,19 @@
 //! [`AsyncConnectionBuilder`](crate::connection::AsyncConnectionBuilder)'s.
 //! A peer that doesn't answer in time is [`RuntimeError::Timeout`]. The
 //! handshake itself doesn't see the deadline: its reads simply end.
+//!
+//! **Observed.** An [`Observer`](crate::observe::Observer) set before the
+//! handshake hears that it started, each frame it sent or received, and how it
+//! ended, whichever handshake it is: the frames are seen on the transport it's
+//! given.
 
 #[cfg(feature = "async")]
 use crate::transport::AsyncTransport;
-use crate::contract::RuntimeError;
+use crate::contract::{ConnectionId, RuntimeError};
+use crate::observe::{self, Observation, Observer};
 use crate::transport::Transport;
+
+use per_protocol::PackageFacts;
 #[cfg(feature = "async")]
 use core::future::Future;
 use core::time::Duration;
@@ -40,9 +48,13 @@ mod v1;
 pub mod v2;
 pub mod per_protocol;
 mod none;
+mod watched;
 
 #[cfg(feature = "std")]
 use deadline::Deadline;
+use watched::Watched;
+#[cfg(feature = "async")]
+pub(crate) use watched::WatchedAsync;
 
 pub use v1::Handshake1;
 pub use none::NoHandshake;
@@ -127,12 +139,56 @@ pub trait Handshake {
     fn agreed(&self) -> Option<&per_protocol::Negotiated> {
         None
     }
+
+    /// This side's package, for an observer: its id and version find the
+    /// schema a connection speaks. Only a handshake that states them knows,
+    /// so the default is `None`.
+    fn package(&self) -> Option<PackageFacts<'_>> {
+        None
+    }
 }
 
 /// Run `handshake`'s consumer side over `transport`, within the transport's
-/// [`handshake_timeout`](Transport::handshake_timeout). What every blocking
-/// dial does.
-pub(crate) fn initiate<H: Handshake, T: Transport>(
+/// [`handshake_timeout`](Transport::handshake_timeout), watched by `observer`.
+/// What every blocking dial does.
+pub(crate) fn initiate<H: Handshake, T: Transport, O: Observer>(
+    handshake: &mut H,
+    transport: &mut T,
+    local: &Facts<'_>,
+    observer: &mut O,
+    id: ConnectionId,
+) -> Result<(), RuntimeError> {
+    if !O::EVENTS {
+        return dial(handshake, transport, local);
+    }
+
+    started(observer, id, handshake.name(), local, handshake.package());
+    let mut watched = Watched::new(transport, &mut *observer, id);
+    let ran = dial(handshake, &mut watched, local);
+
+    ended(observer, id, ran, handshake.agreed())
+}
+
+/// Run `handshake`'s provider side over `transport`, as [`initiate`].
+pub(crate) fn respond<H: Handshake, T: Transport, O: Observer>(
+    handshake: &mut H,
+    transport: &mut T,
+    local: &Facts<'_>,
+    observer: &mut O,
+    id: ConnectionId,
+) -> Result<(), RuntimeError> {
+    if !O::EVENTS {
+        return answer(handshake, transport, local);
+    }
+
+    started(observer, id, handshake.name(), local, handshake.package());
+    let mut watched = Watched::new(transport, &mut *observer, id);
+    let ran = answer(handshake, &mut watched, local);
+
+    ended(observer, id, ran, handshake.agreed())
+}
+
+fn dial<H: Handshake, T: Transport>(
     handshake: &mut H,
     transport: &mut T,
     local: &Facts<'_>,
@@ -144,8 +200,7 @@ pub(crate) fn initiate<H: Handshake, T: Transport>(
     handshake.initiate(transport, local)
 }
 
-/// Run `handshake`'s provider side over `transport`, as [`initiate`].
-pub(crate) fn respond<H: Handshake, T: Transport>(
+fn answer<H: Handshake, T: Transport>(
     handshake: &mut H,
     transport: &mut T,
     local: &Facts<'_>,
@@ -155,6 +210,38 @@ pub(crate) fn respond<H: Handshake, T: Transport>(
         return handshake.respond(&mut timed, local);
     }
     handshake.respond(transport, local)
+}
+
+/// Observe the handshake `name` starting.
+pub(crate) fn started<O: Observer>(
+    observer: &mut O,
+    id: ConnectionId,
+    name: &str,
+    local: &Facts<'_>,
+    package: Option<PackageFacts<'_>>,
+) {
+    let started = Observation::HandshakeStarted {
+        name,
+        local,
+        package: package.as_ref(),
+    };
+    observe::emit(observer, id, started);
+}
+
+/// Observe how a handshake `ran`, and return it.
+pub(crate) fn ended<O: Observer>(
+    observer: &mut O,
+    id: ConnectionId,
+    ran: Result<(), RuntimeError>,
+    agreed: Option<&per_protocol::Negotiated>,
+) -> Result<(), RuntimeError> {
+    let observation = match ran {
+        Ok(()) => Observation::HandshakeDone { agreed },
+        Err(error) => Observation::HandshakeFailed { error },
+    };
+    observe::emit(observer, id, observation);
+
+    ran
 }
 
 // ── async ──────────────────────────────────────────────────────────────────
@@ -212,6 +299,13 @@ pub trait AsyncHandshake {
     /// handshake didn't accept. With `None` there is nothing to check
     /// against, and `provide` takes any protocol.
     fn agreed(&self) -> Option<&per_protocol::Negotiated> {
+        None
+    }
+
+    /// This side's package, for an observer: its id and version find the
+    /// schema a connection speaks. Only a handshake that states them knows,
+    /// so the default is `None`.
+    fn package(&self) -> Option<PackageFacts<'_>> {
         None
     }
 }

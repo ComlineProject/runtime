@@ -45,6 +45,7 @@ type is an error.
 | `string-heavy` | strings, with non-ASCII text, a quote and a newline to escape |
 | `nested` | structs three deep, options present and absent |
 | `large-array` | 1000 small structs |
+| `byte-array` | 64 KiB in one `u8[]`: whether bytes go in one run or one at a time |
 | `enum-heavy` | unit-variant enums, alone, optional and in lists |
 
 **Encode** a value of the shape, as a generated type holds it, into bytes.

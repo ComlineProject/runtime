@@ -214,6 +214,12 @@
       }
     },
     {
+      "id": "byte-array",
+      "description": "64 KiB of bytes in one u8[]; byte i is 31i mod 256.",
+      "type": {"array": "u8"},
+      "value": {"generate": {"count": 65536, "item": {"u8": {"start": 0, "step": 31, "modulo": 256}}}}
+    },
+    {
       "id": "enum-heavy",
       "description": "Unit-variant enums: three fields, an option, and two lists of them.",
       "type": {

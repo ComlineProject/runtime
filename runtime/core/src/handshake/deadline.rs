@@ -5,9 +5,9 @@ use std::time::Instant;
 use crate::contract::RuntimeError;
 use crate::transport::Transport;
 
-/// A transport under a handshake's deadline: every read waits only as long
-/// as is left of the one budget the whole handshake shares, and past it is
-/// [`RuntimeError::Timeout`]. Sends pass straight through.
+/// A transport under a handshake's deadline: every read and send waits only
+/// as long as is left of the one budget the whole handshake shares, and past
+/// it is [`RuntimeError::Timeout`].
 pub(crate) struct Deadline<'t, T> {
     inner: &'t mut T,
     until: Instant,
@@ -39,7 +39,13 @@ impl<'t, T: Transport> Deadline<'t, T> {
 
 impl<T: Transport> Transport for Deadline<'_, T> {
     fn send(&mut self, frame: &[u8]) -> Result<(), RuntimeError> {
-        self.inner.send(frame)
+        let left = self.left()?;
+        self.inner.send_timeout(frame, left)
+    }
+
+    fn send_timeout(&mut self, frame: &[u8], timeout: Duration) -> Result<(), RuntimeError> {
+        let left = self.left()?;
+        self.inner.send_timeout(frame, timeout.min(left))
     }
 
     fn recv(&mut self, buf: &mut Vec<u8>) -> Result<(), RuntimeError> {
@@ -76,11 +82,12 @@ mod tests {
     use super::*;
 
     /// Answers each read with whatever it is told to, counting the reads
-    /// and remembering the last timeout it was given.
+    /// and sends and remembering the last timeout it was given.
     struct Scripted {
         timeout: Option<Duration>,
         arrives: bool,
         reads: usize,
+        sends: usize,
         last: Option<Duration>,
     }
 
@@ -90,6 +97,7 @@ mod tests {
                 timeout,
                 arrives,
                 reads: 0,
+                sends: 0,
                 last: None,
             }
         }
@@ -97,6 +105,12 @@ mod tests {
 
     impl Transport for Scripted {
         fn send(&mut self, _: &[u8]) -> Result<(), RuntimeError> {
+            unreachable!("a deadline sends through send_timeout")
+        }
+
+        fn send_timeout(&mut self, _: &[u8], timeout: Duration) -> Result<(), RuntimeError> {
+            self.sends += 1;
+            self.last = Some(timeout);
             Ok(())
         }
 
@@ -167,7 +181,18 @@ mod tests {
             deadline.recv_timeout(&mut Vec::new(), Duration::from_secs(1)),
             Err(RuntimeError::Timeout)
         );
+        assert_eq!(deadline.send(b"late"), Err(RuntimeError::Timeout));
         assert_eq!(transport.reads, 0);
+        assert_eq!(transport.sends, 0);
+    }
+
+    #[test]
+    fn a_send_waits_for_what_is_left() {
+        let mut transport = Scripted::new(Some(Duration::from_secs(60)), true);
+        let mut deadline = Deadline::start(&mut transport).unwrap();
+        assert_eq!(deadline.send(b"in time"), Ok(()));
+        assert!(transport.last.unwrap() <= Duration::from_secs(60));
+        assert_eq!(transport.sends, 1);
     }
 
     #[test]

@@ -12,8 +12,9 @@ use crate::contract::{
     Call, Call2Envelope, ConnectionEnvelope, ConnectionId, ProtocolNumber, RuntimeError,
     TransportOp, WireFormat,
 };
+use crate::observe::{self, DefaultObserver, Observation, Observer};
 
-use super::driver::{Command, Shared};
+use super::driver::{lock, Command, Shared};
 use super::peer::{AsyncPeer, OwnedOutcome};
 
 /// A handle to an [`AsyncConnection`](crate::connection::AsyncConnection): call the peer from any task. Cheap
@@ -23,14 +24,14 @@ use super::peer::{AsyncPeer, OwnedOutcome};
 /// sends what's queued and ends. [`downgrade`](Self::downgrade) gives one
 /// that doesn't. What a handler is given is one too, whose calls count as
 /// nested, and which doesn't keep the connection alive, nor do its clones.
-pub struct AsyncHandle<W, F = Call2Envelope> {
-    pub(super) shared: Arc<Shared<W, F>>,
+pub struct AsyncHandle<W, F = Call2Envelope, O = DefaultObserver> {
+    pub(super) shared: Arc<Shared<W, F, O>>,
     pub(super) from_handler: bool,
     /// Counted in `Shared::handles`: keeps the connection alive.
     pub(super) owns: bool,
 }
 
-impl<W, F> Clone for AsyncHandle<W, F> {
+impl<W, F, O> Clone for AsyncHandle<W, F, O> {
     fn clone(&self) -> Self {
         if self.owns {
             self.shared.handles.fetch_add(1, Ordering::SeqCst);
@@ -43,7 +44,7 @@ impl<W, F> Clone for AsyncHandle<W, F> {
     }
 }
 
-impl<W, F> Drop for AsyncHandle<W, F> {
+impl<W, F, O> Drop for AsyncHandle<W, F, O> {
     fn drop(&mut self) {
         // The last handle that keeps it alive ends it, as `close` does.
         if self.owns && self.shared.handles.fetch_sub(1, Ordering::SeqCst) == 1 {
@@ -52,10 +53,11 @@ impl<W, F> Drop for AsyncHandle<W, F> {
     }
 }
 
-impl<W, F> AsyncHandle<W, F>
+impl<W, F, O> AsyncHandle<W, F, O>
 where
     W: WireFormat + Send + Sync + 'static,
     F: ConnectionEnvelope + Send + Sync + 'static,
+    O: Observer + Send + 'static,
 {
     /// End the connection: [`run`](crate::connection::AsyncConnection::run) sends what's
     /// queued, closes the transport and returns.
@@ -72,7 +74,7 @@ where
     /// The future holds no handle, so it doesn't keep the connection alive:
     /// take it, drop the handle, and await how it ended.
     pub fn closed(&self) -> impl Future<Output = Result<(), RuntimeError>> + Send + 'static {
-        let mut calls = self.shared.calls.lock().unwrap();
+        let mut calls = lock(&self.shared.calls);
         let ending = match calls.outcome {
             Some(outcome) => Err(outcome),
             None => {
@@ -95,7 +97,7 @@ where
 
     /// A handle to the same connection that doesn't keep it alive: calls
     /// through it work while the connection does, and fail once it ended.
-    pub fn downgrade(&self) -> WeakHandle<W, F> {
+    pub fn downgrade(&self) -> WeakHandle<W, F, O> {
         WeakHandle(AsyncHandle {
             shared: Arc::clone(&self.shared),
             from_handler: self.from_handler,
@@ -103,21 +105,36 @@ where
         })
     }
 
+    /// Reach the connection's [`Observer`], e.g. to read what it counted: at
+    /// any time, after the connection ended too. `with` runs under the lock
+    /// observations are made under, so it is short and doesn't call the
+    /// connection.
+    pub fn with_observer<R>(&self, with: impl FnOnce(&mut O) -> R) -> R {
+        with(&mut lock(&self.shared.calls).observer)
+    }
+
     /// Frame a call and queue it for sending. One over the connection's
-    /// limit is [`RuntimeError::FrameTooLarge`], with nothing spent.
+    /// limit is [`RuntimeError::FrameTooLarge`], and one that finds too much
+    /// queued already is [`RuntimeError::Busy`], either with nothing spent.
     fn start<P: Serialize + ?Sized>(
         &self,
         protocol: ProtocolNumber,
         call: Call,
         params: &P,
         expects_reply: bool,
-    ) -> Result<Option<Started<W, F>>, RuntimeError> {
+    ) -> Result<Option<Started<W, F, O>>, RuntimeError> {
+        let id = self.shared.id;
         let mut frame = Vec::new();
-        let mut calls = self.shared.calls.lock().unwrap();
+        let mut calls = lock(&self.shared.calls);
         if calls.ended_by.is_some() {
-            return Err(calls.ended(TransportOp::Send));
+            let error = calls.ended(TransportOp::Send);
+            return Err(calls.call_failed(id, None, error));
         }
-        let request_id = calls.state.encode_request(
+        if self.shared.unsent.is_full() {
+            return Err(calls.call_failed(id, None, RuntimeError::Busy));
+        }
+        observe::emit(&mut calls.observer, id, Observation::Encoding);
+        let encoded = calls.state.encode_request(
             &self.shared.envelope,
             protocol,
             call,
@@ -125,12 +142,27 @@ where
             &self.shared.format,
             expects_reply,
             &mut frame,
-        )?;
+        );
+        let request_id = match encoded {
+            Ok(request_id) => request_id,
+            Err(error) => return Err(calls.call_failed(id, None, error)),
+        };
         if frame.len() > self.shared.max_frame() {
             // Refused before it waits or is queued: this call fails alone.
             calls.state.retract(request_id);
-            return Err(RuntimeError::FrameTooLarge);
+            return Err(calls.call_failed(id, None, RuntimeError::FrameTooLarge));
         }
+        observe::emit(
+            &mut calls.observer,
+            id,
+            Observation::CallSent {
+                request_id,
+                protocol: Some(protocol),
+                call: call.id,
+                one_way: !expects_reply,
+                len: frame.len(),
+            },
+        );
         let waiting = expects_reply.then(|| {
             let (tx, rx) = oneshot::channel();
             calls.waiting.insert(request_id, tx);
@@ -147,6 +179,7 @@ where
             };
             (guard, rx)
         });
+        self.shared.unsent.add(frame.len());
         drop(calls);
         if self
             .shared
@@ -156,7 +189,13 @@ where
         {
             // The driver is gone; `waiting`'s guard cleans up, and takes
             // the lock, so it's released first.
-            let error = self.shared.calls.lock().unwrap().ended(TransportOp::Send);
+            let mut calls = lock(&self.shared.calls);
+            let error = calls.ended(TransportOp::Send);
+            // The connection's end may have failed it already.
+            if calls.waiting.remove(&request_id).is_some() || !expects_reply {
+                calls.call_failed(id, Some(request_id), error);
+            }
+            drop(calls);
             return Err(error);
         }
         Ok(waiting)
@@ -177,22 +216,26 @@ where
                 None => reply.await,
                 Some(sleep) => match select(reply, sleep).await {
                     Either::Left((reply, _)) => reply,
-                    Either::Right(_) => return Err(RuntimeError::Timeout),
+                    Either::Right(_) => {
+                        guard.give_up(Some(RuntimeError::Timeout));
+                        return Err(RuntimeError::Timeout);
+                    }
                 },
             };
             // A dropped sender means the connection ended.
             let reply =
-                reply.map_err(|_| guard.shared.calls.lock().unwrap().ended(TransportOp::Recv))?;
+                reply.map_err(|_| lock(&guard.shared.calls).ended(TransportOp::Recv))?;
             guard.done = true;
             Ok(reply)
         }
     }
 }
 
-impl<W, F> AsyncPeer for AsyncHandle<W, F>
+impl<W, F, O> AsyncPeer for AsyncHandle<W, F, O>
 where
     W: WireFormat + Send + Sync + 'static,
     F: ConnectionEnvelope + Send + Sync + 'static,
+    O: Observer + Send + 'static,
 {
     type Format = W;
 
@@ -232,29 +275,58 @@ where
         self.start(protocol, call, params, false).map(|_| ())
     }
 
+    fn caller_gone(&self) -> impl Future<Output = ()> + Send {
+        self.shared.gone.wait()
+    }
+
     fn extensions(&self) -> MutexGuard<'_, Extensions> {
-        self.shared.extensions.lock().unwrap()
+        lock(&self.shared.extensions)
     }
 }
 
 /// A sent call's guard, and where its reply arrives.
-type Started<W, F> = (Waiting<W, F>, oneshot::Receiver<OwnedOutcome>);
+type Started<W, F, O> = (Waiting<W, F, O>, oneshot::Receiver<OwnedOutcome>);
 
 /// A call waiting on its reply. Dropped before the reply came (a timeout, a
 /// dropped future), it gives the call up, so a late reply is stale.
-struct Waiting<W, F> {
-    shared: Arc<Shared<W, F>>,
+struct Waiting<W, F, O: Observer> {
+    shared: Arc<Shared<W, F, O>>,
     request_id: u64,
     counted: bool,
     done: bool,
 }
 
-impl<W, F> Drop for Waiting<W, F> {
+impl<W, F, O: Observer> Waiting<W, F, O> {
+    /// Stop waiting for the reply: over `error`, or because the call's future
+    /// was dropped.
+    fn give_up(&mut self, error: Option<RuntimeError>) {
+        self.done = true;
+        let id = self.shared.id;
+        let request_id = self.request_id;
+        let mut calls = lock(&self.shared.calls);
+        calls.state.abandon(request_id);
+        // It isn't there once its reply came, or once the connection's end
+        // failed it: either was observed then.
+        if calls.waiting.remove(&request_id).is_none() {
+            return;
+        }
+        match error {
+            Some(error) => {
+                calls.call_failed(id, Some(request_id), error);
+            }
+            None => observe::emit(
+                &mut calls.observer,
+                id,
+                Observation::CallAbandoned { request_id },
+            ),
+        }
+    }
+}
+
+impl<W, F, O: Observer> Drop for Waiting<W, F, O> {
     fn drop(&mut self) {
         if !self.done {
-            let mut calls = self.shared.calls.lock().unwrap();
-            calls.state.abandon(self.request_id);
-            calls.waiting.remove(&self.request_id);
+            self.give_up(None);
         }
         if self.counted {
             self.shared.handlers_waiting.fetch_sub(1, Ordering::SeqCst);
@@ -269,18 +341,19 @@ impl<W, F> Drop for Waiting<W, F> {
 ///
 /// Like tokio's `WeakSender`, but it calls directly: an upgraded handle
 /// would, once dropped, end a connection no other handle keeps alive.
-pub struct WeakHandle<W, F = Call2Envelope>(pub(super) AsyncHandle<W, F>);
+pub struct WeakHandle<W, F = Call2Envelope, O = DefaultObserver>(pub(super) AsyncHandle<W, F, O>);
 
-impl<W, F> Clone for WeakHandle<W, F> {
+impl<W, F, O> Clone for WeakHandle<W, F, O> {
     fn clone(&self) -> Self {
         Self(self.0.clone())
     }
 }
 
-impl<W, F> WeakHandle<W, F>
+impl<W, F, O> WeakHandle<W, F, O>
 where
     W: WireFormat + Send + Sync + 'static,
     F: ConnectionEnvelope + Send + Sync + 'static,
+    O: Observer + Send + 'static,
 {
     /// As [`AsyncHandle::close`].
     pub fn close(&self) {
@@ -291,12 +364,18 @@ where
     pub fn closed(&self) -> impl Future<Output = Result<(), RuntimeError>> + Send + 'static {
         self.0.closed()
     }
+
+    /// As [`AsyncHandle::with_observer`].
+    pub fn with_observer<R>(&self, with: impl FnOnce(&mut O) -> R) -> R {
+        self.0.with_observer(with)
+    }
 }
 
-impl<W, F> AsyncPeer for WeakHandle<W, F>
+impl<W, F, O> AsyncPeer for WeakHandle<W, F, O>
 where
     W: WireFormat + Send + Sync + 'static,
     F: ConnectionEnvelope + Send + Sync + 'static,
+    O: Observer + Send + 'static,
 {
     type Format = W;
 
@@ -334,6 +413,10 @@ where
         params: &P,
     ) -> Result<(), RuntimeError> {
         self.0.notify(protocol, call, params)
+    }
+
+    fn caller_gone(&self) -> impl Future<Output = ()> + Send {
+        self.0.caller_gone()
     }
 
     fn extensions(&self) -> MutexGuard<'_, Extensions> {

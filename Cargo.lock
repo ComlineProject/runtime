@@ -141,6 +141,7 @@ dependencies = [
  "bytemuck",
  "bytes",
  "comline-catalog",
+ "comline-trace-host",
  "futures-channel",
  "futures-util",
  "gungraun",
@@ -152,6 +153,16 @@ dependencies = [
  "serde_json",
  "tokio",
  "tokio-util",
+]
+
+[[package]]
+name = "comline-runtime-async-bench"
+version = "0.1.0"
+dependencies = [
+ "comline-runtime",
+ "futures-util",
+ "gungraun",
+ "serde",
 ]
 
 [[package]]
@@ -170,6 +181,9 @@ dependencies = [
 [[package]]
 name = "comline-runtime-extra-std"
 version = "0.1.0"
+dependencies = [
+ "comline-runtime",
+]
 
 [[package]]
 name = "comline-runtime-ffi"
@@ -191,6 +205,22 @@ dependencies = [
  "comline-runtime-ffi",
  "gungraun",
  "serde",
+]
+
+[[package]]
+name = "comline-trace"
+version = "0.1.0"
+dependencies = [
+ "comline-runtime",
+ "rustix",
+ "serde_json",
+]
+
+[[package]]
+name = "comline-trace-host"
+version = "0.1.0"
+dependencies = [
+ "rustix",
 ]
 
 [[package]]

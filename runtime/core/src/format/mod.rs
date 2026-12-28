@@ -31,6 +31,9 @@ pub(crate) struct BufWriter<'a>(pub &'a mut dyn BufMut);
 
 #[cfg(feature = "std")]
 impl Write for BufWriter<'_> {
+    // Generic `encode`s call this from other crates, once or more per value:
+    // without the hint it is a real call each time.
+    #[inline]
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         self.0.put_slice(bytes);
         Ok(bytes.len())

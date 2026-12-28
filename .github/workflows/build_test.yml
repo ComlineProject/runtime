@@ -55,9 +55,41 @@ jobs:
       - run: runtime/conformance/vendor-spec.sh --check
       - run: runtime/conformance/check.sh
 
-  # `comline-runtime` without `std`: the `alloc` tier, and `alloc` plus the
-  # JSON-RPC envelope, built for wasm32 (no `std` there to lean on) and tested
-  # on the host. In the wasm image, which has the wasm32 target.
+  # The conformance crate without its `langsframew` feature, as the CLI builds
+  # it: every other job has the default features on.
+  conformance_judge:
+    name: conformance without langsframew
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test --locked -p comline-runtime-conformance --no-default-features --features std --lib
+
+  # `comline-runtime` as generated crates depend on it, on the oldest Rust they
+  # build with (comline-rust's `LANG_VERSION`). Every other job has a newer one,
+  # so what's newer in the standard library would only be found there.
+  oldest_rust:
+    name: oldest Rust (1.85.0)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      RUSTUP_TOOLCHAIN: 1.85.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --locked -p comline-runtime
+      - run: cargo build --locked -p comline-runtime --features async
+
+  # `comline-runtime` without `std`: with no features, which is only built, the
+  # `alloc` tier, and `alloc` plus the JSON-RPC envelope, built for wasm32 (no
+  # `std` there to lean on) and tested on the host. In the wasm image, which has
+  # the wasm32 target.
   wasm32_core:
     name: wasm32 core
     runs-on: ubuntu-24.04
@@ -72,6 +104,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --verbose -p comline-runtime --no-default-features --target wasm32-unknown-unknown
       - run: cargo build --verbose -p comline-runtime --no-default-features --features alloc,jsonrpc --target wasm32-unknown-unknown
       - run: cargo test --verbose -p comline-runtime --no-default-features --features alloc,jsonrpc
       - run: cargo build --verbose -p comline-runtime --no-default-features --features alloc --target wasm32-unknown-unknown

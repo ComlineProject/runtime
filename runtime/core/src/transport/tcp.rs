@@ -1,5 +1,6 @@
 use std::io::{self, ErrorKind, IoSlice, Read, Write};
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
+use std::time::Instant;
 
 use super::{Duration, Transport, Vec};
 use crate::contract::stream::{self, DEFAULT_MAX_FRAME, PREFIX_CEILING, PREFIX_LEN};
@@ -25,6 +26,11 @@ use crate::handshake::DEFAULT_HANDSHAKE_TIMEOUT;
 /// through a frame keeps what it read, and the next receive picks the
 /// frame up where it stopped: a timed-out call leaves the stream in step.
 ///
+/// A [`send_timeout`](Transport::send_timeout) that times out part-way
+/// through a frame shuts the socket down: the peer can't tell where the next
+/// frame would start. A plain `send` waits as long as it takes, unless
+/// [`with_send_timeout`](Self::with_send_timeout) gives every send a limit.
+///
 /// A handshake over it has [`DEFAULT_HANDSHAKE_TIMEOUT`] in all
 /// ([`with_handshake_timeout`](Self::with_handshake_timeout) sets another,
 /// or none), after which it is [`RuntimeError::Timeout`]: a peer on the
@@ -46,6 +52,7 @@ pub struct Tcp {
     partial: Vec<u8>,
     max_frame: usize,
     handshake_timeout: Option<Duration>,
+    send_timeout: Option<Duration>,
     closed: bool,
     /// The last operation's raw OS error, if it failed with one
     /// ([`Transport::os_error`]).
@@ -65,6 +72,7 @@ impl Tcp {
             partial: Vec::new(),
             max_frame: DEFAULT_MAX_FRAME,
             handshake_timeout: Some(DEFAULT_HANDSHAKE_TIMEOUT),
+            send_timeout: None,
             closed: false,
             os_error: None,
         }
@@ -124,6 +132,19 @@ impl Tcp {
         self
     }
 
+    /// Give every send over this transport at most `timeout`, or with `None`,
+    /// the default, as long as it takes. Past it is
+    /// [`RuntimeError::Timeout`], as for
+    /// [`send_timeout`](Transport::send_timeout), whose own `timeout` applies
+    /// when it's shorter.
+    ///
+    /// It's how a server gives up on a peer that doesn't read its replies:
+    /// serving then ends with that error. It covers one-way calls too.
+    pub fn with_send_timeout(mut self, timeout: Option<Duration>) -> Self {
+        self.send_timeout = timeout;
+        self
+    }
+
     /// The wrapped stream.
     pub fn stream(&self) -> &TcpStream {
         &self.stream
@@ -156,14 +177,11 @@ impl Tcp {
 
 impl Transport for Tcp {
     fn send(&mut self, frame: &[u8]) -> Result<(), RuntimeError> {
+        if let Some(timeout) = self.send_timeout {
+            return self.send_timeout(frame, timeout);
+        }
         self.open(TransportOp::Send)?;
-        let mut prefix = [0u8; PREFIX_LEN];
-
-        stream::put_prefix(
-            frame.len(),
-            self.max_frame,
-            &mut crate::contract::SliceBuf::new(&mut prefix),
-        )?;
+        let prefix = self.prefix(frame)?;
 
         // One write, not two: a second small write waits on the first's
         // acknowledgement under Nagle, which the peer delays.
@@ -176,6 +194,19 @@ impl Transport for Tcp {
             self.os_error = e.raw_os_error();
             RuntimeError::io(TransportOp::Send, &e)
         })
+    }
+
+    /// Sets a write timeout for each write the frame takes, to what's left
+    /// of `timeout`, then clears it.
+    fn send_timeout(&mut self, frame: &[u8], timeout: Duration) -> Result<(), RuntimeError> {
+        self.open(TransportOp::Send)?;
+        let prefix = self.prefix(frame)?;
+
+        let timeout = self.send_timeout.map_or(timeout, |t| t.min(timeout));
+        let outcome = self.write_within(&prefix, frame, timeout);
+        let _ = self.stream.set_write_timeout(None);
+
+        outcome
     }
 
     fn recv(&mut self, buf: &mut Vec<u8>) -> Result<(), RuntimeError> {
@@ -195,8 +226,12 @@ impl Transport for Tcp {
     /// Sets a read timeout for the length-prefix and body reads, then
     /// clears it. A timeout part-way through a frame keeps what was read,
     /// for the next receive to resume.
+    ///
+    /// A zero `timeout` is the shortest the socket has, since it refuses
+    /// zero itself: it takes what has arrived.
     fn recv_timeout(&mut self, buf: &mut Vec<u8>, timeout: Duration) -> Result<bool, RuntimeError> {
         self.open(TransportOp::Recv)?;
+        let timeout = timeout.max(Duration::from_nanos(1));
         self.stream.set_read_timeout(Some(timeout)).map_err(|e| {
             self.os_error = e.raw_os_error();
             RuntimeError::io(TransportOp::Recv, &e)
@@ -222,6 +257,72 @@ impl Transport for Tcp {
 }
 
 impl Tcp {
+    /// `frame`'s length prefix, or its refusal, over the limit.
+    fn prefix(&self, frame: &[u8]) -> Result<[u8; PREFIX_LEN], RuntimeError> {
+        let mut prefix = [0u8; PREFIX_LEN];
+        stream::put_prefix(
+            frame.len(),
+            self.max_frame,
+            &mut crate::contract::SliceBuf::new(&mut prefix),
+        )?;
+        Ok(prefix)
+    }
+
+    /// Write `prefix` and `frame` within `timeout`. Failing with part of them
+    /// written closes this transport.
+    fn write_within(
+        &mut self,
+        prefix: &[u8],
+        frame: &[u8],
+        timeout: Duration,
+    ) -> Result<(), RuntimeError> {
+        // A timeout too long to count to is none.
+        let until = Instant::now().checked_add(timeout);
+        let mut slices = [IoSlice::new(prefix), IoSlice::new(frame)];
+        let mut bufs = &mut slices[..];
+        let mut started = false;
+
+        let error = loop {
+            if bufs.is_empty() {
+                return Ok(());
+            }
+            let left = until.map(|until| until.saturating_duration_since(Instant::now()));
+            if left.is_some_and(|left| left.is_zero()) {
+                break RuntimeError::Timeout;
+            }
+            let written = self
+                .stream
+                .set_write_timeout(left)
+                .and_then(|()| self.stream.write_vectored(bufs));
+            match written {
+                Ok(0) => {
+                    let e = io::Error::from(ErrorKind::WriteZero);
+                    break RuntimeError::io(TransportOp::Send, &e);
+                }
+                Ok(n) => {
+                    started = true;
+                    IoSlice::advance_slices(&mut bufs, n);
+                }
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(e) if timed_out(&e) => {
+                    // Windows doesn't say how much of it was sent.
+                    started |= cfg!(windows);
+                    break RuntimeError::Timeout;
+                }
+                Err(e) => {
+                    self.os_error = e.raw_os_error();
+                    break RuntimeError::io(TransportOp::Send, &e);
+                }
+            }
+        };
+
+        if started {
+            self.closed = true;
+            let _ = self.stream.shutdown(Shutdown::Both);
+        }
+        Err(error)
+    }
+
     /// Read the rest of the frame being received into `buf`: `Ok(false)`
     /// if the stream's read timeout passed first. `read_exact` won't do,
     /// as it doesn't say how much it read before the timeout.
@@ -286,6 +387,16 @@ fn read(
                 return Err(RuntimeError::io(TransportOp::Recv, &e));
             }
         }
+    }
+}
+
+/// Whether a write failed by the socket's write timeout. Unix says
+/// `WouldBlock`, and keeps `TimedOut` for a connection that died.
+fn timed_out(error: &io::Error) -> bool {
+    match error.kind() {
+        ErrorKind::WouldBlock => true,
+        ErrorKind::TimedOut => cfg!(windows),
+        _ => false,
     }
 }
 

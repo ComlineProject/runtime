@@ -141,6 +141,9 @@ pub trait AsyncPeer: Send + Sync {
     /// Call `call` on the peer's `protocol`. The request is sent before the
     /// future is first polled; awaiting it waits for the reply. Dropping the
     /// future gives up on the call, and a late reply is dropped.
+    ///
+    /// [`RuntimeError::Busy`] when too much of this side's waits to be sent
+    /// ([`AsyncConnection::set_max_unsent`](crate::connection::AsyncConnection::set_max_unsent)).
     fn call<P: Serialize + ?Sized>(
         &self,
         protocol: ProtocolNumber,
@@ -160,6 +163,10 @@ pub trait AsyncPeer: Send + Sync {
     ) -> impl Future<Output = Result<OwnedOutcome, RuntimeError>> + Send;
 
     /// Send a one-way call: no reply is awaited.
+    ///
+    /// [`RuntimeError::Busy`], as for [`call`](Self::call), when the peer
+    /// reads slower than this side sends. What to do then is the caller's to
+    /// say: drop this one, merge it with the next, or try again later.
     fn notify<P: Serialize + ?Sized>(
         &self,
         protocol: ProtocolNumber,
@@ -167,14 +174,47 @@ pub trait AsyncPeer: Send + Sync {
         params: &P,
     ) -> Result<(), RuntimeError>;
 
+    /// Wait until nobody waits for this handler's answer any more: the peer
+    /// closed or died, the connection failed, or this side is closing it. At
+    /// once if that has already happened.
+    ///
+    /// For a handler that waits on something other than the peer: a device,
+    /// a lock, another service. The runtime doesn't stop a handler because
+    /// its peer left, so one whose wait never ends would keep the connection
+    /// from ending. Awaiting both lets it stop, and clean up first:
+    ///
+    /// ```ignore
+    /// select! {
+    ///     frame = device.next_frame() => Ok(frame),
+    ///     _ = peer.caller_gone() => { device.stop(); Err(Stopped) }
+    /// }
+    /// ```
+    ///
+    /// - **Clean up without awaiting.** After the peer closed, the handler
+    ///   may go on for as long as it likes. When this side closes or the
+    ///   connection fails, it is dropped at its next `await` that has to
+    ///   wait.
+    /// - **A one-way call's caller may leave right after sending it,** and
+    ///   the work is still wanted. Don't stop it for this.
+    /// - **It isn't told that the caller gave up on this one call,** by a
+    ///   timeout for instance: the envelopes have no way to say so.
+    /// - **A peer whose machine or network went away** counts as gone only
+    ///   once the transport notices.
+    ///
+    /// Outside a handler, it completes when the peer has gone or the
+    /// connection ends.
+    fn caller_gone(&self) -> impl Future<Output = ()> + Send;
+
     /// Typed data the application keeps on this connection. A lock: drop
-    /// the guard before awaiting.
+    /// the guard before awaiting. A handler that panicked holding it doesn't
+    /// stop others from taking it.
     fn extensions(&self) -> MutexGuard<'_, Extensions>;
 }
 
 /// The provider side of a protocol on an [`AsyncConnection`](crate::connection::AsyncConnection): the async
 /// counterpart of [`Dispatch`](crate::contract::Dispatch). The generated
-/// `<Proto>AsyncDispatcher` implements it.
+/// `<Proto>AsyncDispatcher` implements it. A handler that panics fails its own
+/// call, as described there.
 pub trait AsyncDispatch: Send + Sync + 'static {
     /// The protocol's function names, in declaration order.
     fn calls(&self) -> &'static [&'static str];

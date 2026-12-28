@@ -1,0 +1,1568 @@
+{
+  "$schema": "../../specs/gen/trace.schema.json",
+  "group": "records",
+  "cases": [
+    {
+      "id": "records/clock",
+      "record": {
+        "kind": "clock",
+        "time": "1000",
+        "connection": null,
+        "unix": "1798329600000000000"
+      },
+      "bytes": "2000000001000000e803000000000000ffffffffffffffff000012453ef3f418"
+    },
+    {
+      "id": "records/clock-without-wall-time",
+      "record": {
+        "kind": "clock",
+        "time": "1000",
+        "connection": null,
+        "unix": null
+      },
+      "bytes": "2000000001000000e803000000000000ffffffffffffffff0000000000000000"
+    },
+    {
+      "id": "records/connection",
+      "record": {
+        "kind": "connection",
+        "time": "1000",
+        "connection": "0",
+        "ir_hash": "1311768467463790320",
+        "package": {
+          "id": "000102030405060708090a0b0c0d0e0f",
+          "version": {
+            "major": 1,
+            "minor": 4,
+            "patch": 0
+          }
+        },
+        "capabilities": 0,
+        "handshake": "comline.handshake@2",
+        "format": "comline.packed@1",
+        "envelope": "comline.call@3"
+      },
+      "bytes": "8000000002010000e8030000000000000000000000000000f0debc9a78563412000102030405060708090a0b0c0d0e0f01000000040000000000000000000000130010000e000000636f6d6c696e652e68616e647368616b654032636f6d6c696e652e7061636b65644031636f6d6c696e652e63616c6c403300000000000000"
+    },
+    {
+      "id": "records/connection-prerelease",
+      "record": {
+        "kind": "connection",
+        "time": "1000",
+        "connection": "0",
+        "ir_hash": "1311768467463790320",
+        "package": {
+          "id": "000102030405060708090a0b0c0d0e0f",
+          "version": {
+            "major": 1,
+            "minor": 4,
+            "patch": 0,
+            "pre": "dev.2"
+          }
+        },
+        "capabilities": 5,
+        "handshake": "comline.handshake@2",
+        "format": "comline.packed@1",
+        "envelope": "comline.call@3"
+      },
+      "bytes": "8000000002010000e8030000000000000000000000000000f0debc9a78563412000102030405060708090a0b0c0d0e0f01000000040000000000000005000000130010000e000500636f6d6c696e652e68616e647368616b654032636f6d6c696e652e7061636b65644031636f6d6c696e652e63616c6c40336465762e320000"
+    },
+    {
+      "id": "records/connection-without-package",
+      "record": {
+        "kind": "connection",
+        "time": "1000",
+        "connection": "0",
+        "ir_hash": "1311768467463790320",
+        "package": null,
+        "capabilities": 0,
+        "handshake": "comline.handshake@1",
+        "format": "comline.packed@1",
+        "envelope": "comline.call@2"
+      },
+      "bytes": "8000000002000000e8030000000000000000000000000000f0debc9a785634120000000000000000000000000000000000000000000000000000000000000000130010000e000000636f6d6c696e652e68616e647368616b654031636f6d6c696e652e7061636b65644031636f6d6c696e652e63616c6c403200000000000000"
+    },
+    {
+      "id": "records/connection-long-names",
+      "record": {
+        "kind": "connection",
+        "time": "1000",
+        "connection": "0",
+        "ir_hash": "1311768467463790320",
+        "package": {
+          "id": "000102030405060708090a0b0c0d0e0f",
+          "version": {
+            "major": 1,
+            "minor": 4,
+            "patch": 0
+          }
+        },
+        "capabilities": 0,
+        "handshake": "comline.handshake@2",
+        "format": "com.acme.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@1",
+        "envelope": "comline.call@3"
+      },
+      "bytes": "4001000002010000e8030000000000000000000000000000f0debc9a78563412000102030405060708090a0b0c0d0e0f010000000400000000000000000000001300d3000e000000636f6d6c696e652e68616e647368616b654032636f6d2e61636d652e78787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878784031636f6d6c696e652e63616c6c403300000000"
+    },
+    {
+      "id": "records/link-ipv4",
+      "record": {
+        "kind": "link",
+        "time": "1000",
+        "connection": "0",
+        "by": "address",
+        "local": {
+          "ip": "00000000000000000000ffff7f000001",
+          "port": 51234
+        },
+        "peer": {
+          "ip": "00000000000000000000ffff7f000001",
+          "port": 9000
+        }
+      },
+      "bytes": "4000000003011200e803000000000000000000000000000000000000000000000000ffff7f00000122c800000000000000000000ffff7f000001282300000000"
+    },
+    {
+      "id": "records/link-ipv6",
+      "record": {
+        "kind": "link",
+        "time": "1000",
+        "connection": "0",
+        "by": "address",
+        "local": {
+          "ip": "20010db8000000000000000000000001",
+          "port": 443
+        },
+        "peer": {
+          "ip": "fe800000000000000000000000000002",
+          "port": 65535
+        }
+      },
+      "bytes": "4000000003011200e803000000000000000000000000000020010db8000000000000000000000001bb01fe800000000000000000000000000002ffff00000000"
+    },
+    {
+      "id": "records/link-process",
+      "record": {
+        "kind": "link",
+        "time": "1000",
+        "connection": "0",
+        "by": "process",
+        "local": 4242,
+        "peer": 4300
+      },
+      "bytes": "2000000003020400e803000000000000000000000000000092100000cc100000"
+    },
+    {
+      "id": "records/link-shared-id",
+      "record": {
+        "kind": "link",
+        "time": "1000",
+        "connection": "0",
+        "by": "shared",
+        "id": "000102030405060708090a0b0c0d0e0f"
+      },
+      "bytes": "2800000003031000e8030000000000000000000000000000000102030405060708090a0b0c0d0e0f"
+    },
+    {
+      "id": "records/lost",
+      "record": {
+        "kind": "lost",
+        "time": "1000",
+        "connection": null,
+        "len": "4096"
+      },
+      "bytes": "2000000004000000e803000000000000ffffffffffffffff0010000000000000"
+    },
+    {
+      "id": "records/handshake-done",
+      "record": {
+        "kind": "handshake_done",
+        "time": "1000",
+        "connection": "0",
+        "agreed": null
+      },
+      "bytes": "2800000010000000e803000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "records/handshake-done-per-protocol",
+      "record": {
+        "kind": "handshake_done",
+        "time": "1000",
+        "connection": "0",
+        "agreed": {
+          "peer_version": {
+            "major": 1,
+            "minor": 4,
+            "patch": 0,
+            "pre": "dev.2"
+          },
+          "protocols": [
+            {
+              "number": 0,
+              "state": "accepted"
+            },
+            {
+              "number": 1,
+              "state": "lacks_functions"
+            },
+            {
+              "number": 300,
+              "state": "refused",
+              "reason": "line_mismatch"
+            },
+            {
+              "number": 301,
+              "state": "accepted",
+              "reason": "same_version_differs"
+            }
+          ]
+        }
+      },
+      "bytes": "4000000010010000e80300000000000000000000000000000100000004000000000000000500040000000000010001002c0102062d0100076465762e32000000"
+    },
+    {
+      "id": "records/handshake-done-no-protocols",
+      "record": {
+        "kind": "handshake_done",
+        "time": "1000",
+        "connection": "0",
+        "agreed": {
+          "peer_version": {
+            "major": 1,
+            "minor": 4,
+            "patch": 0
+          },
+          "protocols": []
+        }
+      },
+      "bytes": "2800000010010000e803000000000000000000000000000001000000040000000000000000000000"
+    },
+    {
+      "id": "records/handshake-failed",
+      "record": {
+        "kind": "handshake_failed",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "timeout"
+        }
+      },
+      "bytes": "2000000011000000e80300000000000000000000000000000500000000000000"
+    },
+    {
+      "id": "records/frame-sent",
+      "record": {
+        "kind": "frame",
+        "time": "1000",
+        "connection": "0",
+        "direction": "sent",
+        "layer": 0,
+        "len": 21,
+        "bytes": ""
+      },
+      "bytes": "2000000012000000e80300000000000000000000000000001500000000000000"
+    },
+    {
+      "id": "records/frame-received",
+      "record": {
+        "kind": "frame",
+        "time": "1000",
+        "connection": "0",
+        "direction": "received",
+        "layer": 0,
+        "len": 21,
+        "bytes": ""
+      },
+      "bytes": "2000000012010000e80300000000000000000000000000001500000000000000"
+    },
+    {
+      "id": "records/frame-with-payload",
+      "record": {
+        "kind": "frame",
+        "time": "1000",
+        "connection": "0",
+        "direction": "sent",
+        "layer": 0,
+        "len": 5,
+        "bytes": "68656c6c6f"
+      },
+      "bytes": "2800000012000000e8030000000000000000000000000000050000000500000068656c6c6f000000"
+    },
+    {
+      "id": "records/frame-with-payload-unpadded",
+      "record": {
+        "kind": "frame",
+        "time": "1000",
+        "connection": "0",
+        "direction": "sent",
+        "layer": 0,
+        "len": 8,
+        "bytes": "0001020304050607"
+      },
+      "bytes": "2800000012000000e803000000000000000000000000000008000000080000000001020304050607"
+    },
+    {
+      "id": "records/frame-cut",
+      "record": {
+        "kind": "frame",
+        "time": "1000",
+        "connection": "0",
+        "direction": "sent",
+        "layer": 0,
+        "len": 100000,
+        "bytes": "00010203"
+      },
+      "bytes": "2800000012000000e8030000000000000000000000000000a0860100040000000001020300000000"
+    },
+    {
+      "id": "records/frame-below-a-layer",
+      "record": {
+        "kind": "frame",
+        "time": "1000",
+        "connection": "0",
+        "direction": "sent",
+        "layer": 1,
+        "len": 64,
+        "bytes": ""
+      },
+      "bytes": "2000000012000100e80300000000000000000000000000004000000000000000"
+    },
+    {
+      "id": "records/transport-failed",
+      "record": {
+        "kind": "transport_failed",
+        "time": "1000",
+        "connection": "0",
+        "layer": 0,
+        "error": {
+          "code": "transport",
+          "cause": "reset",
+          "op": "recv"
+        },
+        "os_error": 104
+      },
+      "bytes": "2000000013010000e80300000000000000000000000000000104030068000000"
+    },
+    {
+      "id": "records/transport-failed-negative-os-error",
+      "record": {
+        "kind": "transport_failed",
+        "time": "1000",
+        "connection": "0",
+        "layer": 0,
+        "error": {
+          "code": "transport",
+          "cause": "reset",
+          "op": "recv"
+        },
+        "os_error": -104
+      },
+      "bytes": "2000000013010000e80300000000000000000000000000000104030098ffffff"
+    },
+    {
+      "id": "records/transport-failed-no-os-error",
+      "record": {
+        "kind": "transport_failed",
+        "time": "1000",
+        "connection": "0",
+        "layer": 0,
+        "error": {
+          "code": "transport",
+          "cause": "reset",
+          "op": "recv"
+        },
+        "os_error": null
+      },
+      "bytes": "2000000013000000e80300000000000000000000000000000104030000000000"
+    },
+    {
+      "id": "records/closed",
+      "record": {
+        "kind": "closed",
+        "time": "1000",
+        "connection": "0"
+      },
+      "bytes": "1800000014000000e8030000000000000000000000000000"
+    },
+    {
+      "id": "records/encoding",
+      "record": {
+        "kind": "encoding",
+        "time": "1000",
+        "connection": "0"
+      },
+      "bytes": "1800000015000000e8030000000000000000000000000000"
+    },
+    {
+      "id": "records/stale-reply",
+      "record": {
+        "kind": "stale_reply",
+        "time": "1000",
+        "connection": "0"
+      },
+      "bytes": "180000001d000000e8030000000000000000000000000000"
+    },
+    {
+      "id": "records/ended",
+      "record": {
+        "kind": "ended",
+        "time": "1000",
+        "connection": "0"
+      },
+      "bytes": "1800000020000000e8030000000000000000000000000000"
+    },
+    {
+      "id": "records/call-sent",
+      "record": {
+        "kind": "call_sent",
+        "time": "1000000",
+        "connection": "0",
+        "protocol": 0,
+        "one_way": false,
+        "request": "42",
+        "function": 3,
+        "len": 21
+      },
+      "bytes": "280000001601000040420f000000000000000000000000002a000000000000000300000015000000"
+    },
+    {
+      "id": "records/call-sent-one-way",
+      "record": {
+        "kind": "call_sent",
+        "time": "1000",
+        "connection": "0",
+        "protocol": 0,
+        "one_way": true,
+        "request": "42",
+        "function": 3,
+        "len": 21
+      },
+      "bytes": "2800000016030000e80300000000000000000000000000002a000000000000000300000015000000"
+    },
+    {
+      "id": "records/call-sent-no-protocol",
+      "record": {
+        "kind": "call_sent",
+        "time": "1000",
+        "connection": "0",
+        "protocol": null,
+        "one_way": false,
+        "request": "42",
+        "function": 3,
+        "len": 21
+      },
+      "bytes": "2800000016000000e80300000000000000000000000000002a000000000000000300000015000000"
+    },
+    {
+      "id": "records/call-sent-largest",
+      "record": {
+        "kind": "call_sent",
+        "time": "18446744073709551615",
+        "connection": "18446744073709551614",
+        "protocol": 65535,
+        "one_way": true,
+        "request": "18446744073709551615",
+        "function": 65535,
+        "len": 4294967295
+      },
+      "bytes": "280000001603fffffffffffffffffffffeffffffffffffffffffffffffffffffffff0000ffffffff"
+    },
+    {
+      "id": "records/handled-none",
+      "record": {
+        "kind": "handled",
+        "time": "1000",
+        "connection": "0",
+        "request": "7",
+        "outcome": {
+          "kind": "none"
+        }
+      },
+      "bytes": "200000001b000000e80300000000000000000000000000000700000000000000"
+    },
+    {
+      "id": "records/handled-ok",
+      "record": {
+        "kind": "handled",
+        "time": "1000",
+        "connection": "0",
+        "request": "7",
+        "outcome": {
+          "kind": "ok"
+        }
+      },
+      "bytes": "200000001b010000e80300000000000000000000000000000700000000000000"
+    },
+    {
+      "id": "records/reply-received-ok",
+      "record": {
+        "kind": "reply_received",
+        "time": "1000",
+        "connection": "0",
+        "request": "7",
+        "outcome": {
+          "kind": "ok"
+        }
+      },
+      "bytes": "2000000017010000e80300000000000000000000000000000700000000000000"
+    },
+    {
+      "id": "records/handled-err",
+      "record": {
+        "kind": "handled",
+        "time": "1000",
+        "connection": "0",
+        "request": "7",
+        "outcome": {
+          "kind": "err",
+          "id": 258
+        }
+      },
+      "bytes": "200000001b020201e80300000000000000000000000000000700000000000000"
+    },
+    {
+      "id": "records/reply-received-err",
+      "record": {
+        "kind": "reply_received",
+        "time": "1000",
+        "connection": "0",
+        "request": "7",
+        "outcome": {
+          "kind": "err",
+          "id": 258
+        }
+      },
+      "bytes": "2000000017020201e80300000000000000000000000000000700000000000000"
+    },
+    {
+      "id": "records/handled-fault",
+      "record": {
+        "kind": "handled",
+        "time": "1000",
+        "connection": "0",
+        "request": "7",
+        "outcome": {
+          "kind": "fault"
+        }
+      },
+      "bytes": "200000001b030000e80300000000000000000000000000000700000000000000"
+    },
+    {
+      "id": "records/reply-received-fault",
+      "record": {
+        "kind": "reply_received",
+        "time": "1000",
+        "connection": "0",
+        "request": "7",
+        "outcome": {
+          "kind": "fault"
+        }
+      },
+      "bytes": "2000000017030000e80300000000000000000000000000000700000000000000"
+    },
+    {
+      "id": "records/call-failed",
+      "record": {
+        "kind": "call_failed",
+        "time": "1000",
+        "connection": "0",
+        "request": "42",
+        "error": {
+          "code": "timeout"
+        }
+      },
+      "bytes": "2800000018010000e80300000000000000000000000000002a000000000000000500000000000000"
+    },
+    {
+      "id": "records/call-failed-before-its-id",
+      "record": {
+        "kind": "call_failed",
+        "time": "1000",
+        "connection": "0",
+        "request": null,
+        "error": {
+          "code": "encode",
+          "cause": "unsupported"
+        }
+      },
+      "bytes": "2800000018000000e803000000000000000000000000000000000000000000000208000000000000"
+    },
+    {
+      "id": "records/call-abandoned",
+      "record": {
+        "kind": "call_abandoned",
+        "time": "1000",
+        "connection": "0",
+        "request": "42"
+      },
+      "bytes": "2000000019000000e80300000000000000000000000000002a00000000000000"
+    },
+    {
+      "id": "records/request-received",
+      "record": {
+        "kind": "request_received",
+        "time": "1000",
+        "connection": "0",
+        "protocol": 0,
+        "request": "7",
+        "function": 0
+      },
+      "bytes": "280000001a030000e803000000000000000000000000000007000000000000000000000000000000"
+    },
+    {
+      "id": "records/request-received-unknown-name",
+      "record": {
+        "kind": "request_received",
+        "time": "1000",
+        "connection": "0",
+        "protocol": null,
+        "request": "7",
+        "function": null
+      },
+      "bytes": "280000001a000000e803000000000000000000000000000007000000000000000000000000000000"
+    },
+    {
+      "id": "records/request-received-no-protocol",
+      "record": {
+        "kind": "request_received",
+        "time": "1000",
+        "connection": "0",
+        "protocol": null,
+        "request": "7",
+        "function": 3
+      },
+      "bytes": "280000001a020000e803000000000000000000000000000007000000000000000300000000000000"
+    },
+    {
+      "id": "records/recovered-params-refused",
+      "record": {
+        "kind": "recovered",
+        "time": "1000",
+        "connection": "0",
+        "recovery": "params_refused",
+        "request": "7",
+        "error": {
+          "code": "decode",
+          "cause": "missing"
+        }
+      },
+      "bytes": "280000001c010000e803000000000000000000000000000007000000000000000304000000000000"
+    },
+    {
+      "id": "records/recovered-handler-failed",
+      "record": {
+        "kind": "recovered",
+        "time": "1000",
+        "connection": "0",
+        "recovery": "handler_failed",
+        "request": "7",
+        "error": {
+          "code": "bound_exceeded",
+          "measure": "items"
+        }
+      },
+      "bytes": "280000001c020000e803000000000000000000000000000007000000000000000d02000000000000"
+    },
+    {
+      "id": "records/recovered-handler-panicked",
+      "record": {
+        "kind": "recovered",
+        "time": "1000",
+        "connection": "0",
+        "recovery": "handler_panicked",
+        "request": "7"
+      },
+      "bytes": "280000001c030000e803000000000000000000000000000007000000000000000000000000000000"
+    },
+    {
+      "id": "records/recovered-unknown-call",
+      "record": {
+        "kind": "recovered",
+        "time": "1000",
+        "connection": "0",
+        "recovery": "unknown_call",
+        "request": "7"
+      },
+      "bytes": "280000001c040000e803000000000000000000000000000007000000000000000000000000000000"
+    },
+    {
+      "id": "records/recovered-reply-too-large",
+      "record": {
+        "kind": "recovered",
+        "time": "1000",
+        "connection": "0",
+        "recovery": "reply_too_large",
+        "request": "7",
+        "len": 20000000
+      },
+      "bytes": "280000001c050000e8030000000000000000000000000000070000000000000000000000002d3101"
+    },
+    {
+      "id": "records/recovered-nested-too-deep",
+      "record": {
+        "kind": "recovered",
+        "time": "1000",
+        "connection": "0",
+        "recovery": "nested_too_deep",
+        "request": "7"
+      },
+      "bytes": "280000001c060000e803000000000000000000000000000007000000000000000000000000000000"
+    },
+    {
+      "id": "records/recovered-too-many-unanswered",
+      "record": {
+        "kind": "recovered",
+        "time": "1000",
+        "connection": "0",
+        "recovery": "too_many_unanswered",
+        "request": "7"
+      },
+      "bytes": "280000001c070000e803000000000000000000000000000007000000000000000000000000000000"
+    },
+    {
+      "id": "records/cut-off",
+      "record": {
+        "kind": "cut_off",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "busy"
+        }
+      },
+      "bytes": "200000001f000000e80300000000000000000000000000000b00000000000000"
+    },
+    {
+      "id": "records/socket-read",
+      "record": {
+        "kind": "socket_read",
+        "time": "1000",
+        "connection": "0",
+        "len": "65536"
+      },
+      "bytes": "2000000040000000e80300000000000000000000000000000000010000000000"
+    },
+    {
+      "id": "records/socket-written",
+      "record": {
+        "kind": "socket_written",
+        "time": "1000",
+        "connection": "0",
+        "len": "65536"
+      },
+      "bytes": "2000000041000000e80300000000000000000000000000000000010000000000"
+    },
+    {
+      "id": "records/handler-started",
+      "record": {
+        "kind": "handler_started",
+        "time": "1000",
+        "connection": "0",
+        "request": "7"
+      },
+      "bytes": "2000000042000000e80300000000000000000000000000000700000000000000"
+    },
+    {
+      "id": "records/handler-done",
+      "record": {
+        "kind": "handler_done",
+        "time": "1000",
+        "connection": "0",
+        "request": "7"
+      },
+      "bytes": "2000000043000000e80300000000000000000000000000000700000000000000"
+    },
+    {
+      "id": "records/error-transport-closed",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "transport",
+          "cause": "closed",
+          "op": "connect"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000101010000000000"
+    },
+    {
+      "id": "records/error-transport-shut",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "transport",
+          "cause": "shut",
+          "op": "send"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000102020000000000"
+    },
+    {
+      "id": "records/error-transport-refused",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "transport",
+          "cause": "refused",
+          "op": "recv"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000103030000000000"
+    },
+    {
+      "id": "records/error-transport-reset",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "transport",
+          "cause": "reset",
+          "op": "connect"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000104010000000000"
+    },
+    {
+      "id": "records/error-transport-io",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "transport",
+          "cause": "io",
+          "op": "send"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000105020000000000"
+    },
+    {
+      "id": "records/error-encode-truncated",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "encode",
+          "cause": "truncated"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000201000000000000"
+    },
+    {
+      "id": "records/error-encode-malformed",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "encode",
+          "cause": "malformed"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000202000000000000"
+    },
+    {
+      "id": "records/error-encode-type",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "encode",
+          "cause": "type"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000203000000000000"
+    },
+    {
+      "id": "records/error-encode-missing",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "encode",
+          "cause": "missing"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000204000000000000"
+    },
+    {
+      "id": "records/error-encode-unknown",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "encode",
+          "cause": "unknown"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000205000000000000"
+    },
+    {
+      "id": "records/error-encode-utf8",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "encode",
+          "cause": "utf8"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000206000000000000"
+    },
+    {
+      "id": "records/error-encode-trailing-bytes",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "encode",
+          "cause": "trailing_bytes"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000207000000000000"
+    },
+    {
+      "id": "records/error-encode-unsupported",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "encode",
+          "cause": "unsupported"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000208000000000000"
+    },
+    {
+      "id": "records/error-encode-other",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "encode",
+          "cause": "other"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000209000000000000"
+    },
+    {
+      "id": "records/error-decode-truncated",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "decode",
+          "cause": "truncated"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000301000000000000"
+    },
+    {
+      "id": "records/error-decode-malformed",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "decode",
+          "cause": "malformed"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000302000000000000"
+    },
+    {
+      "id": "records/error-decode-type",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "decode",
+          "cause": "type"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000303000000000000"
+    },
+    {
+      "id": "records/error-decode-missing",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "decode",
+          "cause": "missing"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000304000000000000"
+    },
+    {
+      "id": "records/error-decode-unknown",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "decode",
+          "cause": "unknown"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000305000000000000"
+    },
+    {
+      "id": "records/error-decode-utf8",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "decode",
+          "cause": "utf8"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000306000000000000"
+    },
+    {
+      "id": "records/error-decode-trailing-bytes",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "decode",
+          "cause": "trailing_bytes"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000307000000000000"
+    },
+    {
+      "id": "records/error-decode-unsupported",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "decode",
+          "cause": "unsupported"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000308000000000000"
+    },
+    {
+      "id": "records/error-decode-other",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "decode",
+          "cause": "other"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000309000000000000"
+    },
+    {
+      "id": "records/error-envelope",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "envelope"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000400000000000000"
+    },
+    {
+      "id": "records/error-timeout",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "timeout"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000500000000000000"
+    },
+    {
+      "id": "records/error-unknown-call",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "unknown_call"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000600000000000000"
+    },
+    {
+      "id": "records/error-remote",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "remote",
+          "id": 258
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000700020100000000"
+    },
+    {
+      "id": "records/error-provider",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "provider"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000800000000000000"
+    },
+    {
+      "id": "records/error-handshake-schema",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "handshake",
+          "cause": "schema"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000901000000000000"
+    },
+    {
+      "id": "records/error-handshake-wire-format",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "handshake",
+          "cause": "wire_format"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000902000000000000"
+    },
+    {
+      "id": "records/error-handshake-envelope",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "handshake",
+          "cause": "envelope"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000903000000000000"
+    },
+    {
+      "id": "records/error-handshake-mismatch",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "handshake",
+          "cause": "mismatch"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000904000000000000"
+    },
+    {
+      "id": "records/error-handshake-malformed",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "handshake",
+          "cause": "malformed"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000905000000000000"
+    },
+    {
+      "id": "records/error-handshake-parameters",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "handshake",
+          "cause": "parameters"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000906000000000000"
+    },
+    {
+      "id": "records/error-handshake-other",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "handshake",
+          "cause": "other"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000907000000000000"
+    },
+    {
+      "id": "records/error-frame-too-large",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "frame_too_large"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000a00000000000000"
+    },
+    {
+      "id": "records/error-busy",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "busy"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000b00000000000000"
+    },
+    {
+      "id": "records/error-buffer-too-small",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "buffer_too_small"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000c00000000000000"
+    },
+    {
+      "id": "records/error-bound-exceeded-chars",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "bound_exceeded",
+          "measure": "chars"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000d01000000000000"
+    },
+    {
+      "id": "records/error-bound-exceeded-items",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "bound_exceeded",
+          "measure": "items"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000d02000000000000"
+    },
+    {
+      "id": "records/error-bound-exceeded-depth",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "bound_exceeded",
+          "measure": "depth"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000d03000000000000"
+    },
+    {
+      "id": "records/error-refused-malformed",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "refused",
+          "reason": "malformed",
+          "side": "initiator"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000e01000000000000"
+    },
+    {
+      "id": "records/error-refused-handshake-version",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "refused",
+          "reason": "handshake_version",
+          "side": "responder"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000e02010000000000"
+    },
+    {
+      "id": "records/error-refused-exchange-mismatch",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "refused",
+          "reason": "exchange_mismatch",
+          "side": "initiator"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000e03000000000000"
+    },
+    {
+      "id": "records/error-refused-package-mismatch",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "refused",
+          "reason": "package_mismatch",
+          "side": "responder"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000e04010000000000"
+    },
+    {
+      "id": "records/error-refused-wire-mismatch",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "refused",
+          "reason": "wire_mismatch",
+          "side": "initiator"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000e05000000000000"
+    },
+    {
+      "id": "records/error-refused-line-mismatch",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "refused",
+          "reason": "line_mismatch",
+          "side": "responder"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000e06010000000000"
+    },
+    {
+      "id": "records/error-refused-same-version-differs",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "refused",
+          "reason": "same_version_differs",
+          "side": "initiator"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000e07000000000000"
+    },
+    {
+      "id": "records/error-refused-newer-consumer",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "refused",
+          "reason": "newer_consumer",
+          "side": "responder"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000e08010000000000"
+    },
+    {
+      "id": "records/error-refused-unknown-protocol",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "refused",
+          "reason": "unknown_protocol",
+          "side": "initiator"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000e09000000000000"
+    },
+    {
+      "id": "records/error-unavailable-peer-lacks",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "unavailable",
+          "cause": "peer_lacks"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000f01000000000000"
+    },
+    {
+      "id": "records/error-unavailable-not-listed",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "unavailable",
+          "cause": "not_listed"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000f02000000000000"
+    },
+    {
+      "id": "records/error-unavailable-refused-line-mismatch",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "unavailable",
+          "cause": "refused",
+          "reason": "line_mismatch"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000000f03060000000000"
+    },
+    {
+      "id": "records/error-peer-refused",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "peer_refused"
+        }
+      },
+      "bytes": "200000001e000000e80300000000000000000000000000001000000000000000"
+    },
+    {
+      "id": "records/longer-than-known",
+      "expect": "accept",
+      "record": {
+        "kind": "call_abandoned",
+        "time": "1000",
+        "connection": "0",
+        "request": "42"
+      },
+      "bytes": "2800000019000000e80300000000000000000000000000002a000000000000000001020304050607"
+    },
+    {
+      "id": "records/unknown-kind",
+      "expect": "accept",
+      "record": {
+        "kind": "unknown",
+        "time": "1000",
+        "connection": "0",
+        "number": 200,
+        "detail": 1,
+        "code": 2,
+        "body": "0001020304050607"
+      },
+      "bytes": "20000000c8010200e80300000000000000000000000000000001020304050607"
+    },
+    {
+      "id": "records/unknown-error",
+      "expect": "accept",
+      "record": {
+        "kind": "frame_refused",
+        "time": "1000",
+        "connection": "0",
+        "error": {
+          "code": "unknown",
+          "bytes": "c8010200"
+        }
+      },
+      "bytes": "200000001e000000e8030000000000000000000000000000c801020000000000"
+    },
+    {
+      "id": "records/zero-length",
+      "expect": "reject",
+      "bytes": "0000000019000000e80300000000000000000000000000002a00000000000000"
+    },
+    {
+      "id": "records/length-under-the-header",
+      "expect": "reject",
+      "bytes": "1000000019000000e80300000000000000000000000000002a00000000000000"
+    },
+    {
+      "id": "records/length-not-in-words",
+      "expect": "reject",
+      "bytes": "1c00000019000000e80300000000000000000000000000002a00000000000000"
+    },
+    {
+      "id": "records/length-past-the-end",
+      "expect": "reject",
+      "bytes": "2800000019000000e80300000000000000000000000000002a00000000000000"
+    },
+    {
+      "id": "records/cut-in-its-header",
+      "expect": "reject",
+      "bytes": "2000000019000000e803000000000000"
+    },
+    {
+      "id": "records/more-bytes-kept-than-fit",
+      "expect": "reject",
+      "bytes": "2800000012000000e8030000000000000000000000000000050000000900000068656c6c6f000000"
+    },
+    {
+      "id": "records/text-past-the-end",
+      "expect": "reject",
+      "bytes": "8000000002010000e8030000000000000000000000000000f0debc9a78563412000102030405060708090a0b0c0d0e0f01000000040000000000000000000000f40110000e000000636f6d6c696e652e68616e647368616b654032636f6d6c696e652e7061636b65644031636f6d6c696e652e63616c6c403300000000000000"
+    },
+    {
+      "id": "records/protocols-past-the-end",
+      "expect": "reject",
+      "bytes": "2800000010010000e803000000000000000000000000000001000000040000000000000000000900"
+    },
+    {
+      "id": "records/link-past-the-end",
+      "expect": "reject",
+      "bytes": "2000000003021200e80300000000000000000000000000000100000002000000"
+    }
+  ]
+}

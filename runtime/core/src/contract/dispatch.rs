@@ -114,6 +114,12 @@ impl<'a> Reply<'a> {
 /// this behind the `std` feature. The generated `<Proto>Dispatcher` implements
 /// it; [`Server`](crate::serve::Server) holds one and routes inbound frames
 /// to it.
+///
+/// **A handler that panics** fails its own call: the caller hears a fault, and
+/// the connection goes on. The provider is called again after it, so what a
+/// panic can leave half-changed is the provider's to guard: a `Mutex` does, by
+/// refusing the next lock. It takes `std`; without it, or built with
+/// `panic = "abort"`, a panic isn't caught.
 pub trait Dispatch {
     /// The protocol's function names, in declaration order — so a name-oriented
     /// envelope's method name can be resolved to an ordinal. The generated

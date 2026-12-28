@@ -331,6 +331,38 @@ pub(super) fn rejections(feature: &str) -> Vec<Case> {
                 response_for(ENVELOPE_JSONRPC),
                 br#"{"jsonrpc":"2.0","result":1,"error":{"code":1,"message":"x"},"id":1}"#,
             ),
+            // `null` is an outcome too, an error is an object, and so is a
+            // message (runtime#206).
+            reject(
+                "envelope-jsonrpc/reject-response-null-result-and-error",
+                response_for(ENVELOPE_JSONRPC),
+                br#"{"jsonrpc":"2.0","result":null,"error":{"code":1,"message":"x"},"id":1}"#,
+            ),
+            reject(
+                "envelope-jsonrpc/reject-response-result-and-null-error",
+                response_for(ENVELOPE_JSONRPC),
+                br#"{"jsonrpc":"2.0","result":1,"error":null,"id":1}"#,
+            ),
+            reject(
+                "envelope-jsonrpc/reject-response-null-error",
+                response_for(ENVELOPE_JSONRPC),
+                br#"{"jsonrpc":"2.0","error":null,"id":1}"#,
+            ),
+            reject(
+                "envelope-jsonrpc/reject-response-error-list",
+                response_for(ENVELOPE_JSONRPC),
+                br#"{"jsonrpc":"2.0","error":[1,"x"],"id":1}"#,
+            ),
+            reject(
+                "envelope-jsonrpc/reject-response-list",
+                response_for(ENVELOPE_JSONRPC),
+                br#"["2.0",1,null,1]"#,
+            ),
+            reject(
+                "envelope-jsonrpc/reject-request-list",
+                request_for(ENVELOPE_JSONRPC),
+                br#"["2.0","greet",[],1]"#,
+            ),
             reject(
                 "envelope-jsonrpc/reject-response-error-without-message",
                 response_for(ENVELOPE_JSONRPC),

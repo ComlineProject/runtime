@@ -21,6 +21,11 @@
 //! - **Depth** counts the values of the recursive type on the way down: the
 //!   outermost is level 1, and a value at level D + 1 is refused ([`Depth`]).
 //!
+//! A byte array (`u8[]`, `u8[max N]`) has adapters of its own, with a bound or
+//! without: they hand the format all of it at once instead of item by item
+//! ([`encode::bytes`], [`Bytes`], [`BytesSeed`]). What goes over the wire is the
+//! same.
+//!
 //! Everything here is `no_std` and allocation-free except the `serde`
 //! adapters that build a `String` or a `Vec` (`decode`, with `alloc`).
 //!
@@ -483,6 +488,83 @@ where
     }
 }
 
+/// Decodes a byte array of at most `max` items as a `Vec<u8>`, or of any
+/// number ([`unbounded`](Self::unbounded)). Reads what [`ItemsSeed`] or a
+/// `Vec<u8>` reads and refuses what they refuse, but copies the bytes at once
+/// where the format has them in one run (`comline.packed@1`).
+#[cfg(feature = "alloc")]
+#[derive(Debug, Clone, Copy)]
+pub struct BytesSeed {
+    max: Option<u32>,
+}
+
+#[cfg(feature = "alloc")]
+impl BytesSeed {
+    pub const fn new(max: u32) -> Self {
+        Self { max: Some(max) }
+    }
+
+    pub const fn unbounded() -> Self {
+        Self { max: None }
+    }
+
+    fn check<E: de::Error>(self, count: usize) -> Result<(), E> {
+        match self.max {
+            Some(max) => check_items(count, max).map_err(de_error),
+            None => Ok(()),
+        }
+    }
+}
+
+#[cfg(feature = "alloc")]
+impl<'de> DeserializeSeed<'de> for BytesSeed {
+    type Value = alloc::vec::Vec<u8>;
+
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Self::Value, D::Error> {
+        d.deserialize_byte_buf(self)
+    }
+}
+
+#[cfg(feature = "alloc")]
+impl<'de> Visitor<'de> for BytesSeed {
+    type Value = alloc::vec::Vec<u8>;
+
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self.max {
+            Some(max) => write!(f, "a sequence of at most {max} items"),
+            None => f.write_str("a sequence"),
+        }
+    }
+
+    fn visit_bytes<E: de::Error>(self, bytes: &[u8]) -> Result<Self::Value, E> {
+        self.check(bytes.len())?;
+        Ok(bytes.into())
+    }
+
+    fn visit_byte_buf<E: de::Error>(self, bytes: alloc::vec::Vec<u8>) -> Result<Self::Value, E> {
+        self.check(bytes.len())?;
+        Ok(bytes)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
+        match self.max {
+            Some(max) => ItemsSeed::new(core::marker::PhantomData::<u8>, max).visit_seq(seq),
+            None => serde::Deserialize::deserialize(de::value::SeqAccessDeserializer::new(seq)),
+        }
+    }
+}
+
+/// A byte array that encodes all at once, for one inside another type
+/// (`u8[][]`, an optional `u8[]`): `s.collect_seq(chunks.iter().map(|c| Bytes(c)))`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Bytes<'a>(pub &'a [u8]);
+
+impl Serialize for Bytes<'_> {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_bytes(self.0)
+    }
+}
+
 /// `serde` adapters for a generated field, by `deserialize_with` and
 /// `serialize_with`: `#[serde(deserialize_with = "bounds::decode::string::<_, 32>")]`.
 #[cfg(feature = "alloc")]
@@ -502,6 +584,20 @@ pub mod decode {
         d: D,
     ) -> Result<alloc::vec::Vec<T>, D::Error> {
         ItemsSeed::new(core::marker::PhantomData::<T>, MAX).deserialize(d)
+    }
+
+    /// The bytes of a `u8[]`, as a `Vec<u8>` decodes but copied at once where
+    /// the format allows.
+    pub fn bytes<'de, D: Deserializer<'de>>(d: D) -> Result<alloc::vec::Vec<u8>, D::Error> {
+        BytesSeed::unbounded().deserialize(d)
+    }
+
+    /// The bytes of a `u8[max MAX]`: [`bytes()`], refused above `MAX` as
+    /// [`vec`] refuses it.
+    pub fn bytes_max<'de, D: Deserializer<'de>, const MAX: u32>(
+        d: D,
+    ) -> Result<alloc::vec::Vec<u8>, D::Error> {
+        BytesSeed::new(MAX).deserialize(d)
     }
 }
 
@@ -527,6 +623,18 @@ pub mod encode {
             seq.serialize_element(item)?;
         }
         seq.end()
+    }
+
+    /// The bytes of a `u8[]`, handed to the format at once: the same encoding
+    /// as the slice's own, item by item.
+    pub fn bytes<S: Serializer>(v: &[u8], s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_bytes(v)
+    }
+
+    /// The bytes of a `u8[max MAX]`: [`bytes()`], for at most `MAX` of them.
+    pub fn bytes_max<S: Serializer, const MAX: u32>(v: &[u8], s: S) -> Result<S::Ok, S::Error> {
+        check_items(v.len(), MAX).map_err(ser_error)?;
+        s.serialize_bytes(v)
     }
 }
 

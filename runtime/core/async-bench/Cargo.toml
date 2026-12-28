@@ -1,0 +1,27 @@
+[package]
+name = "comline-runtime-async-bench"
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+publish = false
+
+# The instruction-count benches of the async driver (`benches/asynchronous.rs`).
+#
+# A package of its own, not a bench target of `comline-runtime`: CI runs each
+# target with its package's default features, and `async` isn't one of them.
+# Turning it on for `comline-runtime`'s other benches would measure them in a
+# build that nobody asked for.
+
+[dependencies]
+comline-runtime = { path = "..", features = ["async"] }
+
+[dev-dependencies]
+futures-util = { version = "0.3.31", default-features = false, features = ["std", "sink"] }
+# The shared definitions (`runtime/core/benches/definitions`) derive serde.
+serde = { version = "1.0.190", features = ["derive"] }
+# The same version as `runtime/core`'s; see its `Cargo.toml`.
+gungraun = "=0.20.2"
+
+[[bench]]
+name = "asynchronous"
+harness = false

@@ -7,7 +7,7 @@ names they share. A runtime, a third-party format, envelope or handshake, or a
 tool implements against this repository, and pins it like any other
 dependency. Comline's own runtimes do the same.
 
-Version: **0.20** ([`VERSION`](VERSION)). While Comline is in its early days
+The version is in [`VERSION`](VERSION). While Comline is in its early days
 (0.x), a minor version may change anything, and the change is named in the
 pull request that makes it and in [the changes](CHANGELOG.md).
 
@@ -40,6 +40,8 @@ will read it.
 - [`compiler/`](compiler/readme.md): compiler conformance cases, schema
   graphs with the guarantees they give up and the diagnostics a build must
   report, for a compiler or any tool that judges a package.
+- [`trace/`](trace/readme.md): cases of `comline.trace@1`, what a process writes
+  down about its own connections, for whatever writes or reads one.
 - [`specs/`](specs/readme.md): the format of each of these files, in CUE, and
   the JSON Schemas generated from it, which each file names in `$schema`.
 
@@ -269,6 +271,15 @@ A claim's `level` says how far its evidence got, on the ladder
   `fuzzed_by`, and they must have run with no findings in a fuzz report at
   most 30 days older than the claim.
 
+A runtime names them in its support file, per claim: `fuzzed_by`, the fuzz
+targets and property tests (`proptest/<property>`) of its own fuzz report that
+exercise the feature. Its check copies them into the report, and reports a
+supported claim that names any at `fuzzed`; one that names none stays at
+`passes`. A report with a column per target does so only for the target that is
+fuzzed, as a clean run on one says nothing of another. The level is what the
+runtime claims, and an observatory lowers it when the fuzz report doesn't bear
+it out.
+
 Each feature's `requires` is the level a claim needs to be proven: `passes`
 for every feature, for now.
 
@@ -398,6 +409,9 @@ Whether a one-way call gets a reply frame is behaviour, not bytes, so no
 profile states it until live cross-runtime calls can prove it (see below).
 
 ## Implementing the spec
+
+A tool that reads traces, or a runtime that writes them, vendors `trace/cases/`,
+and holds itself to the groups [`trace/readme.md`](trace/readme.md) says.
 
 A compiler or another tool that judges packages vendors `compiler/cases/`
 instead, and runs it as [`compiler/readme.md`](compiler/readme.md) says.

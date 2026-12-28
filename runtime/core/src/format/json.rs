@@ -1,4 +1,5 @@
 use core::marker::PhantomData;
+use std::io::{self, Write};
 
 use serde::de::DeserializeSeed;
 use serde::{Deserialize, Serialize};
@@ -23,12 +24,49 @@ impl WireFormat for Json {
         value: &T,
         out: &mut dyn BufMut,
     ) -> Result<(), RuntimeError> {
-        serde_json::to_writer(BufWriter(out), value)
+        let mut serializer = serde_json::Serializer::with_formatter(BufWriter(out), Compact);
+        value
+            .serialize(&mut serializer)
             .map_err(|e| error_of(&e, |cause| RuntimeError::Encode { cause }))
     }
 
     fn decode<'de, T: Deserialize<'de>>(&self, bytes: &'de [u8]) -> Result<T, RuntimeError> {
         self.decode_seed(PhantomData::<T>, bytes)
+    }
+}
+
+/// `serde_json`'s compact form, writing a byte array in chunks: the same text,
+/// `[1,2,255]`, without three writes per item.
+struct Compact;
+
+impl serde_json::ser::Formatter for Compact {
+    fn write_byte_array<W: ?Sized + Write>(&mut self, w: &mut W, value: &[u8]) -> io::Result<()> {
+        const CHUNK: usize = 128;
+
+        w.write_all(b"[")?;
+        // At most three digits and a comma each.
+        let mut out = [0; 4 * CHUNK];
+        for (nth, chunk) in value.chunks(CHUNK).enumerate() {
+            let mut at = 0;
+            let mut put = |byte: u8| {
+                out[at] = byte;
+                at += 1;
+            };
+            for (i, &item) in chunk.iter().enumerate() {
+                if nth + i > 0 {
+                    put(b',');
+                }
+                if item >= 100 {
+                    put(b'0' + item / 100);
+                }
+                if item >= 10 {
+                    put(b'0' + item / 10 % 10);
+                }
+                put(b'0' + item % 10);
+            }
+            w.write_all(&out[..at])?;
+        }
+        w.write_all(b"]")
     }
 }
 

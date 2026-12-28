@@ -37,3 +37,7 @@ linked_list_allocator = { version = "0.10.5", default-features = false }
 # mode, which is what this feature asks for.
 [target.'cfg(all(target_os = "none", not(target_has_atomic = "ptr")))'.dependencies]
 portable-atomic = { version = "1.15.0", default-features = false, features = ["unsafe-assume-single-core"] }
+
+# The tests ask the built binary the corpus.
+[dev-dependencies]
+comline-runtime-conformance = { path = "../conformance", default-features = false, features = ["langsframew"] }

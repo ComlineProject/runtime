@@ -95,7 +95,7 @@ through a `comline_connection` and through `State` and the envelopes
 directly, which must give the same frames, events and refusals, while every
 call is held to the ABI's rules (documented statuses, spans inside the
 input, retry sizes, no request id spent on a refusal, no allocation after
-`comline_connection_new`, except `jsonrpc@1`'s decode, runtime#58). The driver is `tests/common/drive.rs`; it runs on
+`comline_connection_new`, except `jsonrpc@1`'s decode, runtime#58). The driver is `tests/common/drive/`; it runs on
 proptest's sequences in `tests/differential.rs`, and on fuzzer input in the
 `ffi_feed` (rules only) and `ffi_vs_core` targets in
 [`runtime/fuzz`](../fuzz/README.md). `comline.handshake@2` isn't in that driver: its steps
