@@ -168,8 +168,10 @@ jobs:
         with:
           reports: counts/x86_64.json counts/aarch64.json counts/i586.json
           output: reports/rust.bench.json
-      - uses: Kinflou/langsframew/.github/actions/publish-report@e1763afdcfdd763b17548d88a44e72667f9bbf24 # v0.17.0
+      - uses: Kinflou/langsframew/.github/actions/publish-report@45e065ad02c19c22998dacfa58221e6465acf5a2 # v0.20.0
         with:
           reports: reports/rust.bench.json
           readme: .github/reports-branch.md
           dry-run: ${{ github.ref != 'refs/heads/main' }}
+          site: ComlineProject/observatory/site.yml
+          site-token: ${{ secrets.OBSERVATORY_TOKEN }}

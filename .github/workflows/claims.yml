@@ -7,10 +7,9 @@ name: Claims
 # runner, or that fails, holds back only itself: its column stays at the commit
 # it last measured, and the Observatory says so. The native targets publish one
 # by one (claims-target.yml); the rest all run on x86_64 Linux, which has
-# runners to spare, and publish together, those that were measured: fourteen
-# publishes at once would race for the branch, and `publish-report` gives up
-# after eight tries. A target taken out of these lists keeps its column until
-# someone publishes the whole report without `merge`.
+# runners to spare, and publish together, those that were measured, in one
+# commit. A target taken out of these lists keeps its column until someone
+# publishes the whole report without `merge`.
 #
 # It publishes from `main` only: a pull request, which runs it only when these
 # workflows change, and a manual run from another branch are dry runs.
@@ -59,6 +58,8 @@ jobs:
     with:
       target: ${{ matrix.target }}
       os: ${{ matrix.os }}
+    secrets:
+      site-token: ${{ secrets.OBSERVATORY_TOKEN }}
 
   # Targets measured on x86_64 Linux, each here for what no other covers: under
   # QEMU's user mode, or as they are (i586), or in wasmtime. The same test as
@@ -283,9 +284,11 @@ jobs:
           jq -s --arg commit "$GITHUB_SHA" '{ format: 1, commit: $commit, subjects: map(.subjects[]) }' \
             claims/*.json > reports/rust.claims.json
           jq -r '.subjects[].axes.target' reports/rust.claims.json
-      - uses: Kinflou/langsframew/.github/actions/publish-report@684f609dfd43d8fe8f2ca65153b20304fa4e498d # v0.19.0
+      - uses: Kinflou/langsframew/.github/actions/publish-report@45e065ad02c19c22998dacfa58221e6465acf5a2 # v0.20.0
         with:
           reports: reports/rust.claims.json
           readme: .github/reports-branch.md
           merge: true
           dry-run: ${{ github.ref != 'refs/heads/main' }}
+          site: ComlineProject/observatory/site.yml
+          site-token: ${{ secrets.OBSERVATORY_TOKEN }}
