@@ -14,6 +14,12 @@
 //! are judged as if their numbers did: a protocol the peer doesn't have, or a
 //! function it lacks. So a call never runs something else than it names.
 //!
+//! A call can carry numbers too: an enum's variant where the format writes its
+//! position, and the error it ends with. A function's identity covers those it
+//! was released with, and an [`Addition`] lists those that came after. Where the
+//! two ends gave one of them to different things, the functions that use it are
+//! lacking as well.
+//!
 //! Four parameters, defaults first. `exchange` is a wire parameter, which
 //! both ends must share (it is part of the handshake's parameter hash and
 //! of every message); the others are each end's own policy.
@@ -51,12 +57,12 @@ mod message;
 mod negotiate;
 
 pub use driver::Handshake2;
-pub use facts::{Hello, HelloHeader, Protocol};
+pub use facts::{Addition, Hello, HelloHeader, Protocol};
 // What every per-protocol handshake shares, under the names `comline.handshake@2` has
 // always given them.
 pub use crate::handshake::per_protocol::{
-    FunctionEntry, Hash128, Identity, Negotiated, PackageVersion, ProtocolEntry, ProtocolOutcome,
-    ProtocolState, Release, WireEntry, WireKind,
+    AddedEntry, AdditionEntry, FunctionEntry, Hash128, Identity, Negotiated, PackageVersion,
+    ProtocolEntry, ProtocolOutcome, ProtocolState, Release, WireEntry, WireKind,
 };
 pub use message::{Answer, Answered, Message, Refusal, RefusedProtocol, Status, Verdict};
 pub use negotiate::{V2, Step};

@@ -52,10 +52,10 @@ impl<'de> Deserialize<'de> for Hash128 {
     }
 }
 
-/// What a wire number stands for: which protocol of the package, or which
-/// function of the protocol. The first 4 bytes of a hash core fixes when the
-/// number is released, so a protocol keeps its identity when it's renamed.
-/// Hex in JSON.
+/// What a wire number stands for: which protocol of the package, which
+/// function of the protocol, or what an [`AdditionEntry`] lists. The first 4
+/// bytes of a hash core fixes when the number is released, so a protocol keeps
+/// its identity when it's renamed. Hex in JSON.
 ///
 /// A number isn't enough on its own (core#440): until a release fixes it, two
 /// builds of a package can give one number to different items. An end reads
@@ -187,11 +187,38 @@ pub struct FunctionEntry {
     pub identity: Identity,
 }
 
+/// Something that calls carry by number and that has new numbers: an enum that
+/// gained variants, or an error that functions gained.
+///
+/// A function's identity says what its calls carry as of the release that fixed
+/// it. What was added since isn't in it, and there too two builds can give one
+/// number to different things. So a protocol lists it beside its functions, and
+/// where the two ends' numbers of one place differ, the functions that use the
+/// place are judged as those the peer lacks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AdditionEntry<'a> {
+    /// Which enum or error. Only compared, as an identity is.
+    pub place: Identity,
+    /// The numbers of the functions whose calls carry it. In any order.
+    pub functions: &'a [u16],
+    /// The new numbers, in any order.
+    pub added: &'a [AddedEntry],
+}
+
+/// A new number of an [`AdditionEntry`], a variant's position or an error's
+/// ordinal, and what it stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct AddedEntry {
+    pub number: u32,
+    pub identity: Identity,
+}
+
 /// One protocol as an end lists it: its wire number and what that stands
-/// for, its line and shape hash, and its functions, borrowed so a generator
-/// can write each entry out as a constant. It carries no direction: an end
-/// lists a protocol it provides and one it calls the same way, and which is
-/// which is for the generated code, which knows `@provider`.
+/// for, its line and shape hash, its functions, and what was added to their
+/// calls, borrowed so a generator can write each entry out as a constant. It
+/// carries no direction: an end lists a protocol it provides and one it calls
+/// the same way, and which is which is for the generated code, which knows
+/// `@provider`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProtocolEntry<'a> {
     pub number: u16,
@@ -201,14 +228,17 @@ pub struct ProtocolEntry<'a> {
     pub shape_hash: Hash128,
     /// In any order.
     pub functions: &'a [FunctionEntry],
+    /// In any order.
+    pub additions: &'a [AdditionEntry<'a>],
 }
 
 /// What one of this end's protocols came to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProtocolState {
-    /// Usable. `peer_lacks`: this end's functions the peer doesn't have, or
-    /// has another function in place of; calls to them fail locally
+    /// Usable. `peer_lacks`: this end's functions the peer doesn't have, has
+    /// another function in place of, or would read something else in the calls
+    /// of ([`AdditionEntry`]); calls to them fail locally
     /// ([`Negotiated::check_call`]).
     Accepted { peer_lacks: Vec<u16> },
     /// Refused on its own, the rest of the connection going ahead: every
@@ -355,6 +385,17 @@ mod tests {
             FunctionEntry { number: 2, identity: Identity([12; 4]) },
             FunctionEntry { number: 1, identity: Identity([11; 4]) },
         ],
+        additions: &[
+            AdditionEntry {
+                place: Identity([32; 4]),
+                functions: &[2, 1],
+                added: &[
+                    AddedEntry { number: 4, identity: Identity([44; 4]) },
+                    AddedEntry { number: 3, identity: Identity([43; 4]) },
+                ],
+            },
+            AdditionEntry { place: Identity([31; 4]), functions: &[1], added: &[] },
+        ],
     };
     const ADMIN: ProtocolEntry<'static> = ProtocolEntry {
         number: 0,
@@ -362,6 +403,7 @@ mod tests {
         line: Release::new(1, 1, 0),
         shape_hash: Hash128([2; 16]),
         functions: &[FunctionEntry { number: 0, identity: Identity([20; 4]) }],
+        additions: &[],
     };
 
     #[test]

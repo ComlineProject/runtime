@@ -43,6 +43,7 @@ fn facts(
                         identity: Identity([2; 4]),
                     })
                     .collect(),
+                additions: Vec::new(),
             })
             .collect(),
     })

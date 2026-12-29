@@ -20,11 +20,11 @@ const IR_HASH: u64 = 0x1234;
 
 /// The `hello` case of the specification's `handshake-2` vectors:
 /// protocols 0 and 1 of the package.
-const HELLO: &str = "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001";
+const HELLO: &str = "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e200020001a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e2000100";
 
 /// Its `hello-subset` case: the same Hello with protocol 0's entry gone and
 /// the count one.
-const HELLO_SUBSET: &str = "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330101a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001";
+const HELLO_SUBSET: &str = "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330101a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e2000100";
 
 fn bytes(hex: &str) -> Vec<u8> {
     (0..hex.len())
@@ -68,6 +68,7 @@ fn zero() -> ProtocolEntry<'static> {
         line: Release::new(0, 2, 0),
         shape_hash: hash(0xa0),
         functions: &FUNCTIONS,
+        additions: &[],
     }
 }
 
@@ -78,6 +79,7 @@ fn one() -> ProtocolEntry<'static> {
         line: Release::new(0, 1, 0),
         shape_hash: hash(0xb0),
         functions: &FUNCTIONS[..2],
+        additions: &[],
     }
 }
 
@@ -88,6 +90,7 @@ fn two() -> ProtocolEntry<'static> {
         line: Release::new(0, 1, 0),
         shape_hash: hash(0xc0),
         functions: &FUNCTIONS[..1],
+        additions: &[],
     }
 }
 

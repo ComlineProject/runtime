@@ -77,6 +77,7 @@ fn hello(exchange: Exchange) -> Hello {
                 number: 0,
                 identity: Identity([2; 4]),
             }],
+            additions: vec![],
         }],
     }
 }

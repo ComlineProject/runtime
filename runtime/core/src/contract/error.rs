@@ -399,10 +399,10 @@ impl SerializationCause {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum UnavailableCause {
-    /// The peer lacks the function: it's older, and
-    /// `newer_consumer = degrade` let the connection through. Or it has
-    /// another function under that number, as two builds between releases
-    /// can.
+    /// The peer lacks the function as this end has it. It's older, and
+    /// `newer_consumer = degrade` let the connection through. Or, as two builds
+    /// between releases can, it has another function under that number, or
+    /// numbers what was added to the function's calls differently.
     PeerLacks,
     /// This end's Hello didn't list the protocol, as an end listing a
     /// subset of its protocols leaves the others out.
@@ -416,7 +416,9 @@ pub enum UnavailableCause {
 impl fmt::Display for UnavailableCause {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            UnavailableCause::PeerLacks => f.write_str("the peer lacks the function"),
+            UnavailableCause::PeerLacks => {
+                f.write_str("the peer lacks the function as this end has it")
+            }
             UnavailableCause::NotListed => f.write_str("this end's Hello didn't list the protocol"),
             UnavailableCause::Refused(reason) => write!(f, "the protocol was refused ({reason})"),
         }

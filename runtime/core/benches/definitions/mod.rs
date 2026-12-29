@@ -90,6 +90,7 @@ pub fn handshake2_hello() -> Hello {
             .iter()
             .map(|&number| FunctionEntry { number, identity: identity([0xf1, 0xe2], number) })
             .collect(),
+        additions: Vec::new(),
     };
     Hello {
         exchange: Exchange::Offer,

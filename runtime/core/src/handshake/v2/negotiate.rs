@@ -4,7 +4,7 @@ use crate::contract::{Reason, Side};
 
 use super::facts::{Hello, Protocol};
 use crate::handshake::per_protocol::{
-    FunctionEntry, Negotiated, PackageVersion, ProtocolOutcome, ProtocolState,
+    AddedEntry, FunctionEntry, Negotiated, PackageVersion, ProtocolOutcome, ProtocolState,
 };
 use super::message::{Answer, Answered, Message, Refusal, RefusedProtocol, Status, Verdict};
 use super::{Exchange, NewerConsumer, Params, SameVersionDiffers, Scope};
@@ -37,13 +37,37 @@ fn listed(functions: &[FunctionEntry], number: u16) -> Option<&FunctionEntry> {
 }
 
 /// `functions` without those the end listing `has` has too, by number. A
-/// number that stands for another function there isn't one it has.
-fn lacking(functions: &[FunctionEntry], has: &[FunctionEntry]) -> Vec<u16> {
+/// number that stands for another function there isn't one it has, nor is a
+/// function that is [`misread`].
+fn lacking(functions: &[FunctionEntry], has: &[FunctionEntry], misread: &[u16]) -> Vec<u16> {
     functions
         .iter()
-        .filter(|f| listed(has, f.number) != Some(*f))
+        .filter(|f| listed(has, f.number) != Some(*f) || misread.binary_search(&f.number).is_ok())
         .map(|f| f.number)
         .collect()
+}
+
+/// The functions whose calls carry a number that is one thing here and another
+/// there: both ends added it to the same place since their common release.
+/// Ascending.
+fn misread(mine: &Protocol, theirs: &Protocol) -> Vec<u16> {
+    let mut functions = Vec::new();
+    for a in &mine.additions {
+        let Ok(at) = theirs.additions.binary_search_by_key(&a.place, |b| b.place) else {
+            continue;
+        };
+        let b = &theirs.additions[at];
+        let differs = |n: &AddedEntry| {
+            let at = b.added.binary_search_by_key(&n.number, |other| other.number);
+            at.is_ok_and(|at| b.added[at].identity != n.identity)
+        };
+        if a.added.iter().any(differs) {
+            functions.extend_from_slice(&a.functions);
+            functions.extend_from_slice(&b.functions);
+        }
+    }
+    functions.sort_unstable();
+    functions
 }
 
 /// `comline.handshake@2` for one end, sans-IO: its parameters and its [`Hello`].
@@ -91,13 +115,15 @@ impl V2 {
         Ok(())
     }
 
-    /// Judge one protocol both ends have, knowing both hellos. `Ok(warn)`.
+    /// Judge one protocol both ends have, knowing both hellos and which of
+    /// its functions are [`misread`]. `Ok(warn)`.
     fn judge_protocol(
         &self,
         me: Side,
         peer_version: &PackageVersion,
         mine: &Protocol,
         theirs: &Protocol,
+        misread: &[u16],
     ) -> Result<bool, Reason> {
         if mine.line != theirs.line {
             return Err(Reason::LineMismatch);
@@ -114,7 +140,7 @@ impl V2 {
             Side::Responder => (theirs, mine),
         };
         if self.params.newer_consumer == NewerConsumer::Refuse
-            && !lacking(&consumer.functions, &provider.functions).is_empty()
+            && !lacking(&consumer.functions, &provider.functions, misread).is_empty()
         {
             return Err(Reason::NewerConsumer);
         }
@@ -178,9 +204,10 @@ impl V2 {
                 }
                 continue;
             };
-            let missing = lacking(&theirs.functions, &mine.functions);
+            let misread = misread(mine, theirs);
+            let missing = lacking(&theirs.functions, &mine.functions, &misread);
             let differs = mine.shape_hash != theirs.shape_hash;
-            match self.judge_protocol(me, &peer.version, mine, theirs) {
+            match self.judge_protocol(me, &peer.version, mine, theirs, &misread) {
                 Ok(warn) => {
                     if warn {
                         negotiated.warnings.push(n);
@@ -189,7 +216,7 @@ impl V2 {
                     negotiated.protocols.push(ProtocolOutcome {
                         number: n,
                         state: ProtocolState::Accepted {
-                            peer_lacks: lacking(&mine.functions, &theirs.functions),
+                            peer_lacks: lacking(&mine.functions, &theirs.functions, &misread),
                         },
                     });
                 }

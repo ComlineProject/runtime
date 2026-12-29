@@ -30,6 +30,7 @@ fn hello(version: (u32, u32, u32), functions: &[u16], line: (u32, u32, u32)) -> 
             line: Release::new(line.0, line.1, line.2),
             shape_hash: hash(functions.len() as u8),
             functions: functions.iter().map(|&number| function(number, number as u8)).collect(),
+            additions: vec![],
         }],
     }
 }
@@ -139,6 +140,72 @@ fn a_number_that_is_another_function_is_one_the_peer_lacks() {
                 matches!(end, Err(RuntimeError::Refused { reason: Reason::NewerConsumer, .. })),
                 "{exchange:?}: {end:?}"
             );
+        }
+    }
+}
+
+/// Two builds that each added something to what a released function's calls
+/// carry, such as a variant to an enum (core#440). Where they gave one number to
+/// different things, neither end calls the functions that use it.
+#[test]
+fn a_call_that_would_be_misread_is_one_the_peer_lacks() {
+    /// The place `place`, used by `functions`, with each `(number, what)` added.
+    fn added(place: u8, functions: &[u16], numbers: &[(u32, u8)]) -> Addition {
+        Addition {
+            place: Identity([place; 4]),
+            functions: functions.to_vec(),
+            added: numbers
+                .iter()
+                .map(|&(number, what)| AddedEntry { number, identity: Identity([what; 4]) })
+                .collect(),
+        }
+    }
+    const BLUE: u8 = 0xb1;
+    const BLACK: u8 = 0xbc;
+    let blue = || added(1, &[0, 2], &[(2, BLUE)]);
+
+    // What each end has, and the functions neither may call.
+    let cases: [(&str, Vec<Addition>, Vec<Addition>, &[u16]); 8] = [
+        ("one number, two variants", vec![blue()], vec![added(1, &[0, 2], &[(2, BLACK)])], &[0, 2]),
+        ("the same variant", vec![blue()], vec![blue()], &[]),
+        ("only one end has it", vec![blue()], vec![], &[]),
+        ("one has more", vec![blue()], vec![added(1, &[0, 2], &[(2, BLUE), (3, BLACK)])], &[]),
+        ("two numbers", vec![blue()], vec![added(1, &[0, 2], &[(3, BLACK)])], &[]),
+        ("two places", vec![blue()], vec![added(9, &[0, 2], &[(2, BLACK)])], &[]),
+        (
+            "one of several",
+            vec![added(1, &[1], &[(2, BLUE), (3, BLACK)]), added(5, &[0], &[(1, BLUE)])],
+            vec![added(1, &[1], &[(2, BLUE), (3, BLUE)]), added(5, &[0], &[(1, BLUE)])],
+            &[1],
+        ),
+        // Each end names the functions of its own that use it.
+        ("other functions use it", vec![blue()], vec![added(1, &[1, 2], &[(2, BLACK)])], &[0, 1, 2]),
+    ];
+    for exchange in [Exchange::Offer, Exchange::Symmetric] {
+        for (what, ours, theirs, lacking) in &cases {
+            let params = Params { exchange, ..Params::default() };
+            let end = |version, additions: &[Addition]| {
+                let mut hello = hello(version, &[0, 1, 2], (0, 2, 0));
+                hello.protocols[0].additions = additions.to_vec();
+                hello
+            };
+            let (ours, theirs) = (end((0, 2, 1), ours), end((0, 2, 2), theirs));
+            let (c, client, s, server) =
+                run(Handshake2::new(params, ours.clone()), Handshake2::new(params, theirs.clone()));
+            assert_eq!((c, s), (Ok(()), Ok(())), "{exchange:?}: {what}");
+            for end in [client, server] {
+                let n = end.negotiated().unwrap();
+                let lacks: Vec<u16> = (0..3).filter(|f| n.check_call(0, *f).is_err()).collect();
+                assert_eq!(lacks, *lacking, "{exchange:?}: {what}");
+            }
+
+            // Who wants every function gets none of the protocol.
+            let strict = Params { newer_consumer: NewerConsumer::Refuse, ..params };
+            let (c, _, s, _) = run(Handshake2::new(strict, ours), Handshake2::new(strict, theirs));
+            for end in [c, s] {
+                let refused = matches!(end, Err(RuntimeError::Refused { reason: Reason::NewerConsumer, .. }));
+                assert_eq!(refused, !lacking.is_empty(), "{exchange:?}: {what}: {end:?}");
+            }
         }
     }
 }

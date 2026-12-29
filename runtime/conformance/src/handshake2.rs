@@ -185,8 +185,26 @@ fn function(number: u16) -> FunctionEntry {
     }
 }
 
-/// Another protocol or function than the one whose number it has.
+/// Another protocol or function than the one whose number it has, or something
+/// else added there.
 const ANOTHER: Identity = Identity([0x99, 0x88, 0x77, 0x66]);
+
+/// What was added at the place `place`, which `functions` use: `numbers`, each
+/// the same thing wherever it's listed.
+fn addition(place: u8, functions: &[u16], numbers: &[u32]) -> Addition {
+    let added = |&number: &u32| {
+        let [_, byte, high, low] = number.to_be_bytes();
+        AddedEntry {
+            number,
+            identity: Identity([0xb1, byte ^ 0xce, high, low]),
+        }
+    };
+    Addition {
+        place: Identity([0xc0, 0x10, 0, place]),
+        functions: functions.to_vec(),
+        added: numbers.iter().map(added).collect(),
+    }
+}
 
 fn protocol(number: u16, line: (u32, u32, u32), shape: u8, functions: &[u16]) -> Protocol {
     Protocol {
@@ -195,6 +213,7 @@ fn protocol(number: u16, line: (u32, u32, u32), shape: u8, functions: &[u16]) ->
         line: Release::new(line.0, line.1, line.2),
         shape_hash: hash(shape),
         functions: functions.iter().copied().map(function).collect(),
+        additions: vec![],
     }
 }
 
@@ -224,6 +243,14 @@ fn base(exchange: Exchange) -> Hello {
             protocol(1, (0, 1, 0), 0xb0, &[0, 1]),
         ],
     }
+}
+
+/// `base` where a release fixed protocol 0's functions, and numbers 2 and 3
+/// were added since to something its functions 0 and 2 carry, such as an enum.
+fn added(exchange: Exchange) -> Hello {
+    let mut h = base(exchange);
+    h.protocols[0].additions = vec![addition(1, &[0, 2], &[2, 3])];
+    h
 }
 
 /// `base` listing only the protocols numbered `keep`: an end that provides
@@ -358,6 +385,14 @@ pub fn cases() -> Vec<Case> {
         "hello-subset",
         Message::Hello(subset(Exchange::Offer, &[1])),
     ));
+    // What was added to calls since their functions' numbers were fixed: at one
+    // place, and at two in another protocol, a number past 16 bits among them.
+    let mut additions = added(Exchange::Offer);
+    additions.protocols[1].additions = vec![
+        addition(1, &[1], &[0]),
+        addition(2, &[0, 1], &[5, 128, 70_000]),
+    ];
+    cases.push(message_case("hello-additions", Message::Hello(additions)));
     // The Hellos of two connection sets of one package (specification#21):
     // each lists only its members, with the package's numbers.
     cases.push(message_case(
@@ -462,6 +497,11 @@ pub fn cases() -> Vec<Case> {
     unsorted.protocols.swap(0, 1);
     let mut repeated = base(Exchange::Offer);
     repeated.protocols[0].functions = vec![function(1), function(1)];
+    let additions = |additions: &[Addition]| {
+        let mut h = base(Exchange::Offer);
+        h.protocols[0].additions = additions.to_vec();
+        raw_hello(&h)
+    };
     cases.extend([
         reject_case("reject-empty", Vec::new()),
         reject_case("reject-handshake1-frame", handshake1.clone()),
@@ -473,8 +513,24 @@ pub fn cases() -> Vec<Case> {
         // Hand-spelled: the encoder sorts, so these are written raw.
         reject_case("reject-unsorted-protocols", raw_hello(&unsorted)),
         reject_case("reject-repeated-function", raw_hello(&repeated)),
+        reject_case(
+            "reject-unsorted-places",
+            additions(&[addition(2, &[0], &[2]), addition(1, &[0], &[2])]),
+        ),
+        reject_case(
+            "reject-repeated-place",
+            additions(&[addition(1, &[0], &[2]), addition(1, &[2], &[2])]),
+        ),
+        reject_case(
+            "reject-unsorted-place-functions",
+            additions(&[addition(1, &[2, 0], &[2])]),
+        ),
+        reject_case(
+            "reject-repeated-addition",
+            additions(&[addition(1, &[0], &[2, 2])]),
+        ),
         // The `hello` case as it was before specification 0.29.
-        reject_case("reject-without-identities", without_identities(&hello)),
+        reject_case("reject-without-identities", as_of_0_28(&hello)),
         reject_case("reject-unknown-reason", b"CO\x02\x03\x01\x0a\x00".to_vec()),
         reject_case("reject-unknown-side", b"CO\x02\x03\x01\x04\x02".to_vec()),
         reject_case(
@@ -492,6 +548,15 @@ pub fn cases() -> Vec<Case> {
     };
     let answer = |id: &str, params: Params, bytes: Vec<u8>| {
         negotiate_case(id, Step::AnswerOffer, None, params, bytes)
+    };
+    // Two builds of a package with additions, both ends listing theirs.
+    let offered = |id: &str, params: Params, f: &dyn Fn(&mut Hello)| {
+        let mut h = added(Exchange::Offer);
+        h.version = PackageVersion::release(0, 3, 1);
+        h.protocols[0].shape_hash = hash(0xa4);
+        f(&mut h);
+        let local = added(Exchange::Offer);
+        negotiate_case_for(id, Step::AnswerOffer, None, params, local, hello_bytes(h))
     };
     // A newer consumer: 0.4.0, a function more in protocol 0.
     let newer = |h: &mut Hello| {
@@ -585,6 +650,38 @@ pub fn cases() -> Vec<Case> {
                 h.protocols[1].line = Release::new(0, 3, 0);
             }),
         ),
+        // Both ends added number 3 at one place, each something else: a call to
+        // either function that uses the place could be misread, so the
+        // responder lacks both.
+        offered(
+            "offer-another-addition",
+            offer,
+            &|h| h.protocols[0].additions[0].added[1].identity = ANOTHER,
+        ),
+        offered(
+            "offer-another-addition-refuse",
+            strict,
+            &|h| h.protocols[0].additions[0].added[1].identity = ANOTHER,
+        ),
+        // Function 2 isn't in the offer, so the answer doesn't name it.
+        offered("offer-another-addition-older-consumer", offer, &|h| {
+            h.protocols[0].functions = vec![function(0), function(1)];
+            h.protocols[0].additions = vec![addition(1, &[0], &[2, 3])];
+            h.protocols[0].additions[0].added[0].identity = ANOTHER;
+        }),
+        // An older version lists less of what was added, or nothing. What both
+        // list is the same, so neither end lacks a function.
+        offered("offer-fewer-additions", offer, &|h| {
+            h.protocols[0].additions = vec![addition(1, &[0, 2], &[2])];
+        }),
+        offered("offer-no-additions", offer, &|h| {
+            h.protocols[0].additions.clear();
+        }),
+        // Number 2 of another place isn't number 2 of this one.
+        offered("offer-additions-elsewhere", offer, &|h| {
+            h.protocols[0].additions = vec![addition(2, &[0, 2], &[2])];
+            h.protocols[0].additions[0].added[0].identity = ANOTHER;
+        }),
         // A Hello for a subset (specification#13). The offer lists protocol 0
         // alone: protocol 1, which only this end has, is refused on its own
         // (`unknown_protocol`) and every call to it fails locally; the answer
@@ -849,6 +946,23 @@ pub fn cases() -> Vec<Case> {
             symmetric,
             sym_peer(&another_protocol),
         ),
+        // Each end lists the functions that use the place as it has them, and
+        // a function either lists is lacking: here all three.
+        negotiate_case_for(
+            "symmetric-another-addition",
+            Step::JudgeHello,
+            Some(Side::Responder),
+            symmetric,
+            added(Exchange::Symmetric),
+            {
+                let mut h = added(Exchange::Symmetric);
+                h.version = PackageVersion::release(0, 3, 1);
+                h.protocols[0].shape_hash = hash(0xa4);
+                h.protocols[0].additions = vec![addition(1, &[0, 1], &[2])];
+                h.protocols[0].additions[0].added[0].identity = ANOTHER;
+                hello_bytes(h)
+            },
+        ),
         // A Hello for a subset (specification#13): this end lists protocol 0
         // alone and the peer both. The verdict refuses protocol 1, which only
         // the peer has, and this end's result has no protocol 1.
@@ -963,19 +1077,21 @@ fn raw_hello(h: &Hello) -> Vec<u8> {
     Message::Hello(h.clone()).to_bytes()
 }
 
-/// `h` as it was written before numbers came with their identities: its bytes
-/// with every identity taken out.
-fn without_identities(h: &Hello) -> Vec<u8> {
-    let mut bytes = raw_hello(h);
+/// `h` as specification 0.28 had it written: numbers without identities, and
+/// nothing of what was added. Every number in it is under 128.
+fn as_of_0_28(h: &Hello) -> Vec<u8> {
+    let mut bytes = raw_hello(&Hello {
+        protocols: vec![],
+        ..h.clone()
+    });
+    // Their count comes last.
+    *bytes.last_mut().expect("a hello") = h.protocols.len() as u8;
     for p in &h.protocols {
-        let functions = p.functions.iter().map(|f| f.identity);
-        for identity in core::iter::once(p.identity).chain(functions) {
-            let at = bytes
-                .windows(4)
-                .position(|w| w == identity.0)
-                .expect("it was written");
-            bytes.drain(at..at + 4);
-        }
+        bytes.push(p.number as u8);
+        bytes.extend([p.line.major, p.line.minor, p.line.patch].map(|n| n as u8));
+        bytes.extend(p.shape_hash.0);
+        bytes.push(p.functions.len() as u8);
+        bytes.extend(p.functions.iter().map(|f| f.number as u8));
     }
     bytes
 }

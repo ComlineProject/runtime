@@ -824,6 +824,64 @@
                 "reject"
             ]
         },
+        "Handshake2Addition": {
+            "type": "object",
+            "description": "New numbers of one thing that calls carry by number, given after a release\nfixed the identities of functions that use it: an enum's variants, or an\nerror. `place` says which one, and is only compared, as an identity is.",
+            "additionalProperties": false,
+            "properties": {
+                "added": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "identity": {
+                                "$ref": "#/$defs/Identity"
+                            },
+                            "number": {
+                                "allOf": [
+                                    {
+                                        "type": "number"
+                                    },
+                                    {
+                                        "type": "integer",
+                                        "maximum": 4294967295,
+                                        "minimum": 0
+                                    }
+                                ]
+                            }
+                        },
+                        "required": [
+                            "identity",
+                            "number"
+                        ]
+                    }
+                },
+                "functions": {
+                    "type": "array",
+                    "items": {
+                        "allOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "integer",
+                                "maximum": 65535,
+                                "minimum": 0
+                            }
+                        ]
+                    }
+                },
+                "place": {
+                    "$ref": "#/$defs/Identity"
+                }
+            },
+            "required": [
+                "added",
+                "functions",
+                "place"
+            ]
+        },
         "Handshake2Answer": {
             "anyOf": [
                 {
@@ -968,6 +1026,13 @@
                         "type": "object",
                         "additionalProperties": false,
                         "properties": {
+                            "additions": {
+                                "type": "array",
+                                "description": "Left out: none.",
+                                "items": {
+                                    "$ref": "#/$defs/Handshake2Addition"
+                                }
+                            },
                             "functions": {
                                 "type": "array",
                                 "items": {
@@ -1578,7 +1643,7 @@
         },
         "Identity": {
             "type": "string",
-            "description": "What a wire number stands for: which protocol of the package, or which\nfunction of the protocol. A schema compiler makes it, and a handshake only\ncompares it with the peer's for the same number.",
+            "description": "What a wire number stands for: which protocol of the package, which\nfunction of the protocol, or what was added under it. A schema compiler\nmakes it, and a handshake only compares it with the peer's for the same\nnumber.",
             "pattern": "^[0-9a-f]{8}$"
         },
         "Reply": {

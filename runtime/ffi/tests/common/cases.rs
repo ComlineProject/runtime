@@ -281,6 +281,7 @@ fn leading_to(pending: &Negotiated) -> Result<(Hello, Hello), String> {
                         line: Release::new(0, 0, 0),
                         shape_hash: Hash128([2; 16]),
                         functions: Vec::new(),
+                        additions: Vec::new(),
                     };
                 };
                 Protocol {
@@ -292,6 +293,7 @@ fn leading_to(pending: &Negotiated) -> Result<(Hello, Hello), String> {
                         .into_iter()
                         .map(|number| FunctionEntry { number, identity: Identity([4; 4]) })
                         .collect(),
+                    additions: Vec::new(),
                 }
             })
             .collect(),

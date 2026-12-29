@@ -17,8 +17,8 @@
 use std::ptr;
 
 use comline_runtime::handshake::v2::{
-    Exchange, FunctionEntry, Hash128, Hello, Identity, Message, PackageVersion, Protocol, Release,
-    WireEntry, WireKind,
+    AddedEntry, Addition, Exchange, FunctionEntry, Hash128, Hello, Identity, Message,
+    PackageVersion, Protocol, Release, WireEntry, WireKind,
 };
 use comline_runtime_ffi::*;
 use libfuzzer_sys::fuzz_target;
@@ -37,6 +37,15 @@ fn facts(exchange: Exchange) -> Vec<u8> {
             .iter()
             .map(|&n| FunctionEntry { number: n.into(), identity: Identity([0xf1, 0xe2, 0, n]) })
             .collect(),
+        // Protocol 0's, as the vectors' `added` has it.
+        additions: match number {
+            0 => vec![Addition {
+                place: Identity([0xc0, 0x10, 0, 1]),
+                functions: vec![0, 2],
+                added: vec![AddedEntry { number: 2, identity: Identity([0xb1, 0xce, 0, 2]) }],
+            }],
+            _ => Vec::new(),
+        },
     };
     Message::Hello(Hello {
         exchange,
