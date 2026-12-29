@@ -469,15 +469,15 @@ accepted:
   - pr: 260
     bench: "handshake2/answer"
     metric: "instructions"
-    max_percent: 4.58
-    reason: "a Hello says what each number in it stands for, and the answer compares that per protocol and function, once per connection (core#440)"
+    max_percent: 10.07
+    reason: "a Hello says what each number in it stands for and lists what calls gained since a release, and the answer compares both, once per connection (core#440)"
   - pr: 260
     bench: "handshake2/decode"
     metric: "instructions"
-    max_percent: 5.45
-    reason: "a Hello carries 4 bytes for each number in it that say what it stands for, read once per connection (core#440)"
+    max_percent: 16.75
+    reason: "a Hello carries 4 bytes for each number in it that say what it stands for, and per protocol a list of what calls gained since a release, read once per connection (core#440)"
   - pr: 260
     bench: "handshake2/encode"
     metric: "instructions"
-    max_percent: 16.22
-    reason: "a Hello carries 4 bytes for each number in it that say what it stands for, written once per connection (core#440)"
+    max_percent: 22.44
+    reason: "a Hello carries 4 bytes for each number in it that say what it stands for, and per protocol a list of what calls gained since a release, written once per connection (core#440)"

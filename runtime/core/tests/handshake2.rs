@@ -55,6 +55,49 @@ fn run(mut client: Handshake2, mut server: Handshake2) -> Ends {
     (c, client, s, server)
 }
 
+/// A peer refuses a Hello whose lists aren't in the wire's order, so an end puts
+/// its own in it, however they were written, and lists nothing twice.
+#[test]
+fn a_hello_is_put_in_the_wires_order() {
+    /// `n` things in the order `turn`, then all of them again.
+    fn listed<T>(n: u16, turn: usize, item: impl Fn(u16) -> T) -> Vec<T> {
+        let mut order: Vec<u16> = (0..n).collect();
+        order.rotate_left(turn % n as usize);
+        if turn >= n as usize {
+            order.reverse();
+        }
+        order.iter().chain(&order).map(|&i| item(i)).collect()
+    }
+    let written = |turn: usize| {
+        let four = |i: u16| Identity([i as u8; 4]);
+        let mut written = hello((0, 2, 0), &[], (0, 2, 0));
+        written.wire = listed(4, turn, |i| WireEntry {
+            kind: if i < 2 { WireKind::Format } else { WireKind::Envelope },
+            param_hash: hash(i as u8 % 2),
+        });
+        written.protocols = listed(4, turn, |number| Protocol {
+            number,
+            identity: four(number),
+            line: Release::new(0, 2, 0),
+            shape_hash: hash(1),
+            functions: listed(4, turn, |i| function(i, i as u8)),
+            additions: listed(4, turn, |i| Addition {
+                place: four(i),
+                functions: listed(4, turn, |i| i),
+                added: listed(4, turn, |i| AddedEntry { number: i.into(), identity: four(i) }),
+            }),
+        });
+        // No end lists one protocol twice: `Hello::build` sees to that.
+        written.protocols.truncate(4);
+        Message::Hello(written.canonical())
+    };
+    let ascending = written(0);
+    assert_eq!(Message::decode(&ascending.to_bytes()), Ok(ascending.clone()));
+    for turn in 1..8 {
+        assert_eq!(written(turn), ascending, "turn {turn}");
+    }
+}
+
 #[test]
 fn a_newer_consumer_degrades_in_both_exchanges() {
     for exchange in [Exchange::Offer, Exchange::Symmetric] {

@@ -146,18 +146,18 @@ impl Hello {
     /// Sorts wire, protocols, functions and additions into the order the
     /// wire requires.
     pub fn canonical(mut self) -> Self {
-        self.wire.sort();
+        sort(&mut self.wire, |w| *w);
         self.wire.dedup();
-        self.protocols.sort_by_key(|p| p.number);
+        sort(&mut self.protocols, |p| p.number);
         for p in &mut self.protocols {
-            p.functions.sort_unstable();
+            sort(&mut p.functions, |f| f.number);
             p.functions.dedup_by_key(|f| f.number);
-            p.additions.sort_by_key(|a| a.place);
+            sort(&mut p.additions, |a| a.place);
             p.additions.dedup_by_key(|a| a.place);
             for a in &mut p.additions {
-                a.functions.sort_unstable();
+                sort(&mut a.functions, |f| *f);
                 a.functions.dedup();
-                a.added.sort_unstable();
+                sort(&mut a.added, |n| n.number);
                 a.added.dedup_by_key(|n| n.number);
             }
         }
@@ -169,5 +169,20 @@ impl Hello {
             .binary_search_by_key(&number, |p| p.number)
             .ok()
             .map(|i| &self.protocols[i])
+    }
+}
+
+/// Sorts by `key`, by insertion: one pass over what already ascends, as
+/// generated code writes a Hello. The standard library's sorts, compiled for
+/// each type listed here, made up a fifth of the wasm32 core. Only for this
+/// end's own lists, since a peer could choose the order that takes longest.
+fn sort<T, K: Ord>(items: &mut [T], key: impl Fn(&T) -> K) {
+    for i in 1..items.len() {
+        for at in (1..=i).rev() {
+            if key(&items[at - 1]) <= key(&items[at]) {
+                break;
+            }
+            items.swap(at - 1, at);
+        }
     }
 }
