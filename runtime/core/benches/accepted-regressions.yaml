@@ -466,3 +466,18 @@ accepted:
     metric: "instructions"
     max_percent: 4.99
     reason: "hashing the longer wire names comline.packed@1 and comline.call@2 (were packed@1 and datagram@2) into the frame, once per connection: core#341's rename"
+  - pr: 260
+    bench: "handshake2/answer"
+    metric: "instructions"
+    max_percent: 4.58
+    reason: "a Hello says what each number in it stands for, and the answer compares that per protocol and function, once per connection (core#440)"
+  - pr: 260
+    bench: "handshake2/decode"
+    metric: "instructions"
+    max_percent: 5.45
+    reason: "a Hello carries 4 bytes for each number in it that say what it stands for, read once per connection (core#440)"
+  - pr: 260
+    bench: "handshake2/encode"
+    metric: "instructions"
+    max_percent: 16.22
+    reason: "a Hello carries 4 bytes for each number in it that say what it stands for, written once per connection (core#440)"
