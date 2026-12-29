@@ -36,11 +36,14 @@ const comline = instantiateSync(readFileSync(WASM));
 
 /** A hello message: package id 16 × 9, the version `0.MINOR.0`, no wire entries,
  * and `protocols` as `[number, line minor, shape byte, functions]`, numbers
- * under 128. */
+ * under 128. Every number stands for the same thing in all of them, and no
+ * call carries more than when its function was released. */
 function hello(exchange, minor, protocols) {
   const bytes = [0x43, 0x4f, 2, 1, exchange, ...new Array(16).fill(9), 0, minor, 0, 0, 0, protocols.length];
   for (const [number, line, shape, functions] of protocols) {
-    bytes.push(number, 0, line, 0, ...new Array(16).fill(shape), functions.length, ...functions);
+    bytes.push(number, 1, 1, 1, 1, 0, line, 0, ...new Array(16).fill(shape), functions.length);
+    for (const fn of functions) bytes.push(fn, 2, 2, 2, 2);
+    bytes.push(0);
   }
   return new Uint8Array(bytes);
 }

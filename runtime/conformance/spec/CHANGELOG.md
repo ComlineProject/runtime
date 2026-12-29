@@ -4,6 +4,55 @@ What each version of the Comline specification ([`VERSION`](VERSION))
 changes, newest first. While Comline is in its early days (0.x), a minor
 version may change anything; see [the spec](README.md#the-spec).
 
+## 0.29
+
+A `comline.handshake@2` Hello says what each wire number stands for (core#440).
+Until a release fixes its numbers, two builds of a package can give one number to
+different items. The handshake accepted such a pair, and a call ran another
+function, or the right one with its arguments swapped, or carried one enum variant
+that arrived as another.
+
+**Identities.** Four bytes now follow the number of every protocol and every
+function: its `identity`, which a schema compiler makes and a runtime only compares.
+Where the two ends' identities differ, the number is judged as two numbers would be:
+
+- a protocol is refused as `unknown_protocol`, before its line and its shape are
+  compared;
+- a function is one the peer lacks. It's in the answer's `missing`, calls to it fail
+  locally, and `newer_consumer = refuse` refuses for it.
+
+**Additions.** The release that fixes a function's number fixes its identity, so the
+identity doesn't show what was added to the function's calls later. Two things can be
+added without breaking older peers, and both travel by a number: an enum variant,
+where the format writes its position, and an error the function can end with. A
+protocol lists them after its functions, in `additions`: the `place` (which enum or
+error), the `functions` that use it, and in `added` each new number with an identity
+of its own. Where both ends list one number at one place with different identities,
+the functions either of them lists for that place are ones the peer lacks. What only
+one end lists changes nothing.
+
+This changes the format in place. The bytes of every Hello change, answers and
+verdicts keep theirs, and a Hello as 0.28 wrote it is refused as malformed. It costs
+4 bytes for each protocol and function, one more for each protocol, and for each
+place that has additions the bytes that list them.
+
+In the cases and in `benches/handshake2.json`, a protocol gains `identity` and, where
+it has any, `additions`, and `functions` lists `number` and `identity` instead of
+numbers. The new cases:
+
+- messages: `hello-additions`, `reject-without-identities`, `reject-unsorted-places`,
+  `reject-repeated-place`, `reject-unsorted-place-functions` and
+  `reject-repeated-addition`;
+- another item under a number: `offer-another-function`,
+  `offer-another-function-refuse`, `offer-another-protocol`,
+  `offer-another-protocol-line`, `symmetric-another-function` and
+  `symmetric-another-protocol`;
+- additions: `offer-another-addition`, `offer-another-addition-refuse`,
+  `offer-another-addition-older-consumer`, `offer-fewer-additions`,
+  `offer-no-additions`, `offer-additions-elsewhere` and `symmetric-another-addition`.
+
+A runtime without this handshake has nothing to do.
+
 ## 0.28
 
 A support claim may name what fuzzes its feature, `fuzzed_by`: keys of the

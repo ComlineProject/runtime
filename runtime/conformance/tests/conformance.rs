@@ -666,14 +666,24 @@ fn handshake_facts_need_their_refusals() {
     let accept = case("handshake-2/offer-accept");
     let line = case("handshake-2/offer-line-mismatch");
     let package = case("handshake-2/offer-package-mismatch");
+    let another = case("handshake-2/offer-another-protocol");
     let wire = case("handshake-2/offer-wire-mismatch");
     let exchange = case("handshake-2/offer-exchange-mismatch");
     assert_eq!(
-        fact_shown(Fact::SchemaAgreement(true), &[accept, line, package]),
+        fact_shown(
+            Fact::SchemaAgreement(true),
+            &[accept, line, package, another]
+        ),
         Ok(())
     );
-    assert!(fact_shown(Fact::SchemaAgreement(true), &[accept, line]).is_err());
-    assert!(fact_shown(Fact::SchemaAgreement(true), &[line, package]).is_err());
+    for short in [
+        [accept, line, package],
+        [accept, line, another],
+        [accept, package, another],
+        [line, package, another],
+    ] {
+        assert!(fact_shown(Fact::SchemaAgreement(true), &short).is_err());
+    }
     assert_eq!(
         fact_shown(Fact::WireAgreement(true), &[accept, wire, exchange]),
         Ok(())

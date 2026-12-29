@@ -25,6 +25,7 @@
     "protocols": [
       {
         "number": 0,
+        "identity": "a1b20000",
         "line": {
           "major": 0,
           "minor": 2,
@@ -32,13 +33,23 @@
         },
         "shape_hash": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0",
         "functions": [
-          0,
-          1,
-          2
+          {
+            "number": 0,
+            "identity": "f1e20000"
+          },
+          {
+            "number": 1,
+            "identity": "f1e20001"
+          },
+          {
+            "number": 2,
+            "identity": "f1e20002"
+          }
         ]
       },
       {
         "number": 1,
+        "identity": "a1b20001",
         "line": {
           "major": 0,
           "minor": 1,
@@ -46,8 +57,14 @@
         },
         "shape_hash": "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0",
         "functions": [
-          0,
-          1
+          {
+            "number": 0,
+            "identity": "f1e20000"
+          },
+          {
+            "number": 1,
+            "identity": "f1e20001"
+          }
         ]
       }
     ]

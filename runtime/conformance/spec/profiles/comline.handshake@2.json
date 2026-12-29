@@ -16,7 +16,8 @@
       "proven_by": [
         "handshake-2/offer-accept",
         "handshake-2/offer-line-mismatch",
-        "handshake-2/offer-package-mismatch"
+        "handshake-2/offer-package-mismatch",
+        "handshake-2/offer-another-protocol"
       ]
     },
     "schema_comparison": {

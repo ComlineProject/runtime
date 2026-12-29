@@ -19,7 +19,8 @@
 #![allow(dead_code)]
 
 use comline_runtime::handshake::v2::{
-    WireEntry, WireKind, Exchange, Hash128, Hello, PackageVersion, Protocol, Release,
+    Exchange, FunctionEntry, Hash128, Hello, Identity, PackageVersion, Protocol, Release,
+    WireEntry, WireKind,
 };
 use serde::{Deserialize, Serialize};
 
@@ -76,11 +77,20 @@ pub const HANDSHAKE_CAPABILITIES: u32 = 3;
 /// with default parameters, each end speaking the same schema.
 pub fn handshake2_hello() -> Hello {
     let hash = |byte: u8| Hash128([byte; 16]);
+    let identity = |kind: [u8; 2], number: u16| {
+        let [high, low] = number.to_be_bytes();
+        Identity([kind[0], kind[1], high, low])
+    };
     let protocol = |number: u16, line: (u32, u32, u32), shape: u8, functions: &[u16]| Protocol {
         number,
+        identity: identity([0xa1, 0xb2], number),
         line: Release::new(line.0, line.1, line.2),
         shape_hash: hash(shape),
-        functions: functions.to_vec(),
+        functions: functions
+            .iter()
+            .map(|&number| FunctionEntry { number, identity: identity([0xf1, 0xe2], number) })
+            .collect(),
+        additions: Vec::new(),
     };
     Hello {
         exchange: Exchange::Offer,

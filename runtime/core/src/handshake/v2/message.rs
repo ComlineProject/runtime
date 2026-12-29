@@ -6,7 +6,10 @@ use crate::contract::{
     put_varint, take_varint, BufMut, Reason, RuntimeError, Side, HANDSHAKE_MAGIC,
 };
 
-use super::{WireEntry, WireKind, Hash128, Hello, PackageVersion, Protocol, Release};
+use super::{
+    AddedEntry, Addition, FunctionEntry, Hash128, Hello, Identity, PackageVersion, Protocol,
+    Release, WireEntry, WireKind,
+};
 use super::Exchange;
 
 /// The handshake version byte. `comline.handshake@1`'s frames carry 1.
@@ -48,7 +51,8 @@ impl Refusal {
 pub enum Status {
     /// Accepted. `shape_differs`: the shape hashes differ (which matters to
     /// the initiator's `same_version_differs` when the versions are equal);
-    /// `missing`: the offered functions the responder lacks.
+    /// `missing`: the offered functions the responder lacks, has another
+    /// function in place of, or would read something else in the calls of.
     Accepted {
         shape_differs: bool,
         missing: Vec<u16>,
@@ -95,14 +99,17 @@ pub enum Verdict {
 
 /// A `comline.handshake@2` message. Every one starts `"CO"`, the version byte `2`
 /// and a type byte; numbers are unsigned LEB128 varints in their shortest
-/// form; a hash is 16 bytes; a release is three varints. A message ends
-/// where its fields do: trailing bytes are malformed.
+/// form; a hash is 16 bytes, and an [`Identity`] 4; a release is three
+/// varints. A message ends where its fields do: trailing bytes are malformed.
 ///
 /// - **Hello** (type 1): `[exchange u8][package id 16][version: major,
 ///   minor, patch varints, pre-release length varint + UTF-8][wire:
 ///   count, then each kind u8 + param hash 16][protocols: count, then each
-///   number, line (3 varints), shape hash 16, functions: count + numbers]`.
-///   Wire entries ascend by (kind, hash); protocols and functions by number.
+///   number, identity 4, line (3 varints), shape hash 16, functions: count,
+///   then each number + identity 4, additions: count, then each place 4,
+///   functions: count + numbers, added: count, then each number +
+///   identity 4]`. Wire entries ascend by (kind, hash), additions by place,
+///   and everything else by number.
 /// - **Answer** (type 2): `[0][version][count, then each number + status
 ///   u8: 0 accepted, 1 accepted with the shape differing, each followed by
 ///   the missing functions (count + numbers); 2 refused + reason u8]`, or
@@ -172,9 +179,24 @@ impl Message {
                 put_u32(h.protocols.len() as u32, out);
                 for p in &h.protocols {
                     put_varint(p.number, out);
+                    out.put_slice(&p.identity.0);
                     put_release(&p.line, out);
                     out.put_slice(&p.shape_hash.0);
-                    put_numbers(&p.functions, out);
+                    put_u32(p.functions.len() as u32, out);
+                    for f in &p.functions {
+                        put_varint(f.number, out);
+                        out.put_slice(&f.identity.0);
+                    }
+                    put_u32(p.additions.len() as u32, out);
+                    for a in &p.additions {
+                        out.put_slice(&a.place.0);
+                        put_numbers(&a.functions, out);
+                        put_u32(a.added.len() as u32, out);
+                        for n in &a.added {
+                            put_u32(n.number, out);
+                            out.put_slice(&n.identity.0);
+                        }
+                    }
                 }
             }
             Message::Answer(a) => {
@@ -292,6 +314,10 @@ impl Reader<'_> {
         Some(Hash128(self.take(16)?.try_into().ok()?))
     }
 
+    fn identity(&mut self) -> Option<Identity> {
+        Some(Identity(self.take(4)?.try_into().ok()?))
+    }
+
     fn u32(&mut self) -> Option<u32> {
         let mut value: u64 = 0;
         for i in 0..5 {
@@ -348,6 +374,55 @@ impl Reader<'_> {
         Some(out)
     }
 
+    fn functions(&mut self) -> Option<Vec<FunctionEntry>> {
+        let n = self.count()?;
+        let mut out: Vec<FunctionEntry> = room(n)?;
+        for _ in 0..n {
+            let number = self.number()?;
+            if out.last().is_some_and(|last| last.number >= number) {
+                return None;
+            }
+            out.push(FunctionEntry {
+                number,
+                identity: self.identity()?,
+            });
+        }
+        Some(out)
+    }
+
+    fn additions(&mut self) -> Option<Vec<Addition>> {
+        let n = self.count()?;
+        let mut out: Vec<Addition> = room(n)?;
+        for _ in 0..n {
+            let place = self.identity()?;
+            if out.last().is_some_and(|last| last.place >= place) {
+                return None;
+            }
+            out.push(Addition {
+                place,
+                functions: self.numbers()?,
+                added: self.added()?,
+            });
+        }
+        Some(out)
+    }
+
+    fn added(&mut self) -> Option<Vec<AddedEntry>> {
+        let n = self.count()?;
+        let mut out: Vec<AddedEntry> = room(n)?;
+        for _ in 0..n {
+            let number = self.u32()?;
+            if out.last().is_some_and(|last| last.number >= number) {
+                return None;
+            }
+            out.push(AddedEntry {
+                number,
+                identity: self.identity()?,
+            });
+        }
+        Some(out)
+    }
+
     fn reason(&mut self) -> Option<Reason> {
         Reason::from_code(self.u8()?)
     }
@@ -394,9 +469,11 @@ impl Reader<'_> {
                     }
                     protocols.push(Protocol {
                         number,
+                        identity: self.identity()?,
                         line: self.release()?,
                         shape_hash: self.hash()?,
-                        functions: self.numbers()?,
+                        functions: self.functions()?,
+                        additions: self.additions()?,
                     });
                 }
                 Message::Hello(Hello {

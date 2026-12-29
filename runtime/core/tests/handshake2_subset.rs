@@ -20,11 +20,11 @@ const IR_HASH: u64 = 0x1234;
 
 /// The `hello` case of the specification's `handshake-2` vectors:
 /// protocols 0 and 1 of the package.
-const HELLO: &str = "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001";
+const HELLO: &str = "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e200020001a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e2000100";
 
 /// Its `hello-subset` case: the same Hello with protocol 0's entry gone and
 /// the count one.
-const HELLO_SUBSET: &str = "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330101000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001";
+const HELLO_SUBSET: &str = "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330101a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e2000100";
 
 fn bytes(hex: &str) -> Vec<u8> {
     (0..hex.len())
@@ -53,17 +53,45 @@ fn header(wire: &[WireEntry]) -> HelloHeader<'_> {
     }
 }
 
+/// Function `number`, as the vectors have it.
+const fn function(number: u8) -> FunctionEntry {
+    FunctionEntry { number: number as u16, identity: Identity([0xf1, 0xe2, 0, number]) }
+}
+
+static FUNCTIONS: [FunctionEntry; 3] = [function(0), function(1), function(2)];
+
 /// Protocols 0, 1 and 2 of the package; the first two are the vectors'.
 fn zero() -> ProtocolEntry<'static> {
-    ProtocolEntry { number: 0, line: Release::new(0, 2, 0), shape_hash: hash(0xa0), functions: &[0, 1, 2] }
+    ProtocolEntry {
+        number: 0,
+        identity: Identity([0xa1, 0xb2, 0, 0]),
+        line: Release::new(0, 2, 0),
+        shape_hash: hash(0xa0),
+        functions: &FUNCTIONS,
+        additions: &[],
+    }
 }
 
 fn one() -> ProtocolEntry<'static> {
-    ProtocolEntry { number: 1, line: Release::new(0, 1, 0), shape_hash: hash(0xb0), functions: &[0, 1] }
+    ProtocolEntry {
+        number: 1,
+        identity: Identity([0xa1, 0xb2, 0, 1]),
+        line: Release::new(0, 1, 0),
+        shape_hash: hash(0xb0),
+        functions: &FUNCTIONS[..2],
+        additions: &[],
+    }
 }
 
 fn two() -> ProtocolEntry<'static> {
-    ProtocolEntry { number: 2, line: Release::new(0, 1, 0), shape_hash: hash(0xc0), functions: &[0] }
+    ProtocolEntry {
+        number: 2,
+        identity: Identity([0xa1, 0xb2, 0, 2]),
+        line: Release::new(0, 1, 0),
+        shape_hash: hash(0xc0),
+        functions: &FUNCTIONS[..1],
+        additions: &[],
+    }
 }
 
 fn encoded(hello: Hello) -> Vec<u8> {
@@ -78,7 +106,10 @@ fn every_protocol_builds_the_whole_hello_byte_for_byte() {
     let whole = bytes(HELLO);
     // However the protocols are split between provided and called, in
     // whatever order, listed twice or not.
-    let scrambled = ProtocolEntry { functions: &[2, 0, 1, 1], ..zero() };
+    let scrambled = ProtocolEntry {
+        functions: &[function(2), function(0), function(1), function(1)],
+        ..zero()
+    };
     let splits: [(&[ProtocolEntry], &[ProtocolEntry]); 6] = [
         (&[zero(), one()], &[]),
         (&[], &[zero(), one()]),
@@ -111,7 +142,7 @@ fn a_subset_builds_a_hello_of_those_protocols_alone() {
 
     let hello = Hello::build(&header, &[zero()], &[]);
     assert_eq!(hello.protocols.iter().map(|p| p.number).collect::<Vec<_>>(), [0]);
-    assert_eq!(hello.protocols[0].functions, [0, 1, 2]);
+    assert_eq!(hello.protocols[0].functions, FUNCTIONS);
 
     // What it calls is narrowed to what's passed: the other side's protocol 2
     // isn't listed when the end doesn't call it.

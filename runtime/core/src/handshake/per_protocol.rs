@@ -28,22 +28,11 @@ impl Hash128 {
     /// From hex, as core's facts write a hash: the first 32 digits, so a
     /// full 64-digit blake3 hash is cut to 128 bits.
     pub fn from_hex(hex: &str) -> Option<Self> {
-        let hex = hex.as_bytes().get(..32)?;
-        let mut out = [0u8; 16];
-        for (i, pair) in hex.chunks(2).enumerate() {
-            let digit = |b: u8| (b as char).to_digit(16);
-            out[i] = (digit(pair[0])? * 16 + digit(pair[1])?) as u8;
-        }
-        Some(Hash128(out))
+        first_bytes(hex).map(Hash128)
     }
 
     pub fn to_hex(&self) -> String {
-        let mut s = String::with_capacity(32);
-        for b in self.0 {
-            s.push(char::from_digit(u32::from(b >> 4), 16).unwrap());
-            s.push(char::from_digit(u32::from(b & 0xf), 16).unwrap());
-        }
-        s
+        hex_of(&self.0)
     }
 }
 
@@ -61,6 +50,66 @@ impl<'de> Deserialize<'de> for Hash128 {
         }
         Hash128::from_hex(&hex).ok_or_else(|| serde::de::Error::custom("not hex"))
     }
+}
+
+/// What a wire number stands for: which protocol of the package, which
+/// function of the protocol, or what an [`AdditionEntry`] lists. The first 4
+/// bytes of a hash core fixes when the number is released, so a protocol keeps
+/// its identity when it's renamed. Hex in JSON.
+///
+/// A number isn't enough on its own (core#440): until a release fixes it, two
+/// builds of a package can give one number to different items. An end reads
+/// nothing in an identity. It compares it with the peer's for the same number,
+/// and where they differ the two are judged as if their numbers did.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Identity(pub [u8; 4]);
+
+impl Identity {
+    /// From hex, as core's facts write one: the first 8 digits, so a full
+    /// 64-digit blake3 hash is cut to 32 bits.
+    pub fn from_hex(hex: &str) -> Option<Self> {
+        first_bytes(hex).map(Identity)
+    }
+
+    pub fn to_hex(&self) -> String {
+        hex_of(&self.0)
+    }
+}
+
+impl Serialize for Identity {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&self.to_hex())
+    }
+}
+
+impl<'de> Deserialize<'de> for Identity {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let hex = String::deserialize(d)?;
+        if hex.len() != 8 {
+            return Err(serde::de::Error::custom("an identity is 8 hex digits"));
+        }
+        Identity::from_hex(&hex).ok_or_else(|| serde::de::Error::custom("not hex"))
+    }
+}
+
+/// The bytes the first `2 * N` digits of `hex` spell.
+fn first_bytes<const N: usize>(hex: &str) -> Option<[u8; N]> {
+    let hex = hex.as_bytes().get(..2 * N)?;
+    let mut out = [0u8; N];
+    for (byte, pair) in out.iter_mut().zip(hex.chunks(2)) {
+        let digit = |b: u8| (b as char).to_digit(16);
+        *byte = (digit(pair[0])? * 16 + digit(pair[1])?) as u8;
+    }
+    Some(out)
+}
+
+fn hex_of(bytes: &[u8]) -> String {
+    let mut s = String::with_capacity(2 * bytes.len());
+    for b in bytes {
+        s.push(char::from_digit(u32::from(b >> 4), 16).unwrap());
+        s.push(char::from_digit(u32::from(b & 0xf), 16).unwrap());
+    }
+    s
 }
 
 /// A release, `major.minor.patch`: a protocol's line.
@@ -130,27 +179,67 @@ pub struct WireEntry {
     pub param_hash: Hash128,
 }
 
-/// One protocol as an end lists it: its wire number, its line and shape
-/// hash, and its functions' wire numbers, borrowed so a generator can write
-/// each entry out as a constant. It carries no direction: an end lists a
-/// protocol it provides and one it calls the same way, and which is which is
-/// for the generated code, which knows `@provider`.
+/// One function as an end lists it: its wire number, and what that number
+/// stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct FunctionEntry {
+    pub number: u16,
+    pub identity: Identity,
+}
+
+/// Something that calls carry by number and that has new numbers: an enum that
+/// gained variants, or an error that functions gained.
+///
+/// A function's identity says what its calls carry as of the release that fixed
+/// it. What was added since isn't in it, and there too two builds can give one
+/// number to different things. So a protocol lists it beside its functions, and
+/// where the two ends' numbers of one place differ, the functions that use the
+/// place are judged as those the peer lacks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AdditionEntry<'a> {
+    /// Which enum or error. Only compared, as an identity is.
+    pub place: Identity,
+    /// The numbers of the functions whose calls carry it. In any order.
+    pub functions: &'a [u16],
+    /// The new numbers, in any order.
+    pub added: &'a [AddedEntry],
+}
+
+/// A new number of an [`AdditionEntry`], a variant's position or an error's
+/// ordinal, and what it stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct AddedEntry {
+    pub number: u32,
+    pub identity: Identity,
+}
+
+/// One protocol as an end lists it: its wire number and what that stands
+/// for, its line and shape hash, its functions, and what was added to their
+/// calls, borrowed so a generator can write each entry out as a constant. It
+/// carries no direction: an end lists a protocol it provides and one it calls
+/// the same way, and which is which is for the generated code, which knows
+/// `@provider`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProtocolEntry<'a> {
     pub number: u16,
+    pub identity: Identity,
     /// The release the protocol last broke at.
     pub line: Release,
     pub shape_hash: Hash128,
-    /// The functions' wire numbers, in any order.
-    pub functions: &'a [u16],
+    /// In any order.
+    pub functions: &'a [FunctionEntry],
+    /// In any order.
+    pub additions: &'a [AdditionEntry<'a>],
 }
 
 /// What one of this end's protocols came to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProtocolState {
-    /// Usable. `peer_lacks`: this end's functions the peer doesn't have;
-    /// calls to them fail locally ([`Negotiated::check_call`]).
+    /// Usable. `peer_lacks`: this end's functions the peer doesn't have, has
+    /// another function in place of, or would read something else in the calls
+    /// of ([`AdditionEntry`]); calls to them fail locally
+    /// ([`Negotiated::check_call`]).
     Accepted { peer_lacks: Vec<u16> },
     /// Refused on its own, the rest of the connection going ahead: every
     /// call to it fails locally.
@@ -289,16 +378,43 @@ mod tests {
     };
     const CHAT: ProtocolEntry<'static> = ProtocolEntry {
         number: 1,
+        identity: Identity([1; 4]),
         line: Release::new(1, 0, 0),
         shape_hash: Hash128([1; 16]),
-        functions: &[2, 1],
+        functions: &[
+            FunctionEntry { number: 2, identity: Identity([12; 4]) },
+            FunctionEntry { number: 1, identity: Identity([11; 4]) },
+        ],
+        additions: &[
+            AdditionEntry {
+                place: Identity([32; 4]),
+                functions: &[2, 1],
+                added: &[
+                    AddedEntry { number: 4, identity: Identity([44; 4]) },
+                    AddedEntry { number: 3, identity: Identity([43; 4]) },
+                ],
+            },
+            AdditionEntry { place: Identity([31; 4]), functions: &[1], added: &[] },
+        ],
     };
     const ADMIN: ProtocolEntry<'static> = ProtocolEntry {
         number: 0,
+        identity: Identity([2; 4]),
         line: Release::new(1, 1, 0),
         shape_hash: Hash128([2; 16]),
-        functions: &[0],
+        functions: &[FunctionEntry { number: 0, identity: Identity([20; 4]) }],
+        additions: &[],
     };
+
+    #[test]
+    fn an_identity_is_the_first_four_bytes_of_the_hash() {
+        let hash = "5e1f0c3a9d00112233445566778899aabbccddeeff00112233445566778899aa";
+        let identity = Identity::from_hex(hash).unwrap();
+        assert_eq!(identity, Identity([0x5e, 0x1f, 0x0c, 0x3a]));
+        assert_eq!(identity.to_hex(), "5e1f0c3a");
+        assert_eq!(Identity::from_hex("5e1f0c"), None, "too short");
+        assert_eq!(Identity::from_hex("5e1f0c3g"), None, "not hex");
+    }
 
     #[test]
     fn handshake2_is_built_as_its_own_constructor_builds_it() {

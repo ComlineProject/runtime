@@ -45,7 +45,8 @@ pub enum Reason {
     /// The consumer calls functions the provider lacks, under
     /// `newer_consumer = refuse`.
     NewerConsumer = 8,
-    /// One end has the protocol and the other doesn't.
+    /// One end has the protocol and the other doesn't, or has another
+    /// protocol under that number.
     UnknownProtocol = 9,
 }
 

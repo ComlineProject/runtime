@@ -12,7 +12,8 @@
 #![allow(dead_code)]
 
 use comline_runtime::handshake::v2::{
-    Exchange, Hash128, Hello, Message, Negotiated, PackageVersion, Params, Protocol, ProtocolState,
+    Exchange, FunctionEntry, Hash128, Hello, Identity, Message, Negotiated, PackageVersion, Params,
+    Protocol, ProtocolState,
     Release,
 };
 use comline_runtime::contract::Side;
@@ -276,16 +277,23 @@ fn leading_to(pending: &Negotiated) -> Result<(Hello, Hello), String> {
                 let ProtocolState::Accepted { peer_lacks } = &p.state else {
                     return Protocol {
                         number: p.number,
+                        identity: Identity([3; 4]),
                         line: Release::new(0, 0, 0),
                         shape_hash: Hash128([2; 16]),
                         functions: Vec::new(),
+                        additions: Vec::new(),
                     };
                 };
                 Protocol {
                     number: p.number,
+                    identity: Identity([3; 4]),
                     line: Release::new(0, 1, 0),
                     shape_hash: Hash128([2; 16]),
-                    functions: functions(peer_lacks),
+                    functions: functions(peer_lacks)
+                        .into_iter()
+                        .map(|number| FunctionEntry { number, identity: Identity([4; 4]) })
+                        .collect(),
+                    additions: Vec::new(),
                 }
             })
             .collect(),

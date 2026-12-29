@@ -5,17 +5,33 @@ use serde::{Deserialize, Serialize};
 
 use super::Exchange;
 use crate::handshake::per_protocol::{
-    Hash128, PackageFacts, PackageVersion, ProtocolEntry, Release, WireEntry,
+    AddedEntry, AdditionEntry, FunctionEntry, Hash128, Identity, PackageFacts, PackageVersion,
+    ProtocolEntry, Release, WireEntry,
 };
 
-/// One protocol's facts: its wire number, line and shape hash, and its
-/// functions' wire numbers, ascending.
+/// One protocol's facts: its wire number and what that stands for, its line
+/// and shape hash, its functions, and what was added to their calls.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Protocol {
     pub number: u16,
+    pub identity: Identity,
     pub line: Release,
     pub shape_hash: Hash128,
+    /// Ascending by number.
+    pub functions: Vec<FunctionEntry>,
+    /// Ascending by place.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additions: Vec<Addition>,
+}
+
+/// An [`AdditionEntry`], owned.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Addition {
+    pub place: Identity,
+    /// Ascending.
     pub functions: Vec<u16>,
+    /// Ascending by number.
+    pub added: Vec<AddedEntry>,
 }
 
 /// What an end declares: its parameters' wire part, the package id and
@@ -56,9 +72,21 @@ impl ProtocolEntry<'_> {
     pub(super) fn to_protocol(self) -> Protocol {
         Protocol {
             number: self.number,
+            identity: self.identity,
             line: self.line,
             shape_hash: self.shape_hash,
             functions: self.functions.to_vec(),
+            additions: self.additions.iter().map(|a| a.to_addition()).collect(),
+        }
+    }
+}
+
+impl AdditionEntry<'_> {
+    fn to_addition(self) -> Addition {
+        Addition {
+            place: self.place,
+            functions: self.functions.to_vec(),
+            added: self.added.to_vec(),
         }
     }
 }
@@ -115,15 +143,23 @@ impl Hello {
         .canonical()
     }
 
-    /// Sorts wire, protocols and functions into the order the wire
-    /// requires.
+    /// Sorts wire, protocols, functions and additions into the order the
+    /// wire requires.
     pub fn canonical(mut self) -> Self {
-        self.wire.sort();
+        sort(&mut self.wire, |w| *w);
         self.wire.dedup();
-        self.protocols.sort_by_key(|p| p.number);
+        sort(&mut self.protocols, |p| p.number);
         for p in &mut self.protocols {
-            p.functions.sort_unstable();
-            p.functions.dedup();
+            sort(&mut p.functions, |f| f.number);
+            p.functions.dedup_by_key(|f| f.number);
+            sort(&mut p.additions, |a| a.place);
+            p.additions.dedup_by_key(|a| a.place);
+            for a in &mut p.additions {
+                sort(&mut a.functions, |f| *f);
+                a.functions.dedup();
+                sort(&mut a.added, |n| n.number);
+                a.added.dedup_by_key(|n| n.number);
+            }
         }
         self
     }
@@ -133,5 +169,20 @@ impl Hello {
             .binary_search_by_key(&number, |p| p.number)
             .ok()
             .map(|i| &self.protocols[i])
+    }
+}
+
+/// Sorts by `key`, by insertion: one pass over what already ascends, as
+/// generated code writes a Hello. The standard library's sorts, compiled for
+/// each type listed here, made up a fifth of the wasm32 core. Only for this
+/// end's own lists, since a peer could choose the order that takes longest.
+fn sort<T, K: Ord>(items: &mut [T], key: impl Fn(&T) -> K) {
+    for i in 1..items.len() {
+        for at in (1..=i).rev() {
+            if key(&items[at - 1]) <= key(&items[at]) {
+                break;
+            }
+            items.swap(at - 1, at);
+        }
     }
 }

@@ -184,7 +184,8 @@
 #define COMLINE_REASON_NEWER_CONSUMER 8
 
 /*
- Only one end has the protocol.
+ Only one end has the protocol: the other has none under its number, or
+ another protocol.
  */
 #define COMLINE_REASON_UNKNOWN_PROTOCOL 9
 
@@ -918,8 +919,9 @@ comline_status comline_connection_protocols(struct comline_connection *conn,
                                             size_t *written);
 
 /*
- The functions of `protocol` the peer lacks, ascending by number: those
- `comline_connection_check_call` refuses. `cap` and `*written` count numbers.
+ The functions of `protocol` the peer lacks as this end has them, ascending
+ by number: those `comline_connection_check_call` refuses. `cap` and
+ `*written` count numbers.
  A protocol this end doesn't have, or one refused, lacks none.
 
  Errors: as `comline_connection_warnings`.

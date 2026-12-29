@@ -388,8 +388,8 @@ the handshake give it up (`@unverified`). `comline.handshake@1` states both, pro
 the `handshake-1/check-*` cases: it accepts an agreeing peer and refuses one
 whose fingerprint, format or envelope differs. `comline.handshake@2` states both too,
 proven by `handshake-2/offer-*` negotiations: a peer accepted, and
-peers refused for a moved line, another package, another wire or
-another exchange.
+peers refused for a moved line, another package, another protocol under a
+number, another wire or another exchange.
 
 ```json
 "schema_agreement": { "value": true, "proven_by": ["handshake-1/check-agree", "handshake-1/check-reject-ir-hash"] }

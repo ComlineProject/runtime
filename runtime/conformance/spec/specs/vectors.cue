@@ -108,6 +108,12 @@ package conformance
 
 #Hash128: =~"^[0-9a-f]{32}$"
 
+// What a wire number stands for: which protocol of the package, which
+// function of the protocol, or what was added under it. A schema compiler
+// makes it, and a handshake only compares it with the peer's for the same
+// number.
+#Identity: =~"^[0-9a-f]{8}$"
+
 #Handshake2Reason:
 	"malformed" | "handshake_version" | "exchange_mismatch" |
 	"package_mismatch" | "wire_mismatch" | "line_mismatch" |
@@ -133,6 +139,15 @@ package conformance
 	pre?:   string
 })
 
+// New numbers of one thing that calls carry by number, given after a release
+// fixed the identities of functions that use it: an enum's variants, or an
+// error. `place` says which one, and is only compared, as an identity is.
+#Handshake2Addition: close({
+	place!: #Identity
+	functions!: [...uint16]
+	added!: [...close({number!: uint32, identity!: #Identity})]
+})
+
 #Handshake2Hello: close({
 	exchange!:   "offer" | "symmetric"
 	package_id!: #Hash128
@@ -143,9 +158,12 @@ package conformance
 	})]
 	protocols!: [...close({
 		number!:     uint16
+		identity!:   #Identity
 		line!:       #Handshake2Release
 		shape_hash!: #Hash128
-		functions!: [...uint16]
+		functions!: [...close({number!: uint16, identity!: #Identity})]
+		// Left out: none.
+		additions?: [...#Handshake2Addition]
 	})]
 })
 
