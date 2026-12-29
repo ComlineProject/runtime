@@ -1,5 +1,5 @@
 {
-  "commit": "f0676d5b989300da77bc5f57069d6fefeecf2449",
+  "commit": "ec58d7371d8fa10656a44e220bca771f36af7143",
   "format": 1,
   "subjects": [
     {
@@ -505,6 +505,7 @@
             "handshake-2/hello",
             "handshake-2/hello-symmetric-wide",
             "handshake-2/hello-subset",
+            "handshake-2/hello-additions",
             "handshake-2/hello-set-admin",
             "handshake-2/hello-set-public",
             "handshake-2/hello-empty",
@@ -531,6 +532,11 @@
             "handshake-2/reject-trailing",
             "handshake-2/reject-unsorted-protocols",
             "handshake-2/reject-repeated-function",
+            "handshake-2/reject-unsorted-places",
+            "handshake-2/reject-repeated-place",
+            "handshake-2/reject-unsorted-place-functions",
+            "handshake-2/reject-repeated-addition",
+            "handshake-2/reject-without-identities",
             "handshake-2/reject-unknown-reason",
             "handshake-2/reject-unknown-side",
             "handshake-2/reject-overlong-number",
@@ -545,6 +551,16 @@
             "handshake-2/offer-same-version-differs-warn",
             "handshake-2/offer-unknown-protocol",
             "handshake-2/offer-only-unknown-protocols",
+            "handshake-2/offer-another-function",
+            "handshake-2/offer-another-function-refuse",
+            "handshake-2/offer-another-protocol",
+            "handshake-2/offer-another-protocol-line",
+            "handshake-2/offer-another-addition",
+            "handshake-2/offer-another-addition-refuse",
+            "handshake-2/offer-another-addition-older-consumer",
+            "handshake-2/offer-fewer-additions",
+            "handshake-2/offer-no-additions",
+            "handshake-2/offer-additions-elsewhere",
             "handshake-2/offer-subset-offered",
             "handshake-2/offer-subset-local",
             "handshake-2/offer-set-shared-only",
@@ -570,6 +586,9 @@
             "handshake-2/symmetric-responder-newer-consumer-refuse",
             "handshake-2/symmetric-line-mismatch",
             "handshake-2/symmetric-unknown-protocol",
+            "handshake-2/symmetric-another-function",
+            "handshake-2/symmetric-another-protocol",
+            "handshake-2/symmetric-another-addition",
             "handshake-2/symmetric-subset-local",
             "handshake-2/symmetric-same-version-differs-warn",
             "handshake-2/symmetric-exchange-mismatch",
@@ -1682,6 +1701,7 @@
           "state": "supported"
         }
       },
+      "commit": "f0676d5b989300da77bc5f57069d6fefeecf2449",
       "name": "rust"
     },
     {
@@ -2211,6 +2231,7 @@
           "state": "supported"
         }
       },
+      "commit": "f0676d5b989300da77bc5f57069d6fefeecf2449",
       "name": "rust"
     },
     {
@@ -2740,6 +2761,7 @@
           "state": "supported"
         }
       },
+      "commit": "f0676d5b989300da77bc5f57069d6fefeecf2449",
       "name": "rust"
     },
     {
@@ -3581,6 +3603,7 @@
           "state": "supported"
         }
       },
+      "commit": "f0676d5b989300da77bc5f57069d6fefeecf2449",
       "name": "rust"
     },
     {
@@ -4422,6 +4445,7 @@
           "state": "supported"
         }
       },
+      "commit": "f0676d5b989300da77bc5f57069d6fefeecf2449",
       "name": "rust"
     },
     {
@@ -5263,6 +5287,7 @@
           "state": "supported"
         }
       },
+      "commit": "f0676d5b989300da77bc5f57069d6fefeecf2449",
       "name": "rust"
     },
     {
@@ -5792,6 +5817,7 @@
           "state": "supported"
         }
       },
+      "commit": "f0676d5b989300da77bc5f57069d6fefeecf2449",
       "name": "rust"
     },
     {
@@ -6633,6 +6659,7 @@
           "state": "supported"
         }
       },
+      "commit": "f0676d5b989300da77bc5f57069d6fefeecf2449",
       "name": "rust"
     },
     {
@@ -7162,6 +7189,7 @@
           "state": "supported"
         }
       },
+      "commit": "f0676d5b989300da77bc5f57069d6fefeecf2449",
       "name": "rust"
     },
     {
@@ -7691,6 +7719,7 @@
           "state": "supported"
         }
       },
+      "commit": "f0676d5b989300da77bc5f57069d6fefeecf2449",
       "name": "rust"
     },
     {
@@ -8532,6 +8561,7 @@
           "state": "supported"
         }
       },
+      "commit": "f0676d5b989300da77bc5f57069d6fefeecf2449",
       "name": "rust"
     },
     {
@@ -9446,6 +9476,7 @@
           "state": "supported"
         }
       },
+      "commit": "f0676d5b989300da77bc5f57069d6fefeecf2449",
       "name": "rust"
     },
     {
@@ -10287,6 +10318,7 @@
           "state": "supported"
         }
       },
+      "commit": "f0676d5b989300da77bc5f57069d6fefeecf2449",
       "name": "rust"
     }
   ]
