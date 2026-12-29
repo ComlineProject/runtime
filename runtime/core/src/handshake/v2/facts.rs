@@ -5,17 +5,19 @@ use serde::{Deserialize, Serialize};
 
 use super::Exchange;
 use crate::handshake::per_protocol::{
-    Hash128, PackageFacts, PackageVersion, ProtocolEntry, Release, WireEntry,
+    FunctionEntry, Hash128, Identity, PackageFacts, PackageVersion, ProtocolEntry, Release,
+    WireEntry,
 };
 
-/// One protocol's facts: its wire number, line and shape hash, and its
-/// functions' wire numbers, ascending.
+/// One protocol's facts: its wire number and what that stands for, its line
+/// and shape hash, and its functions, ascending by number.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Protocol {
     pub number: u16,
+    pub identity: Identity,
     pub line: Release,
     pub shape_hash: Hash128,
-    pub functions: Vec<u16>,
+    pub functions: Vec<FunctionEntry>,
 }
 
 /// What an end declares: its parameters' wire part, the package id and
@@ -56,6 +58,7 @@ impl ProtocolEntry<'_> {
     pub(super) fn to_protocol(self) -> Protocol {
         Protocol {
             number: self.number,
+            identity: self.identity,
             line: self.line,
             shape_hash: self.shape_hash,
             functions: self.functions.to_vec(),
@@ -123,7 +126,7 @@ impl Hello {
         self.protocols.sort_by_key(|p| p.number);
         for p in &mut self.protocols {
             p.functions.sort_unstable();
-            p.functions.dedup();
+            p.functions.dedup_by_key(|f| f.number);
         }
         self
     }

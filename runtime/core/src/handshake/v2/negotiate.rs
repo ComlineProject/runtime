@@ -3,7 +3,9 @@ use alloc::vec::Vec;
 use crate::contract::{Reason, Side};
 
 use super::facts::{Hello, Protocol};
-use crate::handshake::per_protocol::{Negotiated, PackageVersion, ProtocolOutcome, ProtocolState};
+use crate::handshake::per_protocol::{
+    FunctionEntry, Negotiated, PackageVersion, ProtocolOutcome, ProtocolState,
+};
 use super::message::{Answer, Answered, Message, Refusal, RefusedProtocol, Status, Verdict};
 use super::{Exchange, NewerConsumer, Params, SameVersionDiffers, Scope};
 
@@ -28,10 +30,19 @@ pub struct Step {
     pub result: Result<Negotiated, Refusal>,
 }
 
-fn difference(a: &[u16], b: &[u16]) -> Vec<u16> {
-    a.iter()
-        .copied()
-        .filter(|n| b.binary_search(n).is_err())
+/// The function `number` of `functions`, which ascend by number.
+fn listed(functions: &[FunctionEntry], number: u16) -> Option<&FunctionEntry> {
+    let at = functions.binary_search_by_key(&number, |f| f.number);
+    functions.get(at.ok()?)
+}
+
+/// `functions` without those the end listing `has` has too, by number. A
+/// number that stands for another function there isn't one it has.
+fn lacking(functions: &[FunctionEntry], has: &[FunctionEntry]) -> Vec<u16> {
+    functions
+        .iter()
+        .filter(|f| listed(has, f.number) != Some(*f))
+        .map(|f| f.number)
         .collect()
 }
 
@@ -103,7 +114,7 @@ impl V2 {
             Side::Responder => (theirs, mine),
         };
         if self.params.newer_consumer == NewerConsumer::Refuse
-            && !difference(&consumer.functions, &provider.functions).is_empty()
+            && !lacking(&consumer.functions, &provider.functions).is_empty()
         {
             return Err(Reason::NewerConsumer);
         }
@@ -128,7 +139,8 @@ impl V2 {
 
     /// Judge the peer's [`Hello`] knowing both: the responder under
     /// `offer`, and both ends under `symmetric`. Every protocol either end
-    /// has is judged; one only one end has is `unknown_protocol`.
+    /// has is judged; one only one end has is `unknown_protocol`, and so is
+    /// a number that stands for one protocol here and another there.
     fn judge(
         &self,
         me: Side,
@@ -152,8 +164,9 @@ impl V2 {
             warnings: Vec::new(),
         };
         for n in numbers {
-            let (mine, theirs) = (self.hello.protocol(n), peer.protocol(n));
-            let (Some(mine), Some(theirs)) = (mine, theirs) else {
+            let mine = self.hello.protocol(n);
+            let both = mine.zip(peer.protocol(n));
+            let Some((mine, theirs)) = both.filter(|(m, t)| m.identity == t.identity) else {
                 judged.push((n, Some(Reason::UnknownProtocol), false, Vec::new()));
                 if mine.is_some() {
                     negotiated.protocols.push(ProtocolOutcome {
@@ -165,7 +178,7 @@ impl V2 {
                 }
                 continue;
             };
-            let missing = difference(&theirs.functions, &mine.functions);
+            let missing = lacking(&theirs.functions, &mine.functions);
             let differs = mine.shape_hash != theirs.shape_hash;
             match self.judge_protocol(me, &peer.version, mine, theirs) {
                 Ok(warn) => {
@@ -176,7 +189,7 @@ impl V2 {
                     negotiated.protocols.push(ProtocolOutcome {
                         number: n,
                         state: ProtocolState::Accepted {
-                            peer_lacks: difference(&mine.functions, &theirs.functions),
+                            peer_lacks: lacking(&mine.functions, &theirs.functions),
                         },
                     });
                 }
@@ -293,7 +306,7 @@ impl V2 {
                 } => {
                     if missing
                         .iter()
-                        .any(|n| mine.functions.binary_search(n).is_err())
+                        .any(|n| listed(&mine.functions, *n).is_none())
                     {
                         return refuse(self.refusal(Reason::Malformed, me, None));
                     }

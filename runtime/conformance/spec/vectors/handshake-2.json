@@ -12,10 +12,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -26,9 +36,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -60,7 +77,7 @@
         },
         "type": "hello"
       },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/hello-symmetric-wide",
@@ -72,6 +89,7 @@
           "protocols": [
             {
               "functions": [],
+              "identity": "a1b20000",
               "line": {
                 "major": 1,
                 "minor": 0,
@@ -82,11 +100,24 @@
             },
             {
               "functions": [
-                0,
-                127,
-                128,
-                65535
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e2007f",
+                  "number": 127
+                },
+                {
+                  "identity": "f1e20080",
+                  "number": 128
+                },
+                {
+                  "identity": "f1e2ffff",
+                  "number": 65535
+                }
               ],
+              "identity": "a1b2012c",
               "line": {
                 "major": 1,
                 "minor": 200,
@@ -97,8 +128,12 @@
             },
             {
               "functions": [
-                5
+                {
+                  "identity": "f1e20005",
+                  "number": 5
+                }
               ],
+              "identity": "a1b2ffff",
               "line": {
                 "major": 0,
                 "minor": 0,
@@ -131,7 +166,7 @@
         },
         "type": "hello"
       },
-      "bytes": "434f0201010123456789abcdef0123456789abcdef01c801f0a204056465762e320300111111111111111111111111111111110122222222222222222222222222222222023333333333333333333333333333333303000100000101010101010101010101010101010100ac0201c801000202020202020202020202020202020204007f8001ffff03ffff03000001030303030303030303030303030303030105"
+      "bytes": "434f0201010123456789abcdef0123456789abcdef01c801f0a204056465762e32030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330300a1b200000100000101010101010101010101010101010100ac02a1b2012c01c80100020202020202020202020202020202020400f1e200007ff1e2007f8001f1e20080ffff03f1e2ffffffff03a1b2ffff000001030303030303030303030303030303030105f1e20005"
     },
     {
       "id": "handshake-2/hello-subset",
@@ -143,9 +178,16 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -177,7 +219,7 @@
         },
         "type": "hello"
       },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330101000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330101a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/hello-set-admin",
@@ -189,10 +231,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -203,8 +255,12 @@
             },
             {
               "functions": [
-                0
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                }
               ],
+              "identity": "a1b20002",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -236,7 +292,7 @@
         },
         "type": "hello"
       },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010202000100c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c00100"
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e2000202a1b20002000100c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c00100f1e20000"
     },
     {
       "id": "handshake-2/hello-set-public",
@@ -248,9 +304,16 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -261,8 +324,12 @@
             },
             {
               "functions": [
-                0
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                }
               ],
+              "identity": "a1b20002",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -294,7 +361,7 @@
         },
         "type": "hello"
       },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b002000102000100c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c00100"
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e2000102a1b20002000100c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c00100f1e20000"
     },
     {
       "id": "handshake-2/hello-empty",
@@ -572,43 +639,49 @@
     {
       "id": "handshake-2/reject-bad-magic",
       "op": "handshake2_message",
-      "bytes": "584f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001",
+      "bytes": "584f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001",
       "expect": "reject"
     },
     {
       "id": "handshake-2/reject-unknown-type",
       "op": "handshake2_message",
-      "bytes": "434f0209000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001",
+      "bytes": "434f0209000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001",
       "expect": "reject"
     },
     {
       "id": "handshake-2/reject-unknown-exchange",
       "op": "handshake2_message",
-      "bytes": "434f0201020123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001",
+      "bytes": "434f0201020123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001",
       "expect": "reject"
     },
     {
       "id": "handshake-2/reject-truncated",
       "op": "handshake2_message",
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200",
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e200",
       "expect": "reject"
     },
     {
       "id": "handshake-2/reject-trailing",
       "op": "handshake2_message",
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b002000100",
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e2000100",
       "expect": "reject"
     },
     {
       "id": "handshake-2/reject-unsorted-protocols",
       "op": "handshake2_message",
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b002000100000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a003000102",
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e2000100a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e20002",
       "expect": "reject"
     },
     {
       "id": "handshake-2/reject-repeated-function",
       "op": "handshake2_message",
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a002010101000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001",
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00201f1e2000101f1e2000101a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001",
+      "expect": "reject"
+    },
+    {
+      "id": "handshake-2/reject-without-identities",
+      "op": "handshake2_message",
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001",
       "expect": "reject"
     },
     {
@@ -639,10 +712,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -653,9 +736,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -752,7 +842,7 @@
         },
         "step": "answer_offer"
       },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/offer-newer-consumer-degrade",
@@ -764,10 +854,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -778,9 +878,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -879,7 +986,7 @@
         },
         "step": "answer_offer"
       },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00040000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1040001020301000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00040000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10400f1e2000001f1e2000102f1e2000203f1e2000301a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/offer-newer-consumer-refuse",
@@ -891,10 +998,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -905,9 +1022,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -1003,7 +1127,7 @@
         },
         "step": "answer_offer"
       },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00040000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1040001020301000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00040000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10400f1e2000001f1e2000102f1e2000203f1e2000301a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/offer-newer-consumer-refuse-package",
@@ -1015,10 +1139,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -1029,9 +1163,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -1086,7 +1227,7 @@
         },
         "step": "answer_offer"
       },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00040000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1040001020301000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00040000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10400f1e2000001f1e2000102f1e2000203f1e2000301a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/offer-older-consumer",
@@ -1098,10 +1239,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -1112,9 +1263,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -1213,7 +1371,7 @@
         },
         "step": "answer_offer"
       },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00020500030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a202000101000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00020500030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a20200f1e2000001f1e2000101a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/offer-line-mismatch",
@@ -1225,10 +1383,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -1239,9 +1407,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -1337,7 +1512,7 @@
         },
         "step": "answer_offer"
       },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00040000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000400a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00040000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000400a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/offer-line-mismatch-package",
@@ -1349,10 +1524,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -1363,9 +1548,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -1420,7 +1612,7 @@
         },
         "step": "answer_offer"
       },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00040000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000400a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00040000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000400a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/offer-same-version-differs-refuse",
@@ -1432,10 +1624,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -1446,9 +1648,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -1544,7 +1753,7 @@
         },
         "step": "answer_offer"
       },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a90300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a90300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/offer-same-version-differs-warn",
@@ -1556,10 +1765,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -1570,9 +1789,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -1672,7 +1898,7 @@
         },
         "step": "answer_offer"
       },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a90300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a90300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/offer-unknown-protocol",
@@ -1684,10 +1910,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -1698,9 +1934,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -1805,7 +2048,7 @@
         },
         "step": "answer_offer"
       },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330300000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b002000107000300c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c00100"
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330300a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e2000107a1b20007000300c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c00100f1e20000"
     },
     {
       "id": "handshake-2/offer-only-unknown-protocols",
@@ -1817,10 +2060,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -1831,9 +2084,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -1888,7 +2148,576 @@
         },
         "step": "answer_offer"
       },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330107000300c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c00100"
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330107a1b20007000300c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c00100f1e20000"
+    },
+    {
+      "id": "handshake-2/offer-another-function",
+      "op": "handshake2_negotiate",
+      "input": {
+        "local": {
+          "exchange": "offer",
+          "package_id": "0123456789abcdef0123456789abcdef",
+          "protocols": [
+            {
+              "functions": [
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
+              ],
+              "identity": "a1b20000",
+              "line": {
+                "major": 0,
+                "minor": 2,
+                "patch": 0
+              },
+              "number": 0,
+              "shape_hash": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0"
+            },
+            {
+              "functions": [
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
+              ],
+              "identity": "a1b20001",
+              "line": {
+                "major": 0,
+                "minor": 1,
+                "patch": 0
+              },
+              "number": 1,
+              "shape_hash": "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0"
+            }
+          ],
+          "version": {
+            "major": 0,
+            "minor": 3,
+            "patch": 0
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
+        },
+        "params": {
+          "exchange": "offer",
+          "newer_consumer": "degrade",
+          "same_version_differs": "refuse",
+          "scope": "protocol"
+        },
+        "reply": {
+          "message": {
+            "accept": {
+              "protocols": [
+                {
+                  "number": 0,
+                  "status": {
+                    "accepted": {
+                      "missing": [
+                        2
+                      ],
+                      "shape_differs": false
+                    }
+                  }
+                },
+                {
+                  "number": 1,
+                  "status": {
+                    "accepted": {
+                      "missing": [],
+                      "shape_differs": false
+                    }
+                  }
+                }
+              ],
+              "version": {
+                "major": 0,
+                "minor": 3,
+                "patch": 0
+              }
+            }
+          },
+          "type": "answer"
+        },
+        "result": {
+          "accepted": {
+            "peer_version": {
+              "major": 0,
+              "minor": 3,
+              "patch": 0
+            },
+            "protocols": [
+              {
+                "number": 0,
+                "state": {
+                  "accepted": {
+                    "peer_lacks": [
+                      2
+                    ]
+                  }
+                }
+              },
+              {
+                "number": 1,
+                "state": {
+                  "accepted": {
+                    "peer_lacks": []
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "step": "answer_offer"
+      },
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e20001029988776601a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
+    },
+    {
+      "id": "handshake-2/offer-another-function-refuse",
+      "op": "handshake2_negotiate",
+      "input": {
+        "local": {
+          "exchange": "offer",
+          "package_id": "0123456789abcdef0123456789abcdef",
+          "protocols": [
+            {
+              "functions": [
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
+              ],
+              "identity": "a1b20000",
+              "line": {
+                "major": 0,
+                "minor": 2,
+                "patch": 0
+              },
+              "number": 0,
+              "shape_hash": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0"
+            },
+            {
+              "functions": [
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
+              ],
+              "identity": "a1b20001",
+              "line": {
+                "major": 0,
+                "minor": 1,
+                "patch": 0
+              },
+              "number": 1,
+              "shape_hash": "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0"
+            }
+          ],
+          "version": {
+            "major": 0,
+            "minor": 3,
+            "patch": 0
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
+        },
+        "params": {
+          "exchange": "offer",
+          "newer_consumer": "refuse",
+          "same_version_differs": "refuse",
+          "scope": "protocol"
+        },
+        "reply": {
+          "message": {
+            "accept": {
+              "protocols": [
+                {
+                  "number": 0,
+                  "status": {
+                    "refused": {
+                      "reason": "newer_consumer"
+                    }
+                  }
+                },
+                {
+                  "number": 1,
+                  "status": {
+                    "accepted": {
+                      "missing": [],
+                      "shape_differs": false
+                    }
+                  }
+                }
+              ],
+              "version": {
+                "major": 0,
+                "minor": 3,
+                "patch": 0
+              }
+            }
+          },
+          "type": "answer"
+        },
+        "result": {
+          "accepted": {
+            "peer_version": {
+              "major": 0,
+              "minor": 3,
+              "patch": 0
+            },
+            "protocols": [
+              {
+                "number": 0,
+                "state": {
+                  "refused": {
+                    "reason": "newer_consumer"
+                  }
+                }
+              },
+              {
+                "number": 1,
+                "state": {
+                  "accepted": {
+                    "peer_lacks": []
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "step": "answer_offer"
+      },
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e20001029988776601a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
+    },
+    {
+      "id": "handshake-2/offer-another-protocol",
+      "op": "handshake2_negotiate",
+      "input": {
+        "local": {
+          "exchange": "offer",
+          "package_id": "0123456789abcdef0123456789abcdef",
+          "protocols": [
+            {
+              "functions": [
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
+              ],
+              "identity": "a1b20000",
+              "line": {
+                "major": 0,
+                "minor": 2,
+                "patch": 0
+              },
+              "number": 0,
+              "shape_hash": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0"
+            },
+            {
+              "functions": [
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
+              ],
+              "identity": "a1b20001",
+              "line": {
+                "major": 0,
+                "minor": 1,
+                "patch": 0
+              },
+              "number": 1,
+              "shape_hash": "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0"
+            }
+          ],
+          "version": {
+            "major": 0,
+            "minor": 3,
+            "patch": 0
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
+        },
+        "params": {
+          "exchange": "offer",
+          "newer_consumer": "degrade",
+          "same_version_differs": "refuse",
+          "scope": "package"
+        },
+        "reply": {
+          "message": {
+            "accept": {
+              "protocols": [
+                {
+                  "number": 0,
+                  "status": {
+                    "accepted": {
+                      "missing": [],
+                      "shape_differs": false
+                    }
+                  }
+                },
+                {
+                  "number": 1,
+                  "status": {
+                    "refused": {
+                      "reason": "unknown_protocol"
+                    }
+                  }
+                }
+              ],
+              "version": {
+                "major": 0,
+                "minor": 3,
+                "patch": 0
+              }
+            }
+          },
+          "type": "answer"
+        },
+        "result": {
+          "accepted": {
+            "peer_version": {
+              "major": 0,
+              "minor": 3,
+              "patch": 0
+            },
+            "protocols": [
+              {
+                "number": 0,
+                "state": {
+                  "accepted": {
+                    "peer_lacks": []
+                  }
+                }
+              },
+              {
+                "number": 1,
+                "state": {
+                  "refused": {
+                    "reason": "unknown_protocol"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "step": "answer_offer"
+      },
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e200020199887766000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
+    },
+    {
+      "id": "handshake-2/offer-another-protocol-line",
+      "op": "handshake2_negotiate",
+      "input": {
+        "local": {
+          "exchange": "offer",
+          "package_id": "0123456789abcdef0123456789abcdef",
+          "protocols": [
+            {
+              "functions": [
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
+              ],
+              "identity": "a1b20000",
+              "line": {
+                "major": 0,
+                "minor": 2,
+                "patch": 0
+              },
+              "number": 0,
+              "shape_hash": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0"
+            },
+            {
+              "functions": [
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
+              ],
+              "identity": "a1b20001",
+              "line": {
+                "major": 0,
+                "minor": 1,
+                "patch": 0
+              },
+              "number": 1,
+              "shape_hash": "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0"
+            }
+          ],
+          "version": {
+            "major": 0,
+            "minor": 3,
+            "patch": 0
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
+        },
+        "params": {
+          "exchange": "offer",
+          "newer_consumer": "degrade",
+          "same_version_differs": "refuse",
+          "scope": "package"
+        },
+        "reply": {
+          "message": {
+            "accept": {
+              "protocols": [
+                {
+                  "number": 0,
+                  "status": {
+                    "accepted": {
+                      "missing": [],
+                      "shape_differs": false
+                    }
+                  }
+                },
+                {
+                  "number": 1,
+                  "status": {
+                    "refused": {
+                      "reason": "unknown_protocol"
+                    }
+                  }
+                }
+              ],
+              "version": {
+                "major": 0,
+                "minor": 3,
+                "patch": 0
+              }
+            }
+          },
+          "type": "answer"
+        },
+        "result": {
+          "accepted": {
+            "peer_version": {
+              "major": 0,
+              "minor": 3,
+              "patch": 0
+            },
+            "protocols": [
+              {
+                "number": 0,
+                "state": {
+                  "accepted": {
+                    "peer_lacks": []
+                  }
+                }
+              },
+              {
+                "number": 1,
+                "state": {
+                  "refused": {
+                    "reason": "unknown_protocol"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "step": "answer_offer"
+      },
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e200020199887766000300b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/offer-subset-offered",
@@ -1900,10 +2729,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -1914,9 +2753,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -2004,7 +2850,7 @@
         },
         "step": "answer_offer"
       },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330100000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a003000102"
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330100a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e20002"
     },
     {
       "id": "handshake-2/offer-subset-local",
@@ -2016,9 +2862,16 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -2106,7 +2959,7 @@
         },
         "step": "answer_offer"
       },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/offer-set-shared-only",
@@ -2118,9 +2971,16 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -2131,8 +2991,12 @@
             },
             {
               "functions": [
-                0
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                }
               ],
+              "identity": "a1b20002",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -2228,7 +3092,7 @@
         },
         "step": "answer_offer"
       },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010202000100c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c00100"
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e2000202a1b20002000100c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c00100f1e20000"
     },
     {
       "id": "handshake-2/offer-package-mismatch",
@@ -2240,10 +3104,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -2254,9 +3128,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -2309,7 +3190,7 @@
         },
         "step": "answer_offer"
       },
-      "bytes": "434f020100eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f020100eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/offer-wire-mismatch",
@@ -2321,10 +3202,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -2335,9 +3226,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -2390,7 +3288,7 @@
         },
         "step": "answer_offer"
       },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030012121212121212121212121212121212012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030012121212121212121212121212121212012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/offer-exchange-mismatch",
@@ -2402,10 +3300,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -2416,9 +3324,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -2471,7 +3386,7 @@
         },
         "step": "answer_offer"
       },
-      "bytes": "434f0201010123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f0201010123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/offer-malformed",
@@ -2483,10 +3398,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -2497,9 +3422,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -2564,10 +3496,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -2578,9 +3520,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -2645,10 +3594,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -2659,9 +3618,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -2746,10 +3712,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -2760,9 +3736,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -2849,10 +3832,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -2863,9 +3856,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -2955,10 +3955,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -2969,9 +3979,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -3038,10 +4055,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -3052,9 +4079,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -3144,10 +4178,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -3158,9 +4202,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -3248,10 +4299,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -3262,9 +4323,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -3349,10 +4417,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -3363,9 +4441,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -3422,10 +4507,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -3502,10 +4597,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -3570,10 +4675,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -3584,9 +4699,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -3651,10 +4773,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -3665,9 +4797,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -3720,7 +4859,7 @@
         },
         "step": "conclude_answer"
       },
-      "bytes": "434f0201010123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f0201010123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/symmetric-accept",
@@ -3732,10 +4871,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -3746,9 +4895,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -3822,7 +4978,7 @@
         "side": "initiator",
         "step": "judge_hello"
       },
-      "bytes": "434f0201010123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f0201010123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/symmetric-initiator-degrade",
@@ -3834,10 +4990,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -3848,9 +5014,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -3926,7 +5099,7 @@
         "side": "initiator",
         "step": "judge_hello"
       },
-      "bytes": "434f0201010123456789abcdef0123456789abcdef00020900030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a302000201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f0201010123456789abcdef0123456789abcdef00020900030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a30200f1e2000002f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/symmetric-responder-newer-consumer-refuse",
@@ -3938,10 +5111,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -3952,9 +5135,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -4033,7 +5223,7 @@
         "side": "responder",
         "step": "judge_hello"
       },
-      "bytes": "434f0201010123456789abcdef0123456789abcdef00040000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1040001020301000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f0201010123456789abcdef0123456789abcdef00040000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a10400f1e2000001f1e2000102f1e2000203f1e2000301a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/symmetric-line-mismatch",
@@ -4045,10 +5235,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -4059,9 +5259,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -4140,7 +5347,7 @@
         "side": "responder",
         "step": "judge_hello"
       },
-      "bytes": "434f0201010123456789abcdef0123456789abcdef00040000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000400a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f0201010123456789abcdef0123456789abcdef00040000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000400a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/symmetric-unknown-protocol",
@@ -4152,10 +5359,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -4166,9 +5383,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -4247,7 +5471,252 @@
         "side": "initiator",
         "step": "judge_hello"
       },
-      "bytes": "434f0201010123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330100000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a003000102"
+      "bytes": "434f0201010123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330100a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e20002"
+    },
+    {
+      "id": "handshake-2/symmetric-another-function",
+      "op": "handshake2_negotiate",
+      "input": {
+        "local": {
+          "exchange": "symmetric",
+          "package_id": "0123456789abcdef0123456789abcdef",
+          "protocols": [
+            {
+              "functions": [
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
+              ],
+              "identity": "a1b20000",
+              "line": {
+                "major": 0,
+                "minor": 2,
+                "patch": 0
+              },
+              "number": 0,
+              "shape_hash": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0"
+            },
+            {
+              "functions": [
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
+              ],
+              "identity": "a1b20001",
+              "line": {
+                "major": 0,
+                "minor": 1,
+                "patch": 0
+              },
+              "number": 1,
+              "shape_hash": "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0"
+            }
+          ],
+          "version": {
+            "major": 0,
+            "minor": 3,
+            "patch": 0
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
+        },
+        "params": {
+          "exchange": "symmetric",
+          "newer_consumer": "degrade",
+          "same_version_differs": "refuse",
+          "scope": "protocol"
+        },
+        "reply": {
+          "message": {
+            "accept": {
+              "refused": []
+            }
+          },
+          "type": "verdict"
+        },
+        "result": {
+          "accepted": {
+            "peer_version": {
+              "major": 0,
+              "minor": 3,
+              "patch": 0
+            },
+            "protocols": [
+              {
+                "number": 0,
+                "state": {
+                  "accepted": {
+                    "peer_lacks": [
+                      2
+                    ]
+                  }
+                }
+              },
+              {
+                "number": 1,
+                "state": {
+                  "accepted": {
+                    "peer_lacks": []
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "side": "initiator",
+        "step": "judge_hello"
+      },
+      "bytes": "434f0201010123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e20001029988776601a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
+    },
+    {
+      "id": "handshake-2/symmetric-another-protocol",
+      "op": "handshake2_negotiate",
+      "input": {
+        "local": {
+          "exchange": "symmetric",
+          "package_id": "0123456789abcdef0123456789abcdef",
+          "protocols": [
+            {
+              "functions": [
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
+              ],
+              "identity": "a1b20000",
+              "line": {
+                "major": 0,
+                "minor": 2,
+                "patch": 0
+              },
+              "number": 0,
+              "shape_hash": "a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0"
+            },
+            {
+              "functions": [
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
+              ],
+              "identity": "a1b20001",
+              "line": {
+                "major": 0,
+                "minor": 1,
+                "patch": 0
+              },
+              "number": 1,
+              "shape_hash": "b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0"
+            }
+          ],
+          "version": {
+            "major": 0,
+            "minor": 3,
+            "patch": 0
+          },
+          "wire": [
+            {
+              "kind": "format",
+              "param_hash": "11111111111111111111111111111111"
+            },
+            {
+              "kind": "envelope",
+              "param_hash": "22222222222222222222222222222222"
+            },
+            {
+              "kind": "handshake",
+              "param_hash": "33333333333333333333333333333333"
+            }
+          ]
+        },
+        "params": {
+          "exchange": "symmetric",
+          "newer_consumer": "degrade",
+          "same_version_differs": "refuse",
+          "scope": "protocol"
+        },
+        "reply": {
+          "message": {
+            "accept": {
+              "refused": [
+                {
+                  "number": 1,
+                  "reason": "unknown_protocol"
+                }
+              ]
+            }
+          },
+          "type": "verdict"
+        },
+        "result": {
+          "accepted": {
+            "peer_version": {
+              "major": 0,
+              "minor": 3,
+              "patch": 0
+            },
+            "protocols": [
+              {
+                "number": 0,
+                "state": {
+                  "accepted": {
+                    "peer_lacks": []
+                  }
+                }
+              },
+              {
+                "number": 1,
+                "state": {
+                  "refused": {
+                    "reason": "unknown_protocol"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "side": "responder",
+        "step": "judge_hello"
+      },
+      "bytes": "434f0201010123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e200020199887766000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/symmetric-subset-local",
@@ -4259,10 +5728,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -4333,7 +5812,7 @@
         "side": "initiator",
         "step": "judge_hello"
       },
-      "bytes": "434f0201010123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f0201010123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/symmetric-same-version-differs-warn",
@@ -4345,10 +5824,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -4359,9 +5848,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -4438,7 +5934,7 @@
         "side": "responder",
         "step": "judge_hello"
       },
-      "bytes": "434f0201010123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a90300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f0201010123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a90300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/symmetric-exchange-mismatch",
@@ -4450,10 +5946,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -4464,9 +5970,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,
@@ -4520,7 +6033,7 @@
         "side": "responder",
         "step": "judge_hello"
       },
-      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300010201000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0020001"
+      "bytes": "434f0201000123456789abcdef0123456789abcdef00030000030011111111111111111111111111111111012222222222222222222222222222222202333333333333333333333333333333330200a1b20000000200a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00300f1e2000001f1e2000102f1e2000201a1b20001000100b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b00200f1e2000001f1e20001"
     },
     {
       "id": "handshake-2/symmetric-peer-refused",
@@ -4532,10 +6045,20 @@
           "protocols": [
             {
               "functions": [
-                0,
-                1,
-                2
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                },
+                {
+                  "identity": "f1e20002",
+                  "number": 2
+                }
               ],
+              "identity": "a1b20000",
               "line": {
                 "major": 0,
                 "minor": 2,
@@ -4546,9 +6069,16 @@
             },
             {
               "functions": [
-                0,
-                1
+                {
+                  "identity": "f1e20000",
+                  "number": 0
+                },
+                {
+                  "identity": "f1e20001",
+                  "number": 1
+                }
               ],
+              "identity": "a1b20001",
               "line": {
                 "major": 0,
                 "minor": 1,

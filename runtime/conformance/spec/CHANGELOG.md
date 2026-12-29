@@ -4,6 +4,30 @@ What each version of the Comline specification ([`VERSION`](VERSION))
 changes, newest first. While Comline is in its early days (0.x), a minor
 version may change anything; see [the spec](README.md#the-spec).
 
+## 0.29
+
+A `comline.handshake@2` Hello says what each wire number stands for (core#440).
+Until a release fixes its numbers, two builds of a package can give one number to
+different items. The handshake accepted such a pair, and a call ran another
+function, or the right one with its arguments swapped. Now four bytes follow the
+number of every protocol and every function: its `identity`, which a schema compiler
+makes and a runtime only compares. Where the two ends' identities differ, the number
+is judged as two numbers would be:
+
+- a protocol is refused as `unknown_protocol`, before its line and its shape are
+  compared;
+- a function is one the peer lacks. It's in the answer's `missing`, calls to it fail
+  locally, and `newer_consumer = refuse` refuses for it.
+
+This changes the format in place. The bytes of every Hello change, answers and
+verdicts keep theirs, and a Hello as 0.28 wrote it is refused as malformed. New
+cases: `reject-without-identities`, `offer-another-function`,
+`offer-another-function-refuse`, `offer-another-protocol`,
+`offer-another-protocol-line`, `symmetric-another-function` and
+`symmetric-another-protocol`. In the cases and in `benches/handshake2.json`, a
+protocol gains `identity`, and `functions` lists `number` and `identity` instead of
+numbers. A runtime without this handshake has nothing to do.
+
 ## 0.28
 
 A support claim may name what fuzzes its feature, `fuzzed_by`: keys of the

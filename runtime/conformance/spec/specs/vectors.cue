@@ -108,6 +108,11 @@ package conformance
 
 #Hash128: =~"^[0-9a-f]{32}$"
 
+// What a wire number stands for: which protocol of the package, or which
+// function of the protocol. A schema compiler makes it, and a handshake only
+// compares it with the peer's for the same number.
+#Identity: =~"^[0-9a-f]{8}$"
+
 #Handshake2Reason:
 	"malformed" | "handshake_version" | "exchange_mismatch" |
 	"package_mismatch" | "wire_mismatch" | "line_mismatch" |
@@ -143,9 +148,10 @@ package conformance
 	})]
 	protocols!: [...close({
 		number!:     uint16
+		identity!:   #Identity
 		line!:       #Handshake2Release
 		shape_hash!: #Hash128
-		functions!: [...uint16]
+		functions!: [...close({number!: uint16, identity!: #Identity})]
 	})]
 })
 

@@ -26,11 +26,17 @@ fn hello(version: (u32, u32, u32), functions: &[u16], line: (u32, u32, u32)) -> 
         ],
         protocols: vec![Protocol {
             number: 0,
+            identity: Identity([0; 4]),
             line: Release::new(line.0, line.1, line.2),
             shape_hash: hash(functions.len() as u8),
-            functions: functions.to_vec(),
+            functions: functions.iter().map(|&number| function(number, number as u8)).collect(),
         }],
     }
+}
+
+/// Function `number`, which is the function `what`.
+fn function(number: u16, what: u8) -> FunctionEntry {
+    FunctionEntry { number, identity: Identity([what; 4]) }
 }
 
 type Ends = (Result<(), RuntimeError>, Handshake2, Result<(), RuntimeError>, Handshake2);
@@ -98,6 +104,78 @@ fn refusals_reach_both_ends_with_reason_and_side() {
         };
         assert_eq!(c, Err(RuntimeError::Refused { reason: Reason::LineMismatch, side }), "{exchange:?}");
         assert!(matches!(s, Err(RuntimeError::Refused { reason: Reason::LineMismatch, .. })));
+    }
+}
+
+/// Two builds that each added a function to one line: the same number, and not
+/// the same function (core#440). Neither end calls it, and what they share
+/// still works.
+#[test]
+fn a_number_that_is_another_function_is_one_the_peer_lacks() {
+    for exchange in [Exchange::Offer, Exchange::Symmetric] {
+        let params = Params { exchange, ..Params::default() };
+        let mut ours = hello((0, 2, 1), &[0, 1], (0, 2, 0));
+        let mut theirs = hello((0, 2, 2), &[0, 1], (0, 2, 0));
+        ours.protocols[0].functions[1] = function(1, 0xaa);
+        theirs.protocols[0].functions[1] = function(1, 0xbb);
+        let (c, client, s, server) =
+            run(Handshake2::new(params, ours.clone()), Handshake2::new(params, theirs.clone()));
+        assert_eq!((c, s), (Ok(()), Ok(())), "{exchange:?}");
+        for end in [client, server] {
+            let n = end.negotiated().unwrap();
+            assert_eq!(n.check_call(0, 0), Ok(()), "{exchange:?}");
+            assert_eq!(
+                n.check_call(0, 1),
+                Err(RuntimeError::Unavailable { cause: UnavailableCause::PeerLacks }),
+                "{exchange:?}"
+            );
+        }
+
+        // Who wants every function gets none of the protocol.
+        let strict = Params { newer_consumer: NewerConsumer::Refuse, ..params };
+        let (c, _, s, _) = run(Handshake2::new(strict, ours), Handshake2::new(strict, theirs));
+        for end in [c, s] {
+            assert!(
+                matches!(end, Err(RuntimeError::Refused { reason: Reason::NewerConsumer, .. })),
+                "{exchange:?}: {end:?}"
+            );
+        }
+    }
+}
+
+/// The same between protocols: one number, two protocols. Only that number is
+/// refused, whatever its line and shape say.
+#[test]
+fn a_number_that_is_another_protocol_is_refused_alone() {
+    for exchange in [Exchange::Offer, Exchange::Symmetric] {
+        for scope in [Scope::Protocol, Scope::Package] {
+            let params = Params { exchange, scope, ..Params::default() };
+            let two = |version, what| {
+                let mut hello = hello(version, &[0], (0, 2, 0));
+                hello.protocols.push(Protocol {
+                    number: 1,
+                    identity: Identity([what; 4]),
+                    ..hello.protocols[0].clone()
+                });
+                hello
+            };
+            let (c, client, s, server) = run(
+                Handshake2::new(params, two((0, 2, 1), 0xaa)),
+                Handshake2::new(params, two((0, 2, 2), 0xbb)),
+            );
+            assert_eq!((c, s), (Ok(()), Ok(())), "{exchange:?} {scope:?}");
+            for end in [client, server] {
+                let n = end.negotiated().unwrap();
+                assert_eq!(n.check_call(0, 0), Ok(()), "{exchange:?} {scope:?}");
+                assert_eq!(
+                    n.check_call(1, 0),
+                    Err(RuntimeError::Unavailable {
+                        cause: UnavailableCause::Refused(Reason::UnknownProtocol)
+                    }),
+                    "{exchange:?} {scope:?}"
+                );
+            }
+        }
     }
 }
 

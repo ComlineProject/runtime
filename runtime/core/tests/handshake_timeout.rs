@@ -70,9 +70,13 @@ fn hello(exchange: Exchange) -> Hello {
         ],
         protocols: vec![Protocol {
             number: 0,
+            identity: Identity([1; 4]),
             line: Release::new(0, 1, 0),
             shape_hash: hash(1),
-            functions: vec![0],
+            functions: vec![FunctionEntry {
+                number: 0,
+                identity: Identity([2; 4]),
+            }],
         }],
     }
 }

@@ -17,7 +17,8 @@
 use std::ptr;
 
 use comline_runtime::handshake::v2::{
-    WireEntry, WireKind, Exchange, Hash128, Hello, Message, PackageVersion, Protocol, Release,
+    Exchange, FunctionEntry, Hash128, Hello, Identity, Message, PackageVersion, Protocol, Release,
+    WireEntry, WireKind,
 };
 use comline_runtime_ffi::*;
 use libfuzzer_sys::fuzz_target;
@@ -27,11 +28,15 @@ const OUT: usize = 1 << 16;
 /// What the vectors' local end is, so the seeds reach past the first checks.
 fn facts(exchange: Exchange) -> Vec<u8> {
     let hash = |byte| Hash128([byte; 16]);
-    let protocol = |number, minor, shape, functions: &[u16]| Protocol {
-        number,
+    let protocol = |number: u8, minor, shape, functions: &[u8]| Protocol {
+        number: number.into(),
+        identity: Identity([0xa1, 0xb2, 0, number]),
         line: Release::new(0, minor, 0),
         shape_hash: hash(shape),
-        functions: functions.to_vec(),
+        functions: functions
+            .iter()
+            .map(|&n| FunctionEntry { number: n.into(), identity: Identity([0xf1, 0xe2, 0, n]) })
+            .collect(),
     };
     Message::Hello(Hello {
         exchange,

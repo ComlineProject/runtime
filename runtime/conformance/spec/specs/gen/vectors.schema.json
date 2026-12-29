@@ -971,17 +971,33 @@
                             "functions": {
                                 "type": "array",
                                 "items": {
-                                    "allOf": [
-                                        {
-                                            "type": "number"
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "properties": {
+                                        "identity": {
+                                            "$ref": "#/$defs/Identity"
                                         },
-                                        {
-                                            "type": "integer",
-                                            "maximum": 65535,
-                                            "minimum": 0
+                                        "number": {
+                                            "allOf": [
+                                                {
+                                                    "type": "number"
+                                                },
+                                                {
+                                                    "type": "integer",
+                                                    "maximum": 65535,
+                                                    "minimum": 0
+                                                }
+                                            ]
                                         }
+                                    },
+                                    "required": [
+                                        "identity",
+                                        "number"
                                     ]
                                 }
+                            },
+                            "identity": {
+                                "$ref": "#/$defs/Identity"
                             },
                             "line": {
                                 "$ref": "#/$defs/Handshake2Release"
@@ -1004,6 +1020,7 @@
                         },
                         "required": [
                             "functions",
+                            "identity",
                             "line",
                             "number",
                             "shape_hash"
@@ -1558,6 +1575,11 @@
             "type": "string",
             "description": "Bytes as lowercase hex.",
             "pattern": "^([0-9a-f]{2})*$"
+        },
+        "Identity": {
+            "type": "string",
+            "description": "What a wire number stands for: which protocol of the package, or which\nfunction of the protocol. A schema compiler makes it, and a handshake only\ncompares it with the peer's for the same number.",
+            "pattern": "^[0-9a-f]{8}$"
         },
         "Reply": {
             "description": "A response's outcome.",

@@ -82,7 +82,8 @@ pub const COMLINE_REASON_SAME_VERSION_DIFFERS: u8 = 7;
 /// The consumer has functions the provider lacks, under
 /// `newer_consumer = refuse`.
 pub const COMLINE_REASON_NEWER_CONSUMER: u8 = 8;
-/// Only one end has the protocol.
+/// Only one end has the protocol: the other has none under its number, or
+/// another protocol.
 pub const COMLINE_REASON_UNKNOWN_PROTOCOL: u8 = 9;
 
 /// How to set up a connection, read once by `comline_connection_new` or

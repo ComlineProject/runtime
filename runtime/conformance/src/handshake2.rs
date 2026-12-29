@@ -103,9 +103,9 @@ fn result_of(result: Result<Negotiated, Refusal>) -> NegotiateResult {
 }
 
 /// Whether `cases` show a `comline.handshake@2` handshake fact: an accepted
-/// negotiation, and refusals for what the fact covers: a line that differs
-/// and another package (`schema`: `schema_agreement`); wire entries that differ
-/// (`wire_agreement`).
+/// negotiation, and refusals for what the fact covers: a line that differs,
+/// another package and another protocol under one number (`schema`:
+/// `schema_agreement`); wire entries that differ (`wire_agreement`).
 pub(crate) fn agreement_shown(schema: bool, cases: &[&Case]) -> bool {
     let results: Vec<NegotiateResult> = cases
         .iter()
@@ -131,7 +131,9 @@ pub(crate) fn agreement_shown(schema: bool, cases: &[&Case]) -> bool {
     });
     accepted
         && if schema {
-            refused(Reason::LineMismatch) && refused(Reason::PackageMismatch)
+            refused(Reason::LineMismatch)
+                && refused(Reason::PackageMismatch)
+                && refused(Reason::UnknownProtocol)
         } else {
             refused(Reason::WireMismatch) && refused(Reason::ExchangeMismatch)
         }
@@ -166,12 +168,33 @@ fn hash(byte: u8) -> Hash128 {
     Hash128([byte; 16])
 }
 
+/// What protocol `number` is, in every case but those that say otherwise. No
+/// two bytes are the same in the numbers the cases use, so one read
+/// backwards is another.
+fn protocol_identity(number: u16) -> Identity {
+    let [high, low] = number.to_be_bytes();
+    Identity([0xa1, 0xb2, high, low])
+}
+
+/// Function `number` of a protocol, and what it is.
+fn function(number: u16) -> FunctionEntry {
+    let [high, low] = number.to_be_bytes();
+    FunctionEntry {
+        number,
+        identity: Identity([0xf1, 0xe2, high, low]),
+    }
+}
+
+/// Another protocol or function than the one whose number it has.
+const ANOTHER: Identity = Identity([0x99, 0x88, 0x77, 0x66]);
+
 fn protocol(number: u16, line: (u32, u32, u32), shape: u8, functions: &[u16]) -> Protocol {
     Protocol {
         number,
+        identity: protocol_identity(number),
         line: Release::new(line.0, line.1, line.2),
         shape_hash: hash(shape),
-        functions: functions.to_vec(),
+        functions: functions.iter().copied().map(function).collect(),
     }
 }
 
@@ -438,7 +461,7 @@ pub fn cases() -> Vec<Case> {
     let mut unsorted = base(Exchange::Offer);
     unsorted.protocols.swap(0, 1);
     let mut repeated = base(Exchange::Offer);
-    repeated.protocols[0].functions = vec![1, 1];
+    repeated.protocols[0].functions = vec![function(1), function(1)];
     cases.extend([
         reject_case("reject-empty", Vec::new()),
         reject_case("reject-handshake1-frame", handshake1.clone()),
@@ -450,6 +473,8 @@ pub fn cases() -> Vec<Case> {
         // Hand-spelled: the encoder sorts, so these are written raw.
         reject_case("reject-unsorted-protocols", raw_hello(&unsorted)),
         reject_case("reject-repeated-function", raw_hello(&repeated)),
+        // The `hello` case as it was before specification 0.29.
+        reject_case("reject-without-identities", without_identities(&hello)),
         reject_case("reject-unknown-reason", b"CO\x02\x03\x01\x0a\x00".to_vec()),
         reject_case("reject-unknown-side", b"CO\x02\x03\x01\x04\x02".to_vec()),
         reject_case(
@@ -471,7 +496,7 @@ pub fn cases() -> Vec<Case> {
     // A newer consumer: 0.4.0, a function more in protocol 0.
     let newer = |h: &mut Hello| {
         h.version = PackageVersion::release(0, 4, 0);
-        h.protocols[0].functions.push(3);
+        h.protocols[0].functions.push(function(3));
         h.protocols[0].shape_hash = hash(0xa1);
     };
     let package = Params {
@@ -491,6 +516,11 @@ pub fn cases() -> Vec<Case> {
         h.version = PackageVersion::release(0, 4, 0);
         h.protocols[0].line = Release::new(0, 4, 0);
     };
+    // Two builds between releases can give one number to different items
+    // (core#440): function 2 of protocol 0, or protocol 1. Nothing else
+    // differs, so only the identities show it.
+    let another_function = |h: &mut Hello| h.protocols[0].functions[2].identity = ANOTHER;
+    let another_protocol = |h: &mut Hello| h.protocols[1].identity = ANOTHER;
     cases.extend([
         answer("offer-accept", offer, peer(&|_| {})),
         answer("offer-newer-consumer-degrade", offer, peer(&newer)),
@@ -508,7 +538,7 @@ pub fn cases() -> Vec<Case> {
             offer,
             peer(&|h| {
                 h.version = PackageVersion::release(0, 2, 5);
-                h.protocols[0].functions = vec![0, 1];
+                h.protocols[0].functions = vec![function(0), function(1)];
                 h.protocols[0].shape_hash = hash(0xa2);
             }),
         ),
@@ -533,6 +563,27 @@ pub fn cases() -> Vec<Case> {
             "offer-only-unknown-protocols",
             offer,
             peer(&|h| h.protocols = vec![protocol(7, (0, 3, 0), 0xc0, &[0])]),
+        ),
+        // Function 2 is another function in the offer: each end lacks the
+        // other's, as if they had different numbers.
+        answer("offer-another-function", offer, peer(&another_function)),
+        answer(
+            "offer-another-function-refuse",
+            strict,
+            peer(&another_function),
+        ),
+        // Protocol 1 is another protocol in the offer: unknown to this end,
+        // which refuses it alone, under `scope = package` too.
+        answer("offer-another-protocol", package, peer(&another_protocol)),
+        // ... and whatever else is said of it isn't compared: its line, which
+        // would refuse the connection, is another protocol's.
+        answer(
+            "offer-another-protocol-line",
+            package,
+            peer(&|h| {
+                another_protocol(h);
+                h.protocols[1].line = Release::new(0, 3, 0);
+            }),
         ),
         // A Hello for a subset (specification#13). The offer lists protocol 0
         // alone: protocol 1, which only this end has, is refused on its own
@@ -759,7 +810,7 @@ pub fn cases() -> Vec<Case> {
             symmetric,
             sym_peer(&|h| {
                 h.version = PackageVersion::release(0, 2, 9);
-                h.protocols[0].functions = vec![0, 2];
+                h.protocols[0].functions = vec![function(0), function(2)];
                 h.protocols[0].shape_hash = hash(0xa3);
             }),
         ),
@@ -785,6 +836,18 @@ pub fn cases() -> Vec<Case> {
             sym_peer(&|h| {
                 h.protocols.pop();
             }),
+        ),
+        judge(
+            "symmetric-another-function",
+            Side::Initiator,
+            symmetric,
+            sym_peer(&another_function),
+        ),
+        judge(
+            "symmetric-another-protocol",
+            Side::Responder,
+            symmetric,
+            sym_peer(&another_protocol),
         ),
         // A Hello for a subset (specification#13): this end lists protocol 0
         // alone and the peer both. The verdict refuses protocol 1, which only
@@ -898,4 +961,21 @@ pub fn cases() -> Vec<Case> {
 /// the encoder can't produce.
 fn raw_hello(h: &Hello) -> Vec<u8> {
     Message::Hello(h.clone()).to_bytes()
+}
+
+/// `h` as it was written before numbers came with their identities: its bytes
+/// with every identity taken out.
+fn without_identities(h: &Hello) -> Vec<u8> {
+    let mut bytes = raw_hello(h);
+    for p in &h.protocols {
+        let functions = p.functions.iter().map(|f| f.identity);
+        for identity in core::iter::once(p.identity).chain(functions) {
+            let at = bytes
+                .windows(4)
+                .position(|w| w == identity.0)
+                .expect("it was written");
+            bytes.drain(at..at + 4);
+        }
+    }
+    bytes
 }

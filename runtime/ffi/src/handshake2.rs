@@ -203,8 +203,9 @@ pub unsafe extern "C" fn comline_connection_protocols(
     }
 }
 
-/// The functions of `protocol` the peer lacks, ascending by number: those
-/// `comline_connection_check_call` refuses. `cap` and `*written` count numbers.
+/// The functions of `protocol` the peer lacks, or has another function in place
+/// of, ascending by number: those `comline_connection_check_call` refuses. `cap`
+/// and `*written` count numbers.
 /// A protocol this end doesn't have, or one refused, lacks none.
 ///
 /// Errors: as `comline_connection_warnings`.

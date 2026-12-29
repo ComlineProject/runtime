@@ -12,13 +12,13 @@ mod common;
 use std::ptr;
 
 use comline_runtime::handshake::v2::{
-    Exchange, Hash128, Hello, Message, PackageVersion, Protocol, Release,
+    Exchange, FunctionEntry, Hash128, Hello, Identity, Message, PackageVersion, Protocol, Release,
 };
 use comline_runtime_ffi::*;
 use common::*;
 
 /// Facts for a package at `version`, with `protocols` as `(number, line,
-/// shape, functions)`.
+/// shape, functions)`. Every number stands for the same thing in all of them.
 fn facts(
     exchange: Exchange,
     version: (u32, u32, u32),
@@ -33,9 +33,16 @@ fn facts(
             .iter()
             .map(|(number, line, shape, functions)| Protocol {
                 number: *number,
+                identity: Identity([1; 4]),
                 line: Release::new(0, *line, 0),
                 shape_hash: Hash128([*shape; 16]),
-                functions: functions.to_vec(),
+                functions: functions
+                    .iter()
+                    .map(|&number| FunctionEntry {
+                        number,
+                        identity: Identity([2; 4]),
+                    })
+                    .collect(),
             })
             .collect(),
     })
@@ -303,6 +310,39 @@ fn a_refused_protocol_leaves_the_others_and_says_why() {
         Vec::<u16>::new(),
         "a refused protocol lacks nothing"
     );
+}
+
+/// Two builds of one line can give a number to different functions, or to
+/// different protocols (core#440). Neither end calls it.
+#[test]
+fn a_number_that_stands_for_something_else_fails_locally() {
+    for exchange in [Exchange::Offer, Exchange::Symmetric] {
+        let one = facts(exchange, (0, 4, 0), BOTH);
+        let Ok(Message::Hello(mut other)) = Message::decode(&one) else {
+            unreachable!("a Hello")
+        };
+        other.version = PackageVersion::release(0, 4, 1);
+        other.protocols[0].functions[2].identity = Identity([3; 4]);
+        other.protocols[1].identity = Identity([3; 4]);
+        let other = Message::Hello(other).to_bytes();
+
+        let (mut a, mut b) = ends(exchange, &one, &other, |_| {});
+        assert_eq!(run(&mut a, &mut b), (COMLINE_OK, COMLINE_OK));
+        for end in [&mut a, &mut b] {
+            assert_eq!(end.check_call(0, 1), COMLINE_OK);
+            assert_eq!(end.check_call(0, 2), COMLINE_ERR_UNAVAILABLE);
+            assert_eq!(end.peer_lacks(0).unwrap(), [2]);
+            assert_eq!(end.check_call(300, 0), COMLINE_ERR_UNAVAILABLE);
+            assert_eq!(
+                end.protocols().unwrap()[1],
+                comline_protocol_outcome {
+                    number: 300,
+                    reason: COMLINE_REASON_UNKNOWN_PROTOCOL,
+                    _reserved: 0
+                }
+            );
+        }
+    }
 }
 
 #[test]

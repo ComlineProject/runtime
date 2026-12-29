@@ -400,7 +400,9 @@ impl SerializationCause {
 #[non_exhaustive]
 pub enum UnavailableCause {
     /// The peer lacks the function: it's older, and
-    /// `newer_consumer = degrade` let the connection through.
+    /// `newer_consumer = degrade` let the connection through. Or it has
+    /// another function under that number, as two builds between releases
+    /// can.
     PeerLacks,
     /// This end's Hello didn't list the protocol, as an end listing a
     /// subset of its protocols leaves the others out.

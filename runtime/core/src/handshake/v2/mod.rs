@@ -8,6 +8,12 @@
 //! catches two ends that claim the same version but differ. The namespace
 //! is never compared.
 //!
+//! Each number comes with its [`Identity`], which says what it stands for.
+//! Until a release fixes its numbers, two builds of a package can give one
+//! number to different items (core#440). Where the identities differ, the two
+//! are judged as if their numbers did: a protocol the peer doesn't have, or a
+//! function it lacks. So a call never runs something else than it names.
+//!
 //! Four parameters, defaults first. `exchange` is a wire parameter, which
 //! both ends must share (it is part of the handshake's parameter hash and
 //! of every message); the others are each end's own policy.
@@ -49,8 +55,8 @@ pub use facts::{Hello, HelloHeader, Protocol};
 // What every per-protocol handshake shares, under the names `comline.handshake@2` has
 // always given them.
 pub use crate::handshake::per_protocol::{
-    WireEntry, WireKind, Hash128, Negotiated, PackageVersion, ProtocolEntry, ProtocolOutcome,
-    ProtocolState, Release,
+    FunctionEntry, Hash128, Identity, Negotiated, PackageVersion, ProtocolEntry, ProtocolOutcome,
+    ProtocolState, Release, WireEntry, WireKind,
 };
 pub use message::{Answer, Answered, Message, Refusal, RefusedProtocol, Status, Verdict};
 pub use negotiate::{V2, Step};
