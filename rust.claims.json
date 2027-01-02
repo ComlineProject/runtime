@@ -1720,7 +1720,6 @@
           "state": "supported"
         }
       },
-      "commit": "e0e4b3bae7fd63d72268498446efcb45ccf1fc03",
       "name": "rust"
     },
     {
