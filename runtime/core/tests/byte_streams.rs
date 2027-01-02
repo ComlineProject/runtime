@@ -113,6 +113,15 @@ fn a_flush_that_runs_out_of_time_closes_the_stream() {
     );
 }
 
+/// The stream has taken the frame, and nothing says how much of it went on.
+#[test]
+fn a_plain_send_whose_flush_fails_closes_the_stream() {
+    let (mut framed, log) = buffering(true);
+
+    assert!(framed.send(b"kept").is_err());
+    assert!(log.lock().unwrap().shut);
+}
+
 /// As two writes, the second would wait for the peer to acknowledge the first.
 #[test]
 fn a_small_frame_is_one_write() {

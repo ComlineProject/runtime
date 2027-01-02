@@ -54,7 +54,8 @@ pub trait Transport {
     /// once the medium's buffers are full.
     ///
     /// A frame that was sent in part can't be taken back, and a byte stream
-    /// is out of step past it. So the transport then closes, and later calls
+    /// is out of step past it. So the transport then closes, also when the
+    /// system doesn't say whether any of it was sent, and later calls
     /// return [`RuntimeError::Transport`] with
     /// [`TransportCause::Shut`](crate::contract::TransportCause::Shut). With
     /// nothing sent, it keeps working.
