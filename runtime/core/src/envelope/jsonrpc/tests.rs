@@ -655,3 +655,93 @@ fn invalid_utf8_anywhere_refuses_the_frame() {
         assert_eq!(f.decode(frame), None, "{frame:?}");
     }
 }
+
+/// Names, the version and ids spelled the plain way are read apart from any
+/// other spelling, so each has to read the same both ways.
+#[test]
+fn a_member_reads_in_any_json_spelling() {
+    let plain = br#"{"jsonrpc":"2.0","result":[1],"id":7}"#;
+    let expected = JsonRpcEnvelope.decode_response(plain);
+    assert_eq!(expected, Some((7, Outcome::Ok(b"[1]"))));
+    for spelled in [
+        r#"{"\u006asonrpc":"2.0","result":[1],"id":7}"#,
+        r#"{"jsonrpc":"2\u002e0","result":[1],"id":7}"#,
+        r#"{"jsonrpc":"2.0","re\u0073ult":[1],"\u0069d":7}"#,
+        " {\n\t\"id\" : 7 ,\r\n \"result\" : [1] , \"jsonrpc\" : \"2.0\" } \n",
+        r#"{"jsonrpc":"2.0","result":[1],"id":7,"x":{"id":8},"longer than any":"}"}"#,
+    ] {
+        let decoded = JsonRpcEnvelope.decode_response(spelled.as_bytes());
+        assert_eq!(decoded, expected, "{spelled}");
+    }
+}
+
+#[test]
+fn an_id_is_any_u64_and_nothing_else() {
+    let id = |id: &str| {
+        let frame = format!(r#"{{"jsonrpc":"2.0","result":1,"id":{id}}}"#);
+        JsonRpcEnvelope
+            .decode_response(frame.as_bytes())
+            .map(|(id, _)| id)
+    };
+    for n in [0, 9, 10, 10u64.pow(19) - 1, 10u64.pow(19), u64::MAX] {
+        assert_eq!(id(&n.to_string()), Some(n));
+    }
+    for refused in [
+        "",
+        "-1",
+        "-0",
+        "00",
+        "01",
+        "1.0",
+        "1e2",
+        "1x",
+        "1 2",
+        "\"1\"",
+        "null",
+        "18446744073709551616",
+        "99999999999999999999999999",
+    ] {
+        assert_eq!(id(refused), None, "{refused}");
+    }
+}
+
+/// A peer could read the other one. Members nobody reads may repeat.
+#[test]
+fn a_member_written_twice_is_refused() {
+    for twice in [
+        r#"{"jsonrpc":"2.0","jsonrpc":"2.0","result":1,"id":7}"#,
+        r#"{"jsonrpc":"2.0","result":1,"result":2,"id":7}"#,
+        r#"{"jsonrpc":"2.0","result":1,"re\u0073ult":2,"id":7}"#,
+        r#"{"jsonrpc":"2.0","result":1,"id":7,"id":7}"#,
+        r#"{"jsonrpc":"2.0","error":{"code":1,"code":1,"message":"m"},"id":7}"#,
+        r#"{"jsonrpc":"2.0","error":{"code":1,"message":"m","data":1,"data":2},"id":7}"#,
+    ] {
+        let decoded = JsonRpcEnvelope.decode_response(twice.as_bytes());
+        assert_eq!(decoded, None, "{twice}");
+    }
+    let ignored = br#"{"jsonrpc":"2.0","x":1,"x":2,"result":1,"id":7}"#;
+    assert!(JsonRpcEnvelope.decode_response(ignored).is_some());
+}
+
+/// A payload's text is checked and then given as it's written: a member named
+/// as `serde_json`'s own marker for a raw value is only a name.
+#[test]
+fn a_payload_is_the_frames_own_text() {
+    for payload in [
+        r#"{"$serde_json::private::RawValue":"1,2"}"#,
+        r#"[ 1 , {"a":"]}"} ]"#,
+        "1e400",
+        r#""\u00e9""#,
+    ] {
+        let frame = format!(r#"{{"jsonrpc":"2.0","result": {payload} ,"id":7}}"#);
+        assert_eq!(
+            JsonRpcEnvelope.decode_response(frame.as_bytes()),
+            Some((7, Outcome::Ok(payload.as_bytes())))
+        );
+    }
+    for broken in ["[1,]", "{\"a\" 1}", "[1", "1]", "01", "nul", "\"\\x\"", ""] {
+        let frame = format!(r#"{{"jsonrpc":"2.0","result":{broken},"id":7}}"#);
+        let decoded = JsonRpcEnvelope.decode_response(frame.as_bytes());
+        assert_eq!(decoded, None, "{broken}");
+    }
+}
