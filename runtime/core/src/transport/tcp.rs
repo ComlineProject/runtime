@@ -26,9 +26,9 @@ use crate::handshake::DEFAULT_HANDSHAKE_TIMEOUT;
 /// through a frame keeps what it read, and the next receive picks the
 /// frame up where it stopped: a timed-out call leaves the stream in step.
 ///
-/// A [`send_timeout`](Transport::send_timeout) that times out part-way
-/// through a frame shuts the socket down: the peer can't tell where the next
-/// frame would start. A plain `send` waits as long as it takes, unless
+/// A send that fails part-way through a frame, or may have, shuts the socket
+/// down: the peer can't tell where the next frame would start. A plain `send`
+/// waits as long as it takes, unless
 /// [`with_send_timeout`](Self::with_send_timeout) gives every send a limit.
 ///
 /// A handshake over it has [`DEFAULT_HANDSHAKE_TIMEOUT`] in all
@@ -156,11 +156,16 @@ impl Tcp {
         match stream::frame_len(self.len, self.max_frame) {
             Some(len) => Ok(len),
             None => {
-                self.closed = true;
-                let _ = self.stream.shutdown(Shutdown::Both);
+                self.shut();
                 Err(RuntimeError::FrameTooLarge)
             }
         }
+    }
+
+    /// Close this transport, with its stream out of step.
+    fn shut(&mut self) {
+        self.closed = true;
+        let _ = self.stream.shutdown(Shutdown::Both);
     }
 
     /// Start `op`, unless this transport is closed. An OS error kept from an
@@ -185,13 +190,18 @@ impl Transport for Tcp {
 
         // One write, not two: a second small write waits on the first's
         // acknowledgement under Nagle, which the peer delays.
+        let mut started = false;
         write_all_vectored(
             &mut self.stream,
             &mut [IoSlice::new(&prefix), IoSlice::new(frame)],
+            &mut started,
         )
         .and_then(|()| self.stream.flush())
         .map_err(|e| {
             self.os_error = e.raw_os_error();
+            if started || may_have_sent(&e) {
+                self.shut();
+            }
             RuntimeError::io(TransportOp::Send, &e)
         })
     }
@@ -269,7 +279,7 @@ impl Tcp {
     }
 
     /// Write `prefix` and `frame` within `timeout`. Failing with part of them
-    /// written closes this transport.
+    /// written, or maybe so, closes this transport.
     fn write_within(
         &mut self,
         prefix: &[u8],
@@ -310,6 +320,7 @@ impl Tcp {
                     break RuntimeError::Timeout;
                 }
                 Err(e) => {
+                    started |= may_have_sent(&e);
                     self.os_error = e.raw_os_error();
                     break RuntimeError::io(TransportOp::Send, &e);
                 }
@@ -317,8 +328,7 @@ impl Tcp {
         };
 
         if started {
-            self.closed = true;
-            let _ = self.stream.shutdown(Shutdown::Both);
+            self.shut();
         }
         Err(error)
     }
@@ -400,14 +410,33 @@ fn timed_out(error: &io::Error) -> bool {
     }
 }
 
-/// `Write::write_all_vectored`, which isn't stable yet.
-fn write_all_vectored(stream: &mut TcpStream, mut bufs: &mut [IoSlice<'_>]) -> io::Result<()> {
+/// Whether a write that failed with `error`, and not by its timeout, may have
+/// sent some of its bytes without saying so. Linux says how many it sent, and
+/// keeps the error for the next write. macOS only gives the error: one it has
+/// in practice is `ENOBUFS`, part-way through a large frame (runtime#268).
+///
+/// Once the stream has ended, no frame follows that could be out of step.
+fn may_have_sent(error: &io::Error) -> bool {
+    !cfg!(any(target_os = "linux", target_os = "android"))
+        && TransportCause::of(error) != TransportCause::Reset
+}
+
+/// `Write::write_all_vectored`, which isn't stable yet. It sets `started` once
+/// some of `bufs` is written.
+fn write_all_vectored(
+    stream: &mut TcpStream,
+    mut bufs: &mut [IoSlice<'_>],
+    started: &mut bool,
+) -> io::Result<()> {
     IoSlice::advance_slices(&mut bufs, 0);
 
     while !bufs.is_empty() {
         match stream.write_vectored(bufs) {
             Ok(0) => return Err(ErrorKind::WriteZero.into()),
-            Ok(n) => IoSlice::advance_slices(&mut bufs, n),
+            Ok(n) => {
+                *started = true;
+                IoSlice::advance_slices(&mut bufs, n);
+            }
             Err(e) if e.kind() == ErrorKind::Interrupted => {}
             Err(e) => return Err(e),
         }

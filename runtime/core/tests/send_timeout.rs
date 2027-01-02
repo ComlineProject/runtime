@@ -66,6 +66,12 @@ impl Dispatch for Large {
     }
 }
 
+/// macOS can run out of network buffers (`ENOBUFS`) before a large frame
+/// times out.
+fn no_buffers(os_error: Option<i32>) -> bool {
+    cfg!(target_os = "macos") && os_error == Some(55)
+}
+
 fn large_call(conn: &mut impl Peer) -> Result<(), RuntimeError> {
     conn.call_with_timeout(PROTOCOL, WORK, &"x".repeat(LARGE), SHORT)
         .map(|_| ())
@@ -112,16 +118,33 @@ fn two_large_calls_at_once_end() {
     let (ours, theirs) = tcp();
     let ends = [ours, theirs].map(|end| {
         thread::spawn(move || {
-            within(move || large_call(&mut Connection::new_unverified(end, Packed)))
+            within(move || {
+                let mut conn = Connection::new_unverified(end, Packed);
+                let ended = large_call(&mut conn);
+                let tcp = conn.transport_mut();
+                // `Io` and `Reset` don't say which error it was.
+                let os_error = tcp.os_error();
+                (ended, os_error, tcp.send_timeout(b"next", SHORT))
+            })
         })
     });
     let ended = ends.map(|end| end.join().unwrap());
     // Windows may take both frames whole. Then neither end waits to send, and
     // the calls can succeed: that they ended is all there is to check.
     if !cfg!(windows) {
-        // Whichever times out first closes the stream under the other.
-        assert!(ended.contains(&Err(RuntimeError::Timeout)), "{ended:?}");
-        assert!(ended.iter().all(Result::is_err), "{ended:?}");
+        // Whichever gives up first closes the stream under the other.
+        let gave_up = ended
+            .iter()
+            .any(|(end, os_error, _)| *end == Err(RuntimeError::Timeout) || no_buffers(*os_error));
+        assert!(gave_up, "{ended:?}");
+        assert!(ended.iter().all(|(end, ..)| end.is_err()), "{ended:?}");
+    }
+    // By then megabytes of the frame went out, which the system doesn't say:
+    // another one would land in the middle of it (runtime#268).
+    for (_, os_error, next) in &ended {
+        if no_buffers(*os_error) {
+            assert_eq!(*next, Err(SHUT), "{ended:?}");
+        }
     }
 }
 
@@ -176,6 +199,20 @@ fn the_shorter_limit_applies() {
         (0..SENDS).try_for_each(|_| ours.send_timeout(&frame, Duration::MAX))
     });
     assert_eq!(sent, Err(RuntimeError::Timeout));
+}
+
+/// A plain send has no limit of its own, but the stream can have one.
+#[test]
+fn a_plain_send_cut_part_way_closes_the_stream() {
+    let (mut ours, _theirs) = tcp();
+    ours.stream().set_write_timeout(Some(SHORT)).unwrap();
+    let (cut, next) = within(move || {
+        let frame = vec![0; LARGE];
+        let cut = (0..SENDS).find_map(|_| ours.send(&frame).err());
+        (cut, ours.send(b"next"))
+    });
+    assert!(cut.is_some(), "it's all sent");
+    assert_eq!(next, Err(SHUT), "after {cut:?}");
 }
 
 #[test]
