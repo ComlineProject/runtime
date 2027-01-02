@@ -1,5 +1,4 @@
-use serde::{Deserialize, Serialize};
-use serde_json::value::RawValue;
+use serde::Serialize;
 
 use crate::contract::{
     BufMut, Call, ConnectionEnvelope, Envelope, Frame, Outcome, ProtocolNumber, Request,
@@ -9,13 +8,25 @@ use crate::contract::{
 mod read;
 mod write;
 
-use read::{
-    is_peer_refusal, method_of, one_outcome, outcome_of, params_of, parse, present, request_id,
-    ErrIn, Object, Version,
-};
+use read::{is_peer_refusal, method_of, one_outcome, outcome_of, params_of, parse, Wants};
 use write::{put_request, put_request_body, put_u64};
 #[cfg(test)]
 mod tests;
+
+/// What a request is read for, a response, and a connection's message, which
+/// can be either.
+const CALL: Wants = Wants {
+    call: true,
+    outcome: false,
+};
+const OUTCOME: Wants = Wants {
+    call: false,
+    outcome: true,
+};
+const EITHER: Wants = Wants {
+    call: true,
+    outcome: true,
+};
 
 /// [JSON-RPC 2.0](https://www.jsonrpc.org/specification) envelope — a
 /// **name-oriented**, human-readable frame. Pair it with
@@ -85,21 +96,16 @@ impl Envelope for JsonRpcEnvelope {
     }
 
     fn decode_request<'f>(&self, frame: &'f [u8]) -> Option<Request<'f>> {
-        #[derive(Deserialize)]
-        struct ReqIn<'a> {
-            #[serde(rename = "jsonrpc")]
-            _version: Version,
-            #[serde(borrow)]
-            method: &'a RawValue,
-            #[serde(borrow, default)]
-            params: Option<&'a RawValue>,
-            #[serde(default, deserialize_with = "request_id")]
-            id: Option<u64>,
+        let r = parse(frame, CALL)?;
+        // A call that wants no reply is told by its missing `id`; a `null` one
+        // is refused rather than read as that: the specification still wants a
+        // reply to it (runtime#75).
+        if r.id == Some(None) {
+            return None;
         }
-        let r: ReqIn = parse(frame)?;
         Some(Request {
-            call: RequestCall::Name(method_of(r.method)?),
-            request_id: r.id.unwrap_or(0),
+            call: RequestCall::Name(method_of(r.method?)?),
+            request_id: r.id.flatten().unwrap_or(0),
             params: params_of(r.params)?,
         })
     }
@@ -131,19 +137,9 @@ impl Envelope for JsonRpcEnvelope {
     }
 
     fn decode_response<'f>(&self, frame: &'f [u8]) -> Option<(u64, Outcome<'f>)> {
-        #[derive(Deserialize)]
-        struct RespIn<'a> {
-            #[serde(rename = "jsonrpc")]
-            _version: Version,
-            #[serde(borrow, default, deserialize_with = "present")]
-            result: Option<&'a RawValue>,
-            #[serde(borrow, default, deserialize_with = "present")]
-            error: Option<Object<ErrIn<'a>>>,
-            id: u64,
-        }
-        let r: RespIn = parse(frame)?;
+        let r = parse(frame, OUTCOME)?;
         one_outcome(r.result, r.error.as_ref())?;
-        Some((r.id, outcome_of(r.result, r.error)))
+        Some((r.id??, outcome_of(r.result, r.error)))
     }
 
     fn is_peer_refusal(&self, frame: &[u8]) -> bool {
@@ -204,23 +200,11 @@ impl ConnectionEnvelope for JsonRpcEnvelope {
     }
 
     fn decode<'f>(&self, frame: &'f [u8]) -> Option<Frame<'f>> {
-        #[derive(Deserialize)]
-        struct MessageIn<'a> {
-            #[serde(rename = "jsonrpc")]
-            _version: Version,
-            #[serde(borrow, default)]
-            method: Option<&'a RawValue>,
-            #[serde(borrow, default)]
-            params: Option<&'a RawValue>,
-            #[serde(default, deserialize_with = "request_id")]
-            id: Option<u64>,
-            #[serde(borrow, default, deserialize_with = "present")]
-            result: Option<&'a RawValue>,
-            #[serde(borrow, default, deserialize_with = "present")]
-            error: Option<Object<ErrIn<'a>>>,
+        let m = parse(frame, EITHER)?;
+        if m.id == Some(None) {
+            return None;
         }
-        let m: MessageIn = parse(frame)?;
-        Some(match m.method {
+        Some(match m.method.filter(|method| *method != "null") {
             // Neither a request nor a reply: a result of `1,"method":"m"`
             // would otherwise call `m` on the end that asked.
             Some(_) if m.result.is_some() || m.error.is_some() => return None,
@@ -228,7 +212,7 @@ impl ConnectionEnvelope for JsonRpcEnvelope {
                 protocol: None,
                 request: Request {
                     call: RequestCall::Name(method_of(method)?),
-                    request_id: m.id.unwrap_or(0),
+                    request_id: m.id.flatten().unwrap_or(0),
                     params: params_of(m.params)?,
                 },
                 one_way: m.id.is_none(),
@@ -237,7 +221,7 @@ impl ConnectionEnvelope for JsonRpcEnvelope {
                 one_outcome(m.result, m.error.as_ref())?;
                 Frame::Reply {
                     protocol: None,
-                    request_id: m.id?,
+                    request_id: m.id??,
                     outcome: outcome_of(m.result, m.error),
                 }
             }

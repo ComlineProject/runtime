@@ -3,6 +3,8 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use core::str;
 
+use serde::Deserialize;
+
 use super::*;
 use crate::contract::SerializationCause;
 #[cfg(feature = "std")]
