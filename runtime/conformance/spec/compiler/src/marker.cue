@@ -2,10 +2,10 @@ package cases
 
 groups: marker: {
 	"gate-off": {
-		about: "@unverified is refused where the package's settings don't allow it"
+		about: "@waives is refused where the package's settings don't allow it"
 		packages: app: schemas: api: """
 			@handshake = "none"
-			@unverified = "the gateway predates Comline"
+			@waives = "the gateway predates Comline"
 			protocol P {
 			    function f();
 			}
@@ -25,7 +25,7 @@ groups: marker: {
 				"""
 		}
 		build: "app"
-		expect: {builds: false, errors: ["unverified::missing-marker"]}
+		expect: {builds: false, errors: ["waiver::missing-marker"]}
 	}
 	"plain-marker": {
 		about: "one reason covers everything a protocol gives up, and it is frozen as the set"
@@ -33,7 +33,7 @@ groups: marker: {
 			config: [_allow]
 			schemas: api: """
 				@handshake = "none"
-				@unverified = "the gateway predates Comline"
+				@waives = "the gateway predates Comline"
 				protocol P {
 				    function f();
 				}
@@ -49,7 +49,7 @@ groups: marker: {
 					wire_agreement: {scope: "protocol", reason: "the gateway predates Comline"}
 				}
 			}
-			warnings: ["unverified::schema-agreement", "unverified::wire-agreement"]
+			warnings: ["waiver::schema-agreement", "waiver::wire-agreement"]
 		}
 	}
 	"package-handshake-unmarked": {
@@ -63,14 +63,14 @@ groups: marker: {
 				"""
 		}
 		build: "app"
-		expect: {builds: false, errors: ["unverified::missing-marker"]}
+		expect: {builds: false, errors: ["waiver::missing-marker"]}
 	}
 	"package-handshake-marked": {
 		about: "the marker covers what the package's default handshake gives up"
 		packages: app: {
 			config: ["wire = { handshake = \"none\" }", _allow]
 			schemas: api: """
-				@unverified = "legacy"
+				@waives = "legacy"
 				protocol P {
 				    function f();
 				}
@@ -86,7 +86,7 @@ groups: marker: {
 					wire_agreement: {scope: "protocol", reason: "legacy"}
 				}
 			}
-			warnings: ["unverified::schema-agreement", "unverified::wire-agreement"]
+			warnings: ["waiver::schema-agreement", "waiver::wire-agreement"]
 		}
 	}
 	"missing-reason": {
@@ -95,21 +95,21 @@ groups: marker: {
 			config: [_allow]
 			schemas: api: """
 				@handshake = "none"
-				@unverified = "  "
+				@waives = "  "
 				protocol P {
 				    function f();
 				}
 				"""
 		}
 		build: "app"
-		expect: {builds: false, errors: ["unverified::missing-reason"]}
+		expect: {builds: false, errors: ["waiver::missing-reason"]}
 	}
 	"nothing-given-up": {
 		about: "a marker where nothing is given up is a warning, and freezes nothing"
 		packages: app: {
 			config: [_allow]
 			schemas: api: """
-				@unverified = "just in case"
+				@waives = "just in case"
 				protocol P {
 				    function f();
 				}
@@ -119,7 +119,7 @@ groups: marker: {
 		expect: {
 			builds: true
 			protocols: P: given_up: []
-			warnings: ["unverified::nothing-given-up"]
+			warnings: ["waiver::nothing-given-up"]
 		}
 	}
 }

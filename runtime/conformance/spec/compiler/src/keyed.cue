@@ -1,6 +1,6 @@
 package cases
 
-// The keyed form, `@unverified = { <guarantee> = "<reason>" }`: a reason for
+// The keyed form, `@waives = { <guarantee> = "<reason>" }`: a reason for
 // each guarantee given up, under its id in the catalog. In a schema, the
 // entries are separated by commas.
 groups: keyed: {
@@ -10,7 +10,7 @@ groups: keyed: {
 			config: [_allow]
 			schemas: api: """
 				@handshake = "none"
-				@unverified = {
+				@waives = {
 				    schema_agreement = "the gateway predates Comline",
 				    wire_agreement = "the gateway only speaks one encoding"
 				}
@@ -29,7 +29,7 @@ groups: keyed: {
 					wire_agreement: {scope: "protocol", reason: "the gateway only speaks one encoding"}
 				}
 			}
-			warnings: ["unverified::schema-agreement", "unverified::wire-agreement"]
+			warnings: ["waiver::schema-agreement", "waiver::wire-agreement"]
 		}
 	}
 	"unknown-guarantee": {
@@ -38,7 +38,7 @@ groups: keyed: {
 			config: [_allow]
 			schemas: api: """
 				@handshake = "none"
-				@unverified = {
+				@waives = {
 				    schema_agreement = "the gateway predates Comline",
 				    wire_agreement = "the gateway only speaks one encoding",
 				    bounded_sise = "a typo"
@@ -49,7 +49,7 @@ groups: keyed: {
 				"""
 		}
 		build: "app"
-		expect: {builds: false, errors: ["unverified::unknown-guarantee"]}
+		expect: {builds: false, errors: ["waiver::unknown-guarantee"]}
 	}
 	"missing-guarantee": {
 		about: "a guarantee given up and not listed is an error"
@@ -57,14 +57,14 @@ groups: keyed: {
 			config: [_allow]
 			schemas: api: """
 				@handshake = "none"
-				@unverified = { schema_agreement = "the gateway predates Comline" }
+				@waives = { schema_agreement = "the gateway predates Comline" }
 				protocol P {
 				    function f();
 				}
 				"""
 		}
 		build: "app"
-		expect: {builds: false, errors: ["unverified::missing-guarantee"]}
+		expect: {builds: false, errors: ["waiver::missing-guarantee"]}
 	}
 	"not-given-up": {
 		about: "a guarantee listed and not given up is a warning, and not frozen"
@@ -72,7 +72,7 @@ groups: keyed: {
 			config: [_allow]
 			schemas: api: """
 				@handshake = "none"
-				@unverified = {
+				@waives = {
 				    schema_agreement = "the gateway predates Comline",
 				    wire_agreement = "the gateway only speaks one encoding",
 				    version_honesty = "just in case"
@@ -86,7 +86,7 @@ groups: keyed: {
 		expect: {
 			builds: true
 			protocols: P: given_up: ["schema_agreement", "wire_agreement"]
-			warnings: ["unverified::not-given-up", "unverified::schema-agreement", "unverified::wire-agreement"]
+			warnings: ["waiver::not-given-up", "waiver::schema-agreement", "waiver::wire-agreement"]
 		}
 	}
 	"duplicate-guarantee": {
@@ -95,7 +95,7 @@ groups: keyed: {
 			config: [_allow]
 			schemas: api: """
 				@handshake = "none"
-				@unverified = {
+				@waives = {
 				    schema_agreement = "the gateway predates Comline",
 				    wire_agreement = "the gateway only speaks one encoding",
 				    schema_agreement = "again"
@@ -106,6 +106,6 @@ groups: keyed: {
 				"""
 		}
 		build: "app"
-		expect: {builds: false, errors: ["unverified::duplicate-guarantee"]}
+		expect: {builds: false, errors: ["waiver::duplicate-guarantee"]}
 	}
 }

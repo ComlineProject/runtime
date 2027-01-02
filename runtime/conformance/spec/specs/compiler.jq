@@ -6,7 +6,7 @@
 #   - the case's package names are unique, `build` and every dependency name
 #     one of them (not the package itself), and the dependencies have no cycle;
 #   - a package's schema paths are unique, and its `config` declares each
-#     dependency by path (`../<name>`), and accepts what `accept_unverified`
+#     dependency by path (`../<name>`), and accepts what `accept_waivers`
 #     says;
 #   - `expect` names each protocol of the package built, once, and no
 #     others; a protocol's given-up guarantees and its acknowledged ones are
@@ -53,7 +53,7 @@ def stuck($packages):
                    else "\($id): \($p.name) depends on \($d), which is no package" end),
                   (if ($p.config | contains("path = \"../\($d)\"")) then empty
                    else "\($id): \($p.name)'s config doesn't declare \($d) by path" end),
-                  ((.accept_unverified // {}) | to_entries[]
+                  ((.accept_waivers // {}) | to_entries[]
                    | (.key as $protocol | .value as $ids
                       | (if ($p.config | contains("\($protocol) = [" + ($ids | map("\"\(.)\"") | join(", ")) + "]"))
                          then empty

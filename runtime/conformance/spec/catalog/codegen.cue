@@ -127,4 +127,8 @@ codegen: {
 		title:       "single characters"
 		description: "`char`: one Unicode scalar value"
 	}
+	"connection-sets": {
+		title:       "connection sets"
+		description: "`@connection = <set>`: each named set of protocols on a connection of its own, with the wire `connections` in `config.idp` gives it"
+	}
 }
