@@ -305,8 +305,8 @@ impl Ffi {
 
 /// Whether `jsonrpc@1`'s decode is known to allocate on `frame`, which fed
 /// with `status`. The envelope parses with serde_json, which allocates:
-/// - for any error, which it boxes (so for every refused frame);
-/// - to unescape a member name (`"js\u006erpc"`) into its scratch `Vec`;
+/// - for any error, which it boxes (so for most refused frames);
+/// - to unescape a member name (`"jso\u006erpc"`) into its scratch `Vec`;
 /// - to skip or borrow a value with brackets inside brackets (`[[1]]` as
 ///   `params`, or an unknown member's), which it does by pushing the
 ///   enclosing ones onto that scratch `Vec`: brackets three deep in the frame.
