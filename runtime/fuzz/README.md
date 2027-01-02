@@ -283,8 +283,8 @@ action (its `fuzz` kind):
 - **`jsonrpc@1` decode allocates**, found by
   [`ffi/tests/differential.rs`](../ffi/tests/differential.rs). The C ABI
   promises that nothing allocates after `comline_connection_new`, but the
-  envelope parses with serde_json, which allocates for any error (every
-  refused frame), to unescape a member name, and to skip or borrow a value
+  envelope parses with serde_json, which allocates for any error (most
+  refused frames), to unescape a member name, and to skip or borrow a value
   with brackets inside brackets (`"params":[[1]]`, an everyday frame).
   `ffi/tests/rules.rs` pins it (`jsonrpc_decode_allocates_nothing`, ignored
-  until it's fixed), and the C ABI targets allow exactly those cases.
+  until it's fixed), and the C ABI targets allow those cases.

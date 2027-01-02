@@ -972,12 +972,12 @@ fn the_happy_path_allocates_nothing() {
 /// Found by `tests/differential.rs`: feeding `jsonrpc@1` allocates, since
 /// the envelope parses with serde_json, which allocates for any error (it
 /// boxes them, and formats a message into some, such as a string `id`), to
-/// unescape a member name (`"js\u006erpc"`), and to skip or borrow a value
+/// unescape a member name (`"jso\u006erpc"`), and to skip or borrow a value
 /// with brackets inside brackets: `params` of `[[1]]`, a `result` of
 /// `{"x":{"y":1}}`, an unknown member's. The last is an everyday frame. The
 /// rule says nothing allocates after `comline_connection_new`, so these are
 /// bugs in the core's JSON-RPC decode, not in the rule. Ignored until
-/// they're fixed; `common/drive.rs` (`serde_json_allocates`) allows exactly
+/// they're fixed; `common/drive/abi.rs` (`serde_json_allocates`) allows
 /// these cases.
 #[test]
 #[ignore = "jsonrpc@1 decode allocates: serde_json errors, escaped member names, nested values"]
@@ -992,7 +992,7 @@ fn jsonrpc_decode_allocates_nothing() {
             br#"{"jsonrpc":"2.0","result":1,"id":"x"}"#,
             COMLINE_ERR_ENVELOPE,
         ),
-        (br#"{"js\u006erpc":"2.0","method":"a","id":1}"#, COMLINE_OK),
+        (br#"{"jso\u006erpc":"2.0","method":"a","id":1}"#, COMLINE_OK),
         (
             br#"{"jsonrpc":"2.0","method":"a","params":[[1]],"id":1}"#,
             COMLINE_OK,
@@ -1009,7 +1009,7 @@ fn jsonrpc_decode_allocates_nothing() {
         let before = allocations();
         let (s, _, _) = feed_raw(&conn, frame);
         let allocated = allocations() - before;
-        assert_eq!(s, status);
+        assert_eq!(s, status, "{}", String::from_utf8_lossy(frame));
         if allocated != 0 {
             allocating.push((String::from_utf8_lossy(frame).into_owned(), allocated));
         }

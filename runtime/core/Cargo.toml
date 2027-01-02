@@ -45,7 +45,7 @@ bytemuck = { version = "1.14.0", features = ["derive"] }
 # `jsonrpc` layer (with `std`, `serde_json/std` too)
 # `float_roundtrip`: read every `f64` back exactly, not one ulp off (the
 # default parser is faster but best-effort).
-serde_json = { version = "1.0.108", optional = true, default-features = false, features = ["alloc", "raw_value", "float_roundtrip"] }
+serde_json = { version = "1.0.108", optional = true, default-features = false, features = ["alloc", "float_roundtrip"] }
 
 # `std` layer
 rmp = { version = "0.8.12", optional = true }
