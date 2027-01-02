@@ -112,7 +112,12 @@ fn two_large_calls_at_once_end() {
     let (ours, theirs) = tcp();
     let ends = [ours, theirs].map(|end| {
         thread::spawn(move || {
-            within(move || large_call(&mut Connection::new_unverified(end, Packed)))
+            within(move || {
+                let mut conn = Connection::new_unverified(end, Packed);
+                let ended = large_call(&mut conn);
+                // `Io` and `Reset` don't say which error it was (runtime#268).
+                (ended, conn.transport_mut().os_error())
+            })
         })
     });
     let ended = ends.map(|end| end.join().unwrap());
@@ -120,8 +125,9 @@ fn two_large_calls_at_once_end() {
     // the calls can succeed: that they ended is all there is to check.
     if !cfg!(windows) {
         // Whichever times out first closes the stream under the other.
-        assert!(ended.contains(&Err(RuntimeError::Timeout)), "{ended:?}");
-        assert!(ended.iter().all(Result::is_err), "{ended:?}");
+        let timed_out = |(end, _): &(_, _)| *end == Err(RuntimeError::Timeout);
+        assert!(ended.iter().any(timed_out), "{ended:?}");
+        assert!(ended.iter().all(|(end, _)| end.is_err()), "{ended:?}");
     }
 }
 
