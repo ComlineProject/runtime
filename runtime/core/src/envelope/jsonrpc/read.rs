@@ -263,11 +263,12 @@ pub(super) fn parse(frame: &[u8], wants: Wants) -> Option<Message<'_>> {
 /// A request's params, which JSON-RPC 2.0 has be an array or an object
 /// when given at all. `null` isn't that, and this envelope leaves `params` out
 /// for none, but it's read as none: it wrote `null` before spec 0.8, and other
-/// peers do.
+/// peers do. Both are given as the same static bytes, not the frame's, which is
+/// how the C ABI tells a body the frame has from one it doesn't.
 pub(super) fn params_of(params: Option<&str>) -> Option<&[u8]> {
     match params {
-        None => Some(b"null"),
-        Some(text) if text.starts_with(['[', '{']) || text == "null" => Some(text.as_bytes()),
+        None | Some("null") => Some(b"null"),
+        Some(text) if text.starts_with(['[', '{']) => Some(text.as_bytes()),
         Some(_) => None,
     }
 }
