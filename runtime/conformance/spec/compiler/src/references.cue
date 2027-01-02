@@ -91,7 +91,7 @@ _refArchive: """
 	    data: string
 	}
 
-	@unverified = "\(_refDumps)"
+	@waives = "\(_refDumps)"
 	protocol Dump {
 	    function put(i: Invoice);
 	}
@@ -563,7 +563,7 @@ groups: references: {
 		expect: {
 			builds: true
 			protocols: {Dump: _refDump, Orders: given_up: []}
-			warnings: ["unverified::bounded-size"]
+			warnings: ["waiver::bounded-size"]
 		}
 	}
 	"resolved-namespace": {
@@ -580,7 +580,7 @@ groups: references: {
 		expect: {
 			builds: true
 			protocols: {Dump: _refDump, Orders: given_up: []}
-			warnings: ["unverified::bounded-size"]
+			warnings: ["waiver::bounded-size"]
 		}
 	}
 	"resolved-descent": {
@@ -597,7 +597,7 @@ groups: references: {
 		expect: {
 			builds: true
 			protocols: {Dump: _refDump, Orders: given_up: []}
-			warnings: ["unverified::bounded-size"]
+			warnings: ["waiver::bounded-size"]
 		}
 	}
 	"resolved-alias": {
@@ -614,7 +614,7 @@ groups: references: {
 		expect: {
 			builds: true
 			protocols: {Dump: _refDump, Orders: given_up: []}
-			warnings: ["unverified::bounded-size"]
+			warnings: ["waiver::bounded-size"]
 		}
 	}
 	"resolved-full-path": {
@@ -631,7 +631,7 @@ groups: references: {
 		expect: {
 			builds: true
 			protocols: {Dump: _refDump, Orders: given_up: []}
-			warnings: ["unverified::bounded-size"]
+			warnings: ["waiver::bounded-size"]
 		}
 	}
 	"resolved-decoy": {
@@ -660,7 +660,7 @@ groups: references: {
 					    data: string
 					}
 
-					@unverified = "the uploader streams whatever it's given"
+					@waives = "the uploader streams whatever it's given"
 					protocol Upload {
 					    function put(b: Blob);
 					}
@@ -668,7 +668,7 @@ groups: references: {
 				api: """
 					use package::models
 
-					@unverified = "orders carry the upload"
+					@waives = "orders carry the upload"
 					protocol Orders {
 					    function send(b: models::Blob);
 					}
@@ -688,7 +688,7 @@ groups: references: {
 					acknowledged: bounded_size: {scope: "protocol", reason: "orders carry the upload"}
 				}
 			}
-			warnings: ["unverified::bounded-size"]
+			warnings: ["waiver::bounded-size"]
 		}
 	}
 

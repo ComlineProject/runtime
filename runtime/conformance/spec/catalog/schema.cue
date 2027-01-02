@@ -13,14 +13,14 @@ import "list"
 	}
 }
 
-// Where an `@unverified` marker may sit, outermost to innermost: the
+// Where a `@waives` marker may sit, outermost to innermost: the
 // package, a protocol in it, a function of the protocol, one of its
 // arguments, a field of a type, a type.
 #Scopes: ["package", "protocol", "function", "argument", "field", "type"]
 #Scope: or(#Scopes)
 
 // A guarantee Comline gives between peers, which a protocol can give up
-// with `@unverified`. Its id is the name written in `accept_unverified`,
+// with `@waives`. Its id is the name written in `accept_waivers`,
 // diagnostics and generated docs.
 #Guarantee: close({
 	#Lifecycle
@@ -29,7 +29,7 @@ import "list"
 	// What gives it up: the handshake, the wire (the format and envelope), a
 	// handshake policy, or a type.
 	comes_from!: "handshake" | "wire" | "policy" | "type"
-	// Where an `@unverified` marker acknowledging it may sit, which follows
+	// Where a `@waives` marker acknowledging it may sit, which follows
 	// from where its cause is. In `#Scopes` order, each at most once.
 	scopes!: [#Scope, ...#Scope]
 })

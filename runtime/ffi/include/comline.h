@@ -54,7 +54,7 @@
 /*
  `comline_config.handshake`: `none`. Nothing is sent or checked, and the
  connection is open from the start. Gives up schema and wire
- agreement (`@unverified` in the schema).
+ agreement (`@waives` in the schema).
  */
 #define COMLINE_HANDSHAKE_NONE 1
 

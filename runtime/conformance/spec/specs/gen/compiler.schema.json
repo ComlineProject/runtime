@@ -178,31 +178,31 @@
         "CompilerError": {
             "enum": [
                 {
-                    "code": "unverified::missing-marker",
+                    "code": "waiver::missing-marker",
                     "severity": "error"
                 },
                 {
-                    "code": "unverified::missing-reason",
+                    "code": "waiver::missing-reason",
                     "severity": "error"
                 },
                 {
-                    "code": "unverified::unknown-guarantee",
+                    "code": "waiver::unknown-guarantee",
                     "severity": "error"
                 },
                 {
-                    "code": "unverified::duplicate-guarantee",
+                    "code": "waiver::duplicate-guarantee",
                     "severity": "error"
                 },
                 {
-                    "code": "unverified::missing-guarantee",
+                    "code": "waiver::missing-guarantee",
                     "severity": "error"
                 },
                 {
-                    "code": "unverified::wrong-scope",
+                    "code": "waiver::wrong-scope",
                     "severity": "error"
                 },
                 {
-                    "code": "unverified::unseen",
+                    "code": "waiver::unseen",
                     "severity": "error"
                 },
                 {
@@ -215,6 +215,10 @@
                 },
                 {
                     "code": "settings::forbidden",
+                    "severity": "error"
+                },
+                {
+                    "code": "config::reserved-dependency-name",
                     "severity": "error"
                 },
                 {
@@ -379,9 +383,9 @@
                         "type": "object",
                         "additionalProperties": false,
                         "properties": {
-                            "accept_unverified": {
+                            "accept_waivers": {
                                 "type": "object",
-                                "description": "What `config` accepts of the dependency's unverified protocols: a\nprotocol's name and the guarantees it gives up, which have to be\nexactly its set.",
+                                "description": "The waivers `config` accepts of the dependency's protocols: a\nprotocol's name and the guarantees it gives up, which have to be\nexactly its set.",
                                 "additionalProperties": {
                                     "type": "array",
                                     "items": {
@@ -494,31 +498,31 @@
         "CompilerWarning": {
             "enum": [
                 {
-                    "code": "unverified::not-given-up",
+                    "code": "waiver::not-given-up",
                     "severity": "warning"
                 },
                 {
-                    "code": "unverified::nothing-given-up",
+                    "code": "waiver::nothing-given-up",
                     "severity": "warning"
                 },
                 {
-                    "code": "unverified::schema-agreement",
+                    "code": "waiver::schema-agreement",
                     "severity": "warning"
                 },
                 {
-                    "code": "unverified::wire-agreement",
+                    "code": "waiver::wire-agreement",
                     "severity": "warning"
                 },
                 {
-                    "code": "unverified::wire-conformance",
+                    "code": "waiver::wire-conformance",
                     "severity": "warning"
                 },
                 {
-                    "code": "unverified::bounded-size",
+                    "code": "waiver::bounded-size",
                     "severity": "warning"
                 },
                 {
-                    "code": "unverified::version-honesty",
+                    "code": "waiver::version-honesty",
                     "severity": "warning"
                 }
             ]

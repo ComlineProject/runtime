@@ -5,9 +5,9 @@ package cases
 // reaches; `b` holds it in `Wrapper`, which only its own marked `Wrap`
 // reaches; `c` uses `Wrapper` in `Orders`.
 //
-// Resolving a dependency takes accepting every unverified protocol of its
+// Resolving a dependency takes accepting the waivers of every protocol of its
 // package and of the packages it depends on, as its own build saw them: `c`
-// accepts `Upload` as well as `Wrap`.
+// accepts `Upload`'s as well as `Wrap`'s.
 
 _a: {
 	config: [_allow]
@@ -16,7 +16,7 @@ _a: {
 		    data: string
 		}
 
-		@unverified = "the uploader streams whatever it's given"
+		@waives = "the uploader streams whatever it's given"
 		protocol Upload {
 		    function put(b: Blob);
 		}
@@ -33,7 +33,7 @@ _b: {
 		    blob: Blob
 		}
 
-		@unverified = "wrapping uploads"
+		@waives = "wrapping uploads"
 		protocol Wrap {
 		    function wrap(w: Wrapper);
 		}
@@ -54,7 +54,7 @@ _aReason: "legacy gateway, sized by the gateway"
 _aMarked: {
 	config: [_allow]
 	schemas: api: """
-		@unverified(bounded_size = "\(_aReason)")
+		@waives(bounded_size = "\(_aReason)")
 		type Blob = u8[]
 		"""
 }
@@ -66,7 +66,7 @@ _bMarked: {
 		use a::api::Blob
 
 		struct Upload {
-		    @unverified(bounded_size = "uploads pass through whatever a gives us")
+		    @waives(bounded_size = "uploads pass through whatever a gives us")
 		    data: Blob
 		}
 		"""
@@ -80,7 +80,7 @@ _cMarked: {
 		use b::api::Upload
 
 		struct Order {
-		    @unverified(bounded_size = "orders carry uploads as they are")
+		    @waives(bounded_size = "orders carry uploads as they are")
 		    blob: Upload
 		}
 
@@ -131,7 +131,7 @@ groups: chain: {
 				schemas: api: """
 					use b::api::Wrapper
 
-					@unverified = "orders carry the upload"
+					@waives = "orders carry the upload"
 					protocol Orders {
 					    function send(w: Wrapper);
 					}
@@ -149,7 +149,7 @@ groups: chain: {
 				given_up: ["bounded_size"]
 				acknowledged: bounded_size: {scope: "protocol", reason: "orders carry the upload"}
 			}
-			warnings: ["unverified::bounded-size"]
+			warnings: ["waiver::bounded-size"]
 		}
 	}
 	"acceptance-needs-every-link": {
@@ -162,7 +162,7 @@ groups: chain: {
 				schemas: api: """
 					use b::api::Wrapper
 
-					@unverified = "orders carry the upload"
+					@waives = "orders carry the upload"
 					protocol Orders {
 					    function send(w: Wrapper);
 					}
@@ -173,7 +173,7 @@ groups: chain: {
 		build: "c"
 		expect: {
 			builds: false
-			error_contains: ["protocol `Upload` is unverified, giving up bounded size"]
+			error_contains: ["protocol `Upload` waives bounded size"]
 		}
 	}
 	"middle-doesnt-accept-the-first": {
@@ -198,7 +198,7 @@ groups: chain: {
 		build: "c"
 		expect: {
 			builds: false
-			error_contains: ["protocol `Upload` is unverified, giving up bounded size"]
+			error_contains: ["protocol `Upload` waives bounded size"]
 		}
 	}
 
@@ -222,7 +222,7 @@ groups: chain: {
 					}
 				}]
 			}
-			warnings: ["unverified::bounded-size"]
+			warnings: ["waiver::bounded-size"]
 		}
 	}
 	"two-causes-one-unacknowledged": {
@@ -231,10 +231,10 @@ groups: chain: {
 			a: {
 				config: [_allow]
 				schemas: api: """
-					@unverified(bounded_size = "\(_aReason)")
+					@waives(bounded_size = "\(_aReason)")
 					type Blob = u8[]
 
-					@unverified(bounded_size = "free text from the old CRM")
+					@waives(bounded_size = "free text from the old CRM")
 					type Note = string
 					"""
 			}
@@ -245,12 +245,12 @@ groups: chain: {
 					use a::api::Note
 
 					struct Upload {
-					    @unverified(bounded_size = "uploads pass through whatever a gives us")
+					    @waives(bounded_size = "uploads pass through whatever a gives us")
 					    data: Blob
 					}
 
 					struct Memo {
-					    @unverified(bounded_size = "memos are a's notes")
+					    @waives(bounded_size = "memos are a's notes")
 					    text: Note
 					}
 					"""
@@ -263,7 +263,7 @@ groups: chain: {
 					use b::api::Upload
 
 					struct Order {
-					    @unverified(bounded_size = "orders carry uploads as they are")
+					    @waives(bounded_size = "orders carry uploads as they are")
 					    blob: Upload
 					    memo: Memo
 					}
@@ -335,7 +335,7 @@ groups: chain: {
 					use a::api::Blob
 
 					struct Upload {
-					    @unverified(bounded_size = "uploads pass through whatever a gives us")
+					    @waives(bounded_size = "uploads pass through whatever a gives us")
 					    data: Blob
 					}
 
@@ -361,7 +361,7 @@ groups: chain: {
 					origin_reason: _aReason
 				}]
 			}
-			warnings: ["unverified::bounded-size"]
+			warnings: ["waiver::bounded-size"]
 		}
 	}
 	"acknowledges-through-its-own-protocol": {
@@ -377,7 +377,7 @@ groups: chain: {
 					    data: Blob
 					}
 
-					@unverified = "b's uploader hands the blob on"
+					@waives = "b's uploader hands the blob on"
 					protocol Uploader {
 					    function put(u: Upload);
 					}
@@ -399,7 +399,7 @@ groups: chain: {
 					}
 				}]
 			}
-			warnings: ["unverified::bounded-size"]
+			warnings: ["waiver::bounded-size"]
 		}
 	}
 	"marked-struct-that-contains-itself": {
@@ -407,7 +407,7 @@ groups: chain: {
 		packages: app: {
 			config: [_allow]
 			schemas: api: """
-				@unverified(bounded_size = "trees")
+				@waives(bounded_size = "trees")
 				struct Node {
 				    children: Node[max 4]
 				    data: string
@@ -438,7 +438,7 @@ groups: chain: {
 					},
 				]
 			}
-			warnings: ["unverified::bounded-size"]
+			warnings: ["waiver::bounded-size"]
 		}
 	}
 }

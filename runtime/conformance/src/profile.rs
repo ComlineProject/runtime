@@ -46,7 +46,7 @@ pub enum ProfileKind {
     Envelope,
     /// A handshake: what it establishes between the two ends. A fact that
     /// establishes a guarantee, left out or stated `false`, isn't
-    /// established, and the schema has to give it up (`@unverified`). Its
+    /// established, and the schema has to give it up (`@waives`). Its
     /// other fact, `schema_comparison`, takes a value and may be left out.
     Handshake,
 }

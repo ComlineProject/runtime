@@ -34,7 +34,7 @@ What an entry may say, and the rules across entries, are in
   `default`, one of its values, which a profile that leaves it out is read
   as: `schema_comparison` is `whole_schema`, so a handshake that doesn't state
   it can't carry sets.
-- A guarantee's `scopes` say where an `@unverified` marker acknowledging it
+- A guarantee's `scopes` say where a `@waives` marker acknowledging it
   may sit: any of `package`, `protocol`, `function`, `argument`, `field` and
   `type`, outermost to innermost, each at most once. They follow from where
   its cause is: what the handshake, a policy or the wire gives up

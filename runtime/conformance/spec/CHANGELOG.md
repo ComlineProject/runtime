@@ -4,6 +4,36 @@ What each version of the Comline specification ([`VERSION`](VERSION))
 changes, newest first. While Comline is in its early days (0.x), a minor
 version may change anything; see [the spec](README.md#the-spec).
 
+## 0.31
+
+`@unverified` is `@waives` (core#370, the
+[One marker proposal](https://comlineproject.github.io/docs/proposals/guarantee-marker/waives-one-marker/)),
+a full rename with no aliases kept for the old names:
+
+- in a schema, `@unverified` is `@waives`, in the same forms; in `config.idp`,
+  `unverified` is `waives`, `accept_unverified` is `accept_waivers`, and
+  `annotations.unverified` is `annotations.waives`;
+- the codes `unverified::*` are `waiver::*`, with the same endings;
+- the text a case matches for a protocol that isn't accepted, "protocol `P` is
+  unverified, giving up schema agreement", is "protocol `P` waives schema
+  agreement".
+
+The compiler cases and their format (a dependency's `accept_waivers`) use the new
+names. Every case keeps its id, and what it expects is the same but for those names.
+
+No vector and no catalog entry changes, and a runtime has nothing to do. A
+connection made without a handshake is still *unverified*, so a runtime's
+`new_unverified` and `serve_unverified` keep their names.
+
+## 0.30
+
+A generator feature, `connection-sets`: a package puts its protocols in named sets
+with `@connection = <set>`, and each set gets a connection of its own in the
+generated code, on the wire `connections` in `config.idp` gives it, else the
+package's (core#300). A generator states whether it supports them, so a package with
+sets is refused by one that doesn't, and never generated with one connection for all
+of its protocols. Nothing on the wire changes.
+
 ## 0.29
 
 A `comline.handshake@2` Hello says what each wire number stands for (core#440).

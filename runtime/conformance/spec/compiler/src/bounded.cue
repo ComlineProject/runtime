@@ -1,7 +1,7 @@
 package cases
 
 // Bounded size: every string, list and nesting a protocol reaches has a
-// maximum, or the protocol gives up `bounded_size` with `@unverified`.
+// maximum, or the protocol gives up `bounded_size` with `@waives`.
 
 _streams: "the uploader streams whatever it's given"
 
@@ -12,7 +12,7 @@ _models: """
 	    data: string
 	}
 
-	@unverified = "\(_streams)"
+	@waives = "\(_streams)"
 	protocol Upload {
 	    function put(b: Blob);
 	}
@@ -58,7 +58,7 @@ groups: bounded: {
 		packages: app: {
 			config: [_allow]
 			schemas: api: """
-				@unverified = "\(_streams)"
+				@waives = "\(_streams)"
 				protocol P {
 				    function put(s: string);
 				}
@@ -71,7 +71,7 @@ groups: bounded: {
 				given_up: ["bounded_size"]
 				acknowledged: bounded_size: {scope: "protocol", reason: _streams}
 			}
-			warnings: ["unverified::bounded-size"]
+			warnings: ["waiver::bounded-size"]
 		}
 	}
 	"keyed-for-something-else": {
@@ -79,14 +79,14 @@ groups: bounded: {
 		packages: app: {
 			config: [_allow]
 			schemas: api: """
-				@unverified = { version_honesty = "not this" }
+				@waives = { version_honesty = "not this" }
 				protocol P {
 				    function put(s: string);
 				}
 				"""
 		}
 		build: "app"
-		expect: {builds: false, errors: ["unverified::missing-guarantee"]}
+		expect: {builds: false, errors: ["waiver::missing-guarantee"]}
 	}
 	"recursion-unmarked": {
 		about: "a type that contains itself without @max_depth is an error"
@@ -111,7 +111,7 @@ groups: bounded: {
 				    kids: Node[max 4]
 				}
 
-				@unverified = "trees are small in practice"
+				@waives = "trees are small in practice"
 				protocol P {
 				    function f(n: Node);
 				}
@@ -124,7 +124,7 @@ groups: bounded: {
 				given_up: ["bounded_size"]
 				acknowledged: bounded_size: {scope: "protocol", reason: "trees are small in practice"}
 			}
-			warnings: ["unverified::bounded-size"]
+			warnings: ["waiver::bounded-size"]
 		}
 	}
 	"recursion-max-depth": {
@@ -173,7 +173,7 @@ groups: bounded: {
 				api: """
 					use package::models::Blob
 
-					@unverified = "orders carry the upload"
+					@waives = "orders carry the upload"
 					protocol Orders {
 					    function send(b: Blob);
 					}
@@ -193,7 +193,7 @@ groups: bounded: {
 					acknowledged: bounded_size: {scope: "protocol", reason: "orders carry the upload"}
 				}
 			}
-			warnings: ["unverified::bounded-size"]
+			warnings: ["waiver::bounded-size"]
 		}
 	}
 	"other-schema-bounded": {
@@ -244,7 +244,7 @@ groups: bounded: {
 		expect: {builds: false, errors: ["bounds::unbounded"]}
 	}
 	"unreached-allowed-still-unmarked": {
-		about: "allowing @unverified in the package doesn't cover a type no protocol reaches: nothing marked it"
+		about: "allowing @waives in the package doesn't cover a type no protocol reaches: nothing marked it"
 		packages: app: {
 			config: [_allow]
 			schemas: models: """

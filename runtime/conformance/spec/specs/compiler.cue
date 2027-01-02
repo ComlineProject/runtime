@@ -43,10 +43,10 @@ import "github.com/comlineproject/specification/catalog"
 	// a check can hold them to `config`, without reading `config.idp`.
 	dependencies!: [...close({
 		name!: #CompilerPackageName
-		// What `config` accepts of the dependency's unverified protocols: a
+		// The waivers `config` accepts of the dependency's protocols: a
 		// protocol's name and the guarantees it gives up, which have to be
 		// exactly its set.
-		accept_unverified?: [string]: [...#CompilerGuarantee]
+		accept_waivers?: [string]: [...#CompilerGuarantee]
 	})]
 })
 
@@ -149,19 +149,20 @@ import "github.com/comlineproject/specification/catalog"
 #CompilerDiagnostic: #CompilerError | #CompilerWarning
 
 #CompilerError: or([
-	close({code!: "unverified::missing-marker", severity!: "error"}),
-	close({code!: "unverified::missing-reason", severity!: "error"}),
-	close({code!: "unverified::unknown-guarantee", severity!: "error"}),
-	close({code!: "unverified::duplicate-guarantee", severity!: "error"}),
-	close({code!: "unverified::missing-guarantee", severity!: "error"}),
-	close({code!: "unverified::wrong-scope", severity!: "error"}),
+	close({code!: "waiver::missing-marker", severity!: "error"}),
+	close({code!: "waiver::missing-reason", severity!: "error"}),
+	close({code!: "waiver::unknown-guarantee", severity!: "error"}),
+	close({code!: "waiver::duplicate-guarantee", severity!: "error"}),
+	close({code!: "waiver::missing-guarantee", severity!: "error"}),
+	close({code!: "waiver::wrong-scope", severity!: "error"}),
 	// A part of a chain the build can't see counts as given up, and a build
 	// refuses it (fail closed). A full build sees every part, so no case
 	// shows it: that needs a partial view.
-	close({code!: "unverified::unseen", severity!: "error"}),
+	close({code!: "waiver::unseen", severity!: "error"}),
 	close({code!: "bounds::unbounded", severity!: "error"}),
 	close({code!: "bounds::unbounded-depth", severity!: "error"}),
 	close({code!: "settings::forbidden", severity!: "error"}),
+	close({code!: "config::reserved-dependency-name", severity!: "error"}),
 	close({code!: "import::bare-own-schema-path", severity!: "error"}),
 	close({code!: "import::unresolved", severity!: "error"}),
 	close({code!: "reference::not-in-scope", severity!: "error"}),
@@ -182,11 +183,11 @@ import "github.com/comlineproject/specification/catalog"
 ])
 
 #CompilerWarning: or([
-	close({code!: "unverified::not-given-up", severity!: "warning"}),
-	close({code!: "unverified::nothing-given-up", severity!: "warning"}),
-	close({code!: "unverified::schema-agreement", severity!: "warning"}),
-	close({code!: "unverified::wire-agreement", severity!: "warning"}),
-	close({code!: "unverified::wire-conformance", severity!: "warning"}),
-	close({code!: "unverified::bounded-size", severity!: "warning"}),
-	close({code!: "unverified::version-honesty", severity!: "warning"}),
+	close({code!: "waiver::not-given-up", severity!: "warning"}),
+	close({code!: "waiver::nothing-given-up", severity!: "warning"}),
+	close({code!: "waiver::schema-agreement", severity!: "warning"}),
+	close({code!: "waiver::wire-agreement", severity!: "warning"}),
+	close({code!: "waiver::wire-conformance", severity!: "warning"}),
+	close({code!: "waiver::bounded-size", severity!: "warning"}),
+	close({code!: "waiver::version-honesty", severity!: "warning"}),
 ])
