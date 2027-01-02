@@ -9,9 +9,9 @@ features.
 | Feature | Adds |
 |---|---|
 | `alloc` | owned generated types, the frame transport, `Client`, `Server`, `Connection` |
-| `std` (default) | the MessagePack and JSON formats, the in-memory and TCP transports |
+| `std` (default) | the MessagePack and JSON formats, the in-memory and TCP transports, and framing over any other byte stream |
 | `async` | `AsyncConnection`: the async driver for connections, on any executor (only the `futures` crates) |
-| `tokio` | tokio's TCP as an async transport, and its clock for call timeouts |
+| `tokio` | tokio's TCP and other byte streams as async transports, and its clock for call timeouts |
 
 **Targets without atomic read-modify-write** (Cortex-M0, RISC-V without the A
 extension): `alloc` needs the application to say how to do one, by depending

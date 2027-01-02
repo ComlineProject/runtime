@@ -3,17 +3,20 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
+use ::tokio::io::{AsyncRead, AsyncWrite};
 use ::tokio::net::{TcpStream, ToSocketAddrs};
 use bytes::Bytes;
 use futures_util::{Sink, Stream};
-use tokio_util::codec::{Framed, LengthDelimitedCodec, LengthDelimitedCodecError};
+use tokio_util::codec::{Framed as Codec, LengthDelimitedCodec, LengthDelimitedCodecError};
 
 use crate::connection::Timer;
 use crate::contract::stream::{DEFAULT_MAX_FRAME, PREFIX_CEILING, PREFIX_LEN};
 use crate::contract::{RuntimeError, TransportOp};
 
-/// An [`AsyncTransport`](crate::transport::AsyncTransport) over a tokio TCP stream,
-/// framed as the blocking [`Tcp`](crate::transport::Tcp) is (`[len: u32
+/// An [`AsyncTransport`](crate::transport::AsyncTransport) over any of tokio's
+/// byte streams: [`Tcp`] is this over a `TcpStream`, and [`over`](Self::over) takes
+/// any other, such as a `UnixStream`. It's framed as the blocking
+/// [`Framed`](crate::transport::Framed) is (`[len: u32
 /// LE][frame]`, [`contract::stream`](crate::contract::stream)), so the two
 /// talk to each other.
 ///
@@ -25,33 +28,29 @@ use crate::contract::{RuntimeError, TransportOp};
 ///   [`RuntimeError::FrameTooLarge`], before its body is read or
 ///   allocated. The stream is out of step past it, so every later
 ///   operation returns [`RuntimeError::Transport`] with
-///   [`TransportCause::Shut`](crate::contract::TransportCause::Shut); the socket closes
-///   when the `Tcp` is dropped.
-///
-/// It sets `TCP_NODELAY` on the stream, as the blocking `Tcp` does;
-/// `stream().set_nodelay(false)` turns it back off.
-pub struct Tcp {
-    framed: Framed<TcpStream, LengthDelimitedCodec>,
+///   [`TransportCause::Shut`](crate::contract::TransportCause::Shut); the stream closes
+///   when this is dropped.
+pub struct Framed<S> {
+    framed: Codec<S, LengthDelimitedCodec>,
     max_frame: usize,
     closed: bool,
 }
 
-impl Tcp {
+/// An [`AsyncTransport`](crate::transport::AsyncTransport) over TCP: [`Framed`]
+/// over a tokio `TcpStream`.
+///
+/// It sets `TCP_NODELAY` on the stream, as the blocking
+/// [`Tcp`](crate::transport::Tcp) does; `stream().set_nodelay(false)` turns it
+/// back off.
+pub type Tcp = Framed<TcpStream>;
+
+impl Framed<TcpStream> {
     /// Wrap an established stream (e.g. from `TcpListener::accept`), and
     /// set `TCP_NODELAY` on it.
     pub fn new(stream: TcpStream) -> Self {
         // Best-effort: a socket refusing it still works, only slower.
         let _ = stream.set_nodelay(true);
-        let codec = LengthDelimitedCodec::builder()
-            .length_field_length(PREFIX_LEN)
-            .little_endian()
-            .max_frame_length(DEFAULT_MAX_FRAME)
-            .new_codec();
-        Self {
-            framed: Framed::new(stream, codec),
-            max_frame: DEFAULT_MAX_FRAME,
-            closed: false,
-        }
+        Self::over(stream)
     }
 
     /// Connect to `addr`.
@@ -60,6 +59,22 @@ impl Tcp {
             .await
             .map(Self::new)
             .map_err(|e| RuntimeError::io(TransportOp::Connect, &e))
+    }
+}
+
+impl<S: AsyncRead + AsyncWrite + Unpin> Framed<S> {
+    /// Carry frames over `stream`. For TCP, [`Tcp::new`] sets `TCP_NODELAY` too.
+    pub fn over(stream: S) -> Self {
+        let codec = LengthDelimitedCodec::builder()
+            .length_field_length(PREFIX_LEN)
+            .little_endian()
+            .max_frame_length(DEFAULT_MAX_FRAME)
+            .new_codec();
+        Self {
+            framed: Codec::new(stream, codec),
+            max_frame: DEFAULT_MAX_FRAME,
+            closed: false,
+        }
     }
 
     /// Hold frames to `max_frame` bytes instead of [`DEFAULT_MAX_FRAME`],
@@ -86,7 +101,7 @@ impl Tcp {
     }
 
     /// The wrapped stream.
-    pub fn stream(&self) -> &TcpStream {
+    pub fn stream(&self) -> &S {
         self.framed.get_ref()
     }
 
@@ -107,7 +122,7 @@ fn error_of(op: TransportOp, error: &io::Error) -> RuntimeError {
     }
 }
 
-impl Stream for Tcp {
+impl<S: AsyncRead + AsyncWrite + Unpin> Stream for Framed<S> {
     type Item = Result<Vec<u8>, RuntimeError>;
 
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
@@ -126,7 +141,7 @@ impl Stream for Tcp {
     }
 }
 
-impl Sink<Vec<u8>> for Tcp {
+impl<S: AsyncRead + AsyncWrite + Unpin> Sink<Vec<u8>> for Framed<S> {
     type Error = RuntimeError;
 
     fn poll_ready(

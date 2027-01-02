@@ -3,8 +3,9 @@
 //! the sync [`Dispatch`](crate::contract::Dispatch) and [`Server`](crate::serve::Server).
 //!
 //! A datagram medium (`InMemory`, and later UDP) carries one frame per message
-//! natively. A byte stream ([`Tcp`]) has no message boundaries, so it adds a
-//! `u32` length prefix per frame.
+//! natively. A byte stream has no message boundaries, so [`Framed`] adds a
+//! `u32` length prefix per frame: over TCP ([`Tcp`]), or any other
+//! [`ByteStream`], such as a Unix socket.
 //!
 //! **Each frame at most once.** A connection takes every request it
 //! receives as a new call, and doesn't check its request id against those
@@ -26,7 +27,7 @@
 //!
 //! **Handshake deadline.** A transport also says how long a connection's
 //! handshake may take on it ([`Transport::handshake_timeout`]): by default
-//! no limit, and on [`Tcp`]
+//! no limit, and on [`Framed`]
 //! [`DEFAULT_HANDSHAKE_TIMEOUT`](crate::handshake::DEFAULT_HANDSHAKE_TIMEOUT)
 //! (`with_handshake_timeout` sets another, or none). The whole handshake
 //! shares it, however many frames it waits for; a peer that answers too
@@ -126,16 +127,24 @@ pub trait Transport {
 #[cfg(feature = "async")]
 mod asynchronous;
 #[cfg(feature = "std")]
+mod byte_stream;
+#[cfg(feature = "std")]
+mod framed;
+#[cfg(feature = "std")]
 mod in_memory;
 #[cfg(feature = "std")]
 mod tcp;
 mod time_limit;
-/// Tokio's TCP as an [`AsyncTransport`], and its clock as a [`Timer`](crate::connection::Timer).
+/// Tokio's byte streams, TCP among them, as an [`AsyncTransport`], and its clock as a [`Timer`](crate::connection::Timer).
 #[cfg(feature = "tokio")]
 pub mod tokio;
 
 #[cfg(feature = "async")]
 pub use asynchronous::{async_duplex, AsyncInMemory, AsyncTransport};
+#[cfg(feature = "std")]
+pub use byte_stream::{ByteStream, NoTimeouts};
+#[cfg(feature = "std")]
+pub use framed::Framed;
 #[cfg(feature = "std")]
 pub use in_memory::{duplex, InMemory};
 #[cfg(feature = "std")]
