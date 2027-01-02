@@ -28,7 +28,7 @@ flowchart TB
         format["WireFormat<br/>comline.packed@1, json@1, msgpack@1"]
     end
 
-    transport["Transport / AsyncTransport<br/>in-memory, TCP, tokio TCP"]
+    transport["Transport / AsyncTransport<br/>in-memory, TCP, any byte stream"]
 
     gen --> drivers
     conn --> state
@@ -47,7 +47,9 @@ flowchart TB
   they are a request or a reply, so either end can call: `comline.call@2`,
   `comline.call@3`, and `jsonrpc@1` (which names only its method).
 - **`Transport`** moves whole frames: `transport::{InMemory, Tcp}`, and with
-  `async`, `AsyncTransport` (`AsyncInMemory`, `transport::tokio::Tcp`).
+  `async`, `AsyncTransport` (`AsyncInMemory`, `transport::tokio::Tcp`). Each `Tcp`
+  is a `Framed` over a `TcpStream`, which takes any other byte stream too, such as
+  a Unix socket.
 - **`Handshake`** runs once when a connection opens: `comline.handshake@1` (the same
   IR on both ends), `comline.handshake@2` (compatibility by lines and shape hashes,
   `handshake::v2`), or `none`.
