@@ -17,7 +17,7 @@ pub struct comline_span {
 pub const COMLINE_HANDSHAKE_V1: u8 = 0;
 /// `comline_config.handshake`: `none`. Nothing is sent or checked, and the
 /// connection is open from the start. Gives up schema and wire
-/// agreement (`@unverified` in the schema).
+/// agreement (`@waives` in the schema).
 pub const COMLINE_HANDSHAKE_NONE: u8 = 1;
 /// `comline_config.handshake`: `comline.handshake@2`, which checks compatibility by each
 /// protocol's line. It needs its facts and parameters, so only

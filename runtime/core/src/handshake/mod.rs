@@ -16,7 +16,7 @@
 //! connections need, or both.
 //!
 //! A handshake that doesn't establish schema and wire agreement gives those
-//! guarantees up, which the schema has to say (`@unverified`).
+//! guarantees up, which the schema has to say (`@waives`).
 //!
 //! **Deadline.** A blocking handshake runs within its transport's
 //! [`handshake_timeout`](crate::transport::Transport::handshake_timeout)
