@@ -1,4 +1,4 @@
-use std::io::{self, ErrorKind, IoSlice, Read, Write};
+use std::io::{self, ErrorKind, IoSlice, Write};
 use std::time::Instant;
 
 use super::{ByteStream, Duration, Transport, Vec};
@@ -195,7 +195,7 @@ impl<S: ByteStream> Transport for Framed<S> {
     fn recv(&mut self, buf: &mut Vec<u8>) -> Result<(), RuntimeError> {
         self.open(TransportOp::Recv)?;
 
-        if self.recv_within(buf)? {
+        if self.recv_within(buf, RecvDeadline::None)? {
             Ok(())
         } else {
             // Only a read timeout set on the stream itself gets here.
@@ -206,21 +206,17 @@ impl<S: ByteStream> Transport for Framed<S> {
         }
     }
 
-    /// Sets a read timeout for the length-prefix and body reads, then
-    /// clears it. A timeout part-way through a frame keeps what was read,
-    /// for the next receive to resume.
+    /// Sets a read timeout before each read to what's left of `timeout`,
+    /// then clears it. A timeout part-way through a frame keeps what was
+    /// read, for the next receive to resume.
     ///
     /// A zero `timeout` is the shortest the stream has, since a socket refuses
     /// zero: it takes what has arrived.
     fn recv_timeout(&mut self, buf: &mut Vec<u8>, timeout: Duration) -> Result<bool, RuntimeError> {
         self.open(TransportOp::Recv)?;
-        let timeout = timeout.max(Duration::from_nanos(1));
-        self.stream.set_read_timeout(Some(timeout)).map_err(|e| {
-            self.os_error = e.raw_os_error();
-            RuntimeError::io(TransportOp::Recv, &e)
-        })?;
+        let until = Instant::now().checked_add(timeout);
 
-        let outcome = self.recv_within(buf);
+        let outcome = self.recv_within(buf, RecvDeadline::Until(until));
         let _ = self.stream.set_read_timeout(None);
 
         outcome
@@ -318,14 +314,22 @@ impl<S: ByteStream> Framed<S> {
     }
 
     /// Read the rest of the frame being received into `buf`: `Ok(false)`
-    /// if the stream's read timeout passed first. `read_exact` won't do,
-    /// as it doesn't say how much it read before the timeout.
-    fn recv_within(&mut self, buf: &mut Vec<u8>) -> Result<bool, RuntimeError> {
+    /// if the read deadline passed first. `read_exact` won't do, as it
+    /// doesn't say how much it read before the timeout.
+    fn recv_within(
+        &mut self,
+        buf: &mut Vec<u8>,
+        deadline: RecvDeadline,
+    ) -> Result<bool, RuntimeError> {
+        let mut first_read = true;
+
         if self.got < PREFIX_LEN {
             while self.got < PREFIX_LEN {
-                match read(
+                match read_with_deadline(
                     &mut self.stream,
                     &mut self.len[self.got..],
+                    deadline,
+                    &mut first_read,
                     &mut self.os_error,
                 )? {
                     Some(n) => self.got += n,
@@ -341,9 +345,11 @@ impl<S: ByteStream> Framed<S> {
         }
 
         while self.got - PREFIX_LEN < buf.len() {
-            match read(
+            match read_with_deadline(
                 &mut self.stream,
                 &mut buf[self.got - PREFIX_LEN..],
+                deadline,
+                &mut first_read,
                 &mut self.os_error,
             )? {
                 Some(n) => self.got += n,
@@ -358,6 +364,14 @@ impl<S: ByteStream> Framed<S> {
 
         Ok(true)
     }
+}
+
+#[derive(Clone, Copy)]
+enum RecvDeadline {
+    /// Blocking `recv`: leave whatever read timeout the stream already has.
+    None,
+    /// `recv_timeout`: `None` when the timeout overflowed `Instant` (wait forever).
+    Until(Option<Instant>),
 }
 
 /// `frame` behind its length, to write in one go: as two writes, the second
@@ -383,15 +397,43 @@ fn parts<'a>(
     [IoSlice::new(joined), IoSlice::new(rest)]
 }
 
-/// One read into `into`: how many bytes, or `None` when the read timeout
-/// passed. The stream ending is [`RuntimeError::closed`]; a failure keeps
-/// its raw OS error in `os_error`.
-fn read(
-    stream: &mut impl Read,
+/// One read into `into`, updating the stream's read timeout to what's left
+/// of `deadline` before each read so a slow trickle cannot extend it.
+/// Returns `Ok(None)` when the deadline elapses; the stream ending is
+/// [`RuntimeError::closed`]; a failure keeps its raw OS error in `os_error`.
+fn read_with_deadline(
+    stream: &mut impl ByteStream,
     into: &mut [u8],
+    deadline: RecvDeadline,
+    first_read: &mut bool,
     os_error: &mut Option<i32>,
 ) -> Result<Option<usize>, RuntimeError> {
     loop {
+        match deadline {
+            RecvDeadline::None => {}
+            RecvDeadline::Until(None) => {
+                if *first_read {
+                    stream.set_read_timeout(None).map_err(|e| {
+                        *os_error = e.raw_os_error();
+                        RuntimeError::io(TransportOp::Recv, &e)
+                    })?;
+                    *first_read = false;
+                }
+            }
+            RecvDeadline::Until(Some(until)) => {
+                let left = until.saturating_duration_since(Instant::now());
+                if !*first_read && left.is_zero() {
+                    return Ok(None);
+                }
+                let next = left.max(Duration::from_nanos(1));
+                stream.set_read_timeout(Some(next)).map_err(|e| {
+                    *os_error = e.raw_os_error();
+                    RuntimeError::io(TransportOp::Recv, &e)
+                })?;
+                *first_read = false;
+            }
+        }
+
         match stream.read(into) {
             Ok(0) => return Err(RuntimeError::closed(TransportOp::Recv)),
             Ok(n) => return Ok(Some(n)),
