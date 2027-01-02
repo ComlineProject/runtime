@@ -1,5 +1,5 @@
 {
-  "commit": "e0e4b3bae7fd63d72268498446efcb45ccf1fc03",
+  "commit": "164162c2a086a07203b4136764e144e86c470653",
   "format": 1,
   "subjects": [
     {
@@ -860,6 +860,7 @@
           "state": "supported"
         }
       },
+      "commit": "e0e4b3bae7fd63d72268498446efcb45ccf1fc03",
       "name": "rust"
     },
     {
@@ -1720,6 +1721,7 @@
           "state": "supported"
         }
       },
+      "commit": "e0e4b3bae7fd63d72268498446efcb45ccf1fc03",
       "name": "rust"
     },
     {
@@ -2268,6 +2270,7 @@
           "state": "supported"
         }
       },
+      "commit": "e0e4b3bae7fd63d72268498446efcb45ccf1fc03",
       "name": "rust"
     },
     {
@@ -2816,6 +2819,7 @@
           "state": "supported"
         }
       },
+      "commit": "e0e4b3bae7fd63d72268498446efcb45ccf1fc03",
       "name": "rust"
     },
     {
@@ -3676,6 +3680,7 @@
           "state": "supported"
         }
       },
+      "commit": "e0e4b3bae7fd63d72268498446efcb45ccf1fc03",
       "name": "rust"
     },
     {
@@ -4536,6 +4541,7 @@
           "state": "supported"
         }
       },
+      "commit": "e0e4b3bae7fd63d72268498446efcb45ccf1fc03",
       "name": "rust"
     },
     {
@@ -5396,6 +5402,7 @@
           "state": "supported"
         }
       },
+      "commit": "e0e4b3bae7fd63d72268498446efcb45ccf1fc03",
       "name": "rust"
     },
     {
@@ -5944,6 +5951,7 @@
           "state": "supported"
         }
       },
+      "commit": "e0e4b3bae7fd63d72268498446efcb45ccf1fc03",
       "name": "rust"
     },
     {
@@ -6804,6 +6812,7 @@
           "state": "supported"
         }
       },
+      "commit": "e0e4b3bae7fd63d72268498446efcb45ccf1fc03",
       "name": "rust"
     },
     {
@@ -7352,6 +7361,7 @@
           "state": "supported"
         }
       },
+      "commit": "e0e4b3bae7fd63d72268498446efcb45ccf1fc03",
       "name": "rust"
     },
     {
@@ -7900,6 +7910,7 @@
           "state": "supported"
         }
       },
+      "commit": "e0e4b3bae7fd63d72268498446efcb45ccf1fc03",
       "name": "rust"
     },
     {
@@ -8760,6 +8771,7 @@
           "state": "supported"
         }
       },
+      "commit": "e0e4b3bae7fd63d72268498446efcb45ccf1fc03",
       "name": "rust"
     },
     {
@@ -9693,6 +9705,7 @@
           "state": "supported"
         }
       },
+      "commit": "e0e4b3bae7fd63d72268498446efcb45ccf1fc03",
       "name": "rust"
     },
     {
