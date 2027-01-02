@@ -1,6 +1,6 @@
 {
-  "commit": "164162c2a086a07203b4136764e144e86c470653",
-  "date": "2027-01-02T17:00:35Z",
+  "commit": "49b558f1e3c236a5f036adc86d6ebd8b6c75b5db",
+  "date": "2027-01-02T17:28:40Z",
   "proptest": {
     "cases": 100000,
     "properties": {
@@ -25,7 +25,7 @@
       "the_abi_agrees_with_the_core": "pass"
     }
   },
-  "run": "https://github.com/ComlineProject/runtime/actions/runs/53326265170",
+  "run": "https://github.com/ComlineProject/runtime/actions/runs/53329397273",
   "runtime": "rust",
   "sources": {
     "decode_no_panic": {
@@ -191,58 +191,58 @@
   },
   "targets": {
     "decode_no_panic": {
-      "corpus": 8063,
-      "executions": 23352084,
+      "corpus": 8089,
+      "executions": 28988381,
       "findings": 0,
-      "seconds": 607
+      "seconds": 605
     },
     "envelope_decode": {
-      "corpus": 5404,
-      "executions": 19927131,
+      "corpus": 5443,
+      "executions": 36461196,
       "findings": 0,
-      "seconds": 604
+      "seconds": 603
     },
     "ffi_feed": {
-      "corpus": 6254,
-      "executions": 7288648,
+      "corpus": 6301,
+      "executions": 7531001,
       "findings": 0,
       "seconds": 604
     },
     "ffi_handshake2": {
-      "corpus": 1367,
-      "executions": 13679307,
+      "corpus": 1368,
+      "executions": 15135113,
       "findings": 0,
-      "seconds": 616
+      "seconds": 615
     },
     "ffi_vs_core": {
-      "corpus": 5208,
-      "executions": 4888656,
+      "corpus": 5252,
+      "executions": 6566117,
       "findings": 0,
-      "seconds": 605
+      "seconds": 603
     },
     "packed_canonical": {
-      "corpus": 1910,
-      "executions": 11843743,
+      "corpus": 1930,
+      "executions": 15168330,
       "findings": 0,
-      "seconds": 605
+      "seconds": 604
     },
     "seed_vs_derive": {
-      "corpus": 9462,
-      "executions": 31973836,
+      "corpus": 9464,
+      "executions": 28231548,
       "findings": 0,
-      "seconds": 609
+      "seconds": 610
     },
     "sizes_vs_core": {
-      "corpus": 1573,
-      "executions": 88688,
-      "findings": 0,
-      "seconds": 616
+      "corpus": 1580,
+      "executions": 46887,
+      "findings": 2,
+      "seconds": 614
     },
     "stream_split": {
-      "corpus": 66,
-      "executions": 325005718,
+      "corpus": 67,
+      "executions": 152819203,
       "findings": 0,
-      "seconds": 600
+      "seconds": 603
     }
   },
   "toolchain": "rustc 1.102.0-nightly (ac8310ba6 2026-11-09)"
