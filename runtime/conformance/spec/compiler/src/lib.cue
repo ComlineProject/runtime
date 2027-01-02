@@ -14,7 +14,7 @@ import (
 //   - `packages` is a struct by package name. A package's `config.idp` is
 //     `congregation <name>` and `specification_version = 1`, then each line of
 //     `config`, then the `dependencies` it declares by path (`../<name>`),
-//     each with the unverified protocols it accepts. A schema is written
+//     each with the waivers it accepts. A schema is written
 //     under its namespace, `api` for `src/api.ids`. Every file ends in a
 //     newline.
 //   - `expect.protocols` is a struct by protocol name, and `acknowledged` one
@@ -22,8 +22,8 @@ import (
 //     which `packages` is a struct by package name. `errors` and `warnings`
 //     are codes, and become the `diagnostics`.
 
-// The package setting that lets a protocol say `@unverified`.
-_allow: "settings = { annotations = { unverified = { allowed = true } } }"
+// The package setting that lets a protocol say `@waives`.
+_allow: "settings = { annotations = { waives = { allowed = true } } }"
 
 #Case: {
 	about!: string
@@ -55,7 +55,7 @@ _allow: "settings = { annotations = { unverified = { allowed = true } } }"
 groups: [string]: [string]: #Case
 
 // A package's `dependencies` block, which declares each by path and lists
-// the unverified protocols it accepts.
+// the waivers it accepts.
 _dependencies: {
 	deps: [string]: {accept?: [string]: [...string]}
 	text: strings.Join([for d, v in deps {
@@ -64,7 +64,7 @@ _dependencies: {
 	_accept: {
 		for d, v in deps {
 			(d): strings.Join([if v.accept != _|_ {
-				"        accept_unverified = { " + strings.Join([for proto, ids in v.accept {
+				"        accept_waivers = { " + strings.Join([for proto, ids in v.accept {
 					"\(proto) = [" + strings.Join([for id in ids {"\"\(id)\""}], ", ") + "]"
 				}], " ") + " }\n"
 			}], "")
@@ -87,7 +87,7 @@ out: {
 				schemas: [for path, text in p.schemas {"path": "src/\(path).ids", "text": text + "\n"}]
 				dependencies: [for dep, v in p.dependencies {
 					name: dep
-					if v.accept != _|_ {accept_unverified: v.accept}
+					if v.accept != _|_ {accept_waivers: v.accept}
 				}]
 			}]
 			build: c.build

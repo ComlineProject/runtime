@@ -183,7 +183,7 @@ groups: imports: {
 			}
 		}
 		build: "app"
-		expect: {builds: false, error_contains: ["reserved"]}
+		expect: {builds: false, errors: ["config::reserved-dependency-name"]}
 	}
 	"dependency-named-package": {
 		about: "package can't be a dependency's name"
@@ -195,7 +195,7 @@ groups: imports: {
 			}
 		}
 		build: "app"
-		expect: {builds: false, error_contains: ["reserved"]}
+		expect: {builds: false, errors: ["config::reserved-dependency-name"]}
 	}
 	"dependency-named-parent": {
 		about: "parent can't be a dependency's name"
@@ -207,7 +207,7 @@ groups: imports: {
 			}
 		}
 		build: "app"
-		expect: {builds: false, error_contains: ["reserved"]}
+		expect: {builds: false, errors: ["config::reserved-dependency-name"]}
 	}
 	"dependency-named-self": {
 		about: "self can't be a dependency's name"
@@ -219,6 +219,6 @@ groups: imports: {
 			}
 		}
 		build: "app"
-		expect: {builds: false, error_contains: ["reserved"]}
+		expect: {builds: false, errors: ["config::reserved-dependency-name"]}
 	}
 }

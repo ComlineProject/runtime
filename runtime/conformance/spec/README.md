@@ -384,7 +384,7 @@ A handshake states what it establishes between the two ends, as booleans:
 `schema_agreement` (both were built from the same schema) and
 `wire_agreement` (both speak the same format and envelope). One it
 doesn't state as `true` isn't established, and core makes a protocol using
-the handshake give it up (`@unverified`). `comline.handshake@1` states both, proven by
+the handshake give it up (`@waives`). `comline.handshake@1` states both, proven by
 the `handshake-1/check-*` cases: it accepts an agreeing peer and refuses one
 whose fingerprint, format or envelope differs. `comline.handshake@2` states both too,
 proven by `handshake-2/offer-*` negotiations: a peer accepted, and

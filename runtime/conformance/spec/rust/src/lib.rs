@@ -52,7 +52,7 @@ pub enum Origin {
     Type,
 }
 
-/// Where an `@unverified` marker may sit, outermost to innermost.
+/// Where a `@waives` marker may sit, outermost to innermost.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Scope {
     /// The whole package.
@@ -94,14 +94,14 @@ pub enum Status {
 }
 
 /// A guarantee Comline gives between peers, which a protocol can give up
-/// with `@unverified`.
+/// with `@waives`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Guarantee {
     pub id: &'static str,
     pub title: &'static str,
     pub description: &'static str,
     pub comes_from: Origin,
-    /// Where an `@unverified` marker acknowledging it may sit, outermost to
+    /// Where a `@waives` marker acknowledging it may sit, outermost to
     /// innermost.
     pub scopes: &'static [Scope],
     pub status: Status,
@@ -111,7 +111,7 @@ pub struct Guarantee {
 }
 
 impl Guarantee {
-    /// Whether an `@unverified` marker acknowledging this guarantee may sit
+    /// Whether a `@waives` marker acknowledging this guarantee may sit
     /// at `scope`.
     pub fn allows_scope(&self, scope: Scope) -> bool {
         self.scopes.contains(&scope)

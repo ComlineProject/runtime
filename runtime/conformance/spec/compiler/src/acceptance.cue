@@ -1,6 +1,6 @@
 package cases
 
-// Dependency acceptance: every unverified protocol of a dependency has to be
+// Dependency acceptance: what each protocol of a dependency waives has to be
 // accepted by the consumer, under the dependency in its `config.idp`, for
 // exactly the guarantees it gives up. It is an error without a code, so these
 // cases say what the message contains.
@@ -10,7 +10,7 @@ _billing: {
 	config: [_allow]
 	schemas: api: """
 		@handshake = "none"
-		@unverified = "the 2009 gateway"
+		@waives = "the 2009 gateway"
 		protocol Billing {
 		    function charge();
 		}
@@ -25,7 +25,7 @@ _consumerSchema: """
 
 groups: acceptance: {
 	"not-accepted": {
-		about: "an unverified protocol of a dependency has to be accepted"
+		about: "a dependency's protocol that waives a guarantee has to be accepted"
 		packages: {
 			billing: _billing
 			app: {schemas: api: _consumerSchema, dependencies: billing: {}}
@@ -34,7 +34,7 @@ groups: acceptance: {
 		expect: {
 			builds: false
 			error_contains: [
-				"protocol `Billing` is unverified, giving up schema agreement and wire agreement",
+				"protocol `Billing` waives schema agreement and wire agreement",
 				"the 2009 gateway",
 			]
 		}
@@ -89,7 +89,7 @@ groups: acceptance: {
 		packages: {
 			billing: {
 				config: ["wire = { handshake = \"none\" }", """
-					unverified = {
+					waives = {
 					    schema_agreement = "the gateway pins schemas by contract"
 					    wire_agreement = "the gateway only speaks one encoding"
 					}
@@ -106,7 +106,7 @@ groups: acceptance: {
 		expect: {
 			builds: false
 			error_contains: [
-				"protocol `Billing` is unverified, giving up schema agreement and wire agreement",
+				"protocol `Billing` waives schema agreement and wire agreement",
 				"schema agreement \"the gateway pins schemas by contract\"",
 				"wire agreement \"the gateway only speaks one encoding\"",
 			]
@@ -118,7 +118,7 @@ groups: acceptance: {
 			billing: {
 				config: ["wire = { handshake = \"none\" }", _allow]
 				schemas: api: """
-					@unverified = "the 2009 gateway"
+					@waives = "the 2009 gateway"
 					protocol Billing {
 					    function charge();
 					}

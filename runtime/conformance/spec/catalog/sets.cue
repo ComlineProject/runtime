@@ -4,7 +4,7 @@ package catalog
 // label that names a top-level field is quoted, so it doesn't shadow it.
 sets: {
 	"guarantees": [for id, _ in guarantees {id}]
-	// Where an `@unverified` marker may sit, outermost to innermost.
+	// Where a `@waives` marker may sit, outermost to innermost.
 	scopes: #Scopes
 	formats: [for id, e in wire if e.kind == "format" {id}]
 	envelopes: [for id, e in wire if e.kind == "envelope" {id}]

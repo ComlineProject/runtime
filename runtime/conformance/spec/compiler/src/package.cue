@@ -1,13 +1,13 @@
 package cases
 
-// The package's own `unverified`, in `config.idp`: why the package gives up
+// The package's own `waives`, in `config.idp`: why the package gives up
 // what its own settings give up, once for every protocol that takes them.
 // In `config.idp`, a dictionary's entries are separated by whitespace.
 
 _why:          "the gateway pins schemas by contract"
 _noHandshake:  "wire = { handshake = \"none\" }"
 _packageKeyed: """
-	unverified = {
+	waives = {
 	    schema_agreement = "\(_why)"
 	    wire_agreement = "\(_why)"
 	}
@@ -32,13 +32,13 @@ groups: package: {
 					wire_agreement: {scope: "package", reason: _why}
 				}
 			}
-			warnings: ["unverified::schema-agreement", "unverified::wire-agreement"]
+			warnings: ["waiver::schema-agreement", "waiver::wire-agreement"]
 		}
 	}
 	"plain-covers-inherited": {
 		about: "the plain form covers every guarantee a package setting gives up"
 		packages: app: {
-			config: [_noHandshake, "unverified = \"\(_why)\"", _allow]
+			config: [_noHandshake, "waives = \"\(_why)\"", _allow]
 			schemas: api: _bare
 		}
 		build: "app"
@@ -51,7 +51,7 @@ groups: package: {
 					wire_agreement: {scope: "package", reason: _why}
 				}
 			}
-			warnings: ["unverified::schema-agreement", "unverified::wire-agreement"]
+			warnings: ["waiver::schema-agreement", "waiver::wire-agreement"]
 		}
 	}
 	"own-handshake-not-covered": {
@@ -70,7 +70,7 @@ groups: package: {
 				"""
 		}
 		build: "app"
-		expect: {builds: false, errors: ["unverified::missing-marker"]}
+		expect: {builds: false, errors: ["waiver::missing-marker"]}
 	}
 	"own-handshake-marked": {
 		about: "a protocol with its own @handshake says why itself; the package covers the other"
@@ -82,7 +82,7 @@ groups: package: {
 				}
 
 				@handshake = "none"
-				@unverified = "Q talks to the gateway directly"
+				@waives = "Q talks to the gateway directly"
 				protocol Q {
 				    function g();
 				}
@@ -107,17 +107,17 @@ groups: package: {
 					}
 				}
 			}
-			warnings: ["unverified::schema-agreement", "unverified::wire-agreement"]
+			warnings: ["waiver::schema-agreement", "waiver::wire-agreement"]
 		}
 	}
 	"wrong-scope": {
 		about: "bounded_size can't be acknowledged at package scope"
 		packages: app: {
-			config: ["unverified = { bounded_size = \"\(_why)\" }", _allow]
+			config: ["waives = { bounded_size = \"\(_why)\" }", _allow]
 			schemas: api: _bare
 		}
 		build: "app"
-		expect: {builds: false, errors: ["unverified::wrong-scope"]}
+		expect: {builds: false, errors: ["waiver::wrong-scope"]}
 	}
 	"not-given-up": {
 		about: "a guarantee the package lists and no protocol gives up through it is a warning"
@@ -126,11 +126,11 @@ groups: package: {
 		expect: {
 			builds: true
 			protocols: P: given_up: []
-			warnings: ["unverified::not-given-up"]
+			warnings: ["waiver::not-given-up"]
 		}
 	}
 	"gate-off": {
-		about: "the package's unverified is held to the same gate as the marker"
+		about: "`waives` in config.idp is held to the same gate as the marker"
 		packages: app: {config: [_noHandshake, _packageKeyed], schemas: api: _bare}
 		build: "app"
 		expect: {builds: false, errors: ["settings::forbidden"]}
@@ -140,7 +140,7 @@ groups: package: {
 		packages: app: {
 			config: [_noHandshake, _packageKeyed, _allow]
 			schemas: api: """
-				@unverified = { bounded_size = "the uploader streams whatever it's given" }
+				@waives = { bounded_size = "the uploader streams whatever it's given" }
 				protocol P {
 				    function put(s: string);
 				}
@@ -157,7 +157,7 @@ groups: package: {
 					bounded_size: {scope: "protocol", reason: "the uploader streams whatever it's given"}
 				}
 			}
-			warnings: ["unverified::schema-agreement", "unverified::wire-agreement", "unverified::bounded-size"]
+			warnings: ["waiver::schema-agreement", "waiver::wire-agreement", "waiver::bounded-size"]
 		}
 	}
 	"bounded-size-not-covered": {

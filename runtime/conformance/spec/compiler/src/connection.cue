@@ -437,7 +437,7 @@ groups: connection: {
 		packages: app: {
 			config: [_cnHandshake2, _allow]
 			schemas: api: (_cnPair & {
-				ops:  "@connection = admin\n@handshake = \"none\"\n@unverified = \"the admin console predates Comline\"\n"
+				ops:  "@connection = admin\n@handshake = \"none\"\n@waives = \"the admin console predates Comline\"\n"
 				chat: "@connection = public\n"
 			}).text
 		}

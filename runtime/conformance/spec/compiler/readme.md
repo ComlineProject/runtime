@@ -5,7 +5,7 @@ core, the language server, or another tool, the way a runtime must reproduce
 the [vectors](../README.md#the-corpus)' bytes. The cases say which guarantees a
 protocol gives up, who acknowledged them and why, and which errors and
 warnings a build reports, for the rules of
-[the proposal](https://github.com/ComlineProject/docs/blob/proposals/shared-vocabulary/docs/docs/proposals/shared-vocabulary/granular-unverified.md)
+[the proposal](https://github.com/ComlineProject/docs/blob/main/docs/docs/proposals/shared-vocabulary/granular-unverified.md)
 that core implements today. They are
 [core#224](https://github.com/ComlineProject/core/issues/224)'s, and the
 outcomes are those of core at `ba1940d`.
@@ -29,7 +29,7 @@ with `--check`, which fails when a file is stale. Edit `src/`, never `cases/`.
   "packages": [
     {
       "name": "app",
-      "config": "congregation app\nspecification_version = 1\nsettings = { annotations = { unverified = { allowed = true } } }\n",
+      "config": "congregation app\nspecification_version = 1\nsettings = { annotations = { waives = { allowed = true } } }\n",
       "schemas": [
         {
           "path": "src/api.ids",
@@ -44,7 +44,7 @@ with `--check`, which fails when a file is stale. Edit `src/`, never `cases/`.
     "builds": false,
     "diagnostics": [
       {
-        "code": "unverified::missing-marker",
+        "code": "waiver::missing-marker",
         "severity": "error"
       }
     ]
@@ -60,9 +60,9 @@ with `--check`, which fails when a file is stale. Edit `src/`, never `cases/`.
   its directory's and how its dependants say it in `use`; its `config.idp` as
   `config`, whole; its `schemas`, each a `path` under the package
   (`src/<namespace>.ids`, as on disk) and its `text`; and its `dependencies`:
-  the packages it depends on by path (`../<name>`) and, for each, what the
-  config accepts of its unverified protocols (`accept_unverified`, a protocol
-  and the guarantee ids it gives up). The config text declares the same: the
+  the packages it depends on by path (`../<name>`) and, for each, the waivers
+  the config accepts of its protocols (`accept_waivers`, a protocol and the
+  guarantee ids it gives up). The config text declares the same: the
   compiler reads that, and `dependencies` restates it so a runner can lay the
   packages out and a check can hold them to each other without reading
   `config.idp`. A package never depends on itself or in a cycle.
@@ -71,7 +71,7 @@ with `--check`, which fails when a file is stale. Edit `src/`, never `cases/`.
 
 Texts are written as they are, with the newlines JSON escapes. In a schema's
 annotation a dictionary's entries are separated by commas
-(`@unverified = { a = "..." , b = "..." }`); in `config.idp` by whitespace.
+(`@waives = { a = "..." , b = "..." }`); in `config.idp` by whitespace.
 
 ### What is expected
 
@@ -85,10 +85,9 @@ For a build that **succeeds**:
     An order says nothing. A protocol that gives up nothing has `[]`.
   - **`acknowledged`**, where the case asserts it: for each guarantee listed,
     the **`scope`** it was acknowledged at, `protocol` (the protocol's own
-    `@unverified`, which wins where both say) or `package` (`config.idp`'s
-    `unverified`, which core freezes with the protocol as
-    `unverified_package`), and the **`reason`** shown for it. A guarantee not
-    listed isn't asserted. Only a guarantee given up is listed.
+    `@waives`, which wins where both say) or `package` (`config.idp`'s
+    `waives`, which core freezes with the protocol as `package_waivers`), and
+    the **`reason`** shown for it. A guarantee not listed isn't asserted. Only a guarantee given up is listed.
   - **`chains`**, where the case asserts them: the path to each cause of a
     guarantee given up, package by package ([chains](#chains), below). For a
     guarantee that has a chain listed, the chains listed are all of its chains;
@@ -174,7 +173,7 @@ The rules:
 
 A part of a chain a build can't see, a dependency's declaration it didn't
 compile or a format, envelope or handshake its view holds no declaration of, is the cause `unseen`,
-and counts as given up: a build refuses it with `unverified::unseen`. A full
+and counts as given up: a build refuses it with `waiver::unseen`. A full
 build sees every part, so it never occurs there, and no case shows it: that
 needs a partial view of the packages, which a case can't state. The code is in
 the closed list, and a case for it comes with a way to state that view.
@@ -201,11 +200,11 @@ cases with `dependencies`, which are in `acceptance` and `chain`.
 
 | Group | Covers |
 | --- | --- |
-| `marker` | the gate (`annotations.unverified.allowed`); a marker required where a protocol gives something up (its own `@handshake`, the package's default); its reason; a marker where nothing is given up |
-| `keyed` | `@unverified = { <guarantee> = "<reason>" }`: the exact set, an unknown id, a missing one, one listed that isn't given up, one listed twice |
-| `package` | `unverified` in `config.idp`: the keyed and plain forms covering what a protocol takes from the package's settings; a protocol with its own `@handshake` not covered; `unverified::wrong-scope` for `bounded_size`; a guarantee no protocol gives up through it; the gate; a marker adding `bounded_size` |
-| `bounded` | `bounded_size`: a string or list without a maximum, a type that contains itself without `@max_depth`, a type from another schema of the package that holds one, each unmarked (an error) and marked (given up), a type no protocol reaches (it has to be bounded: an error where it holds a string or list without a maximum, even where the package allows `@unverified`), and the bounded variants |
-| `acceptance` | a dependency's unverified protocols accepted under it in `config.idp`: not at all, exactly, for less, for more; the reasons the consumer is shown; the dependency judged by its own package |
+| `marker` | the gate (`annotations.waives.allowed`); a marker required where a protocol gives something up (its own `@handshake`, the package's default); its reason; a marker where nothing is given up |
+| `keyed` | `@waives = { <guarantee> = "<reason>" }`: the exact set, an unknown id, a missing one, one listed that isn't given up, one listed twice |
+| `package` | `waives` in `config.idp`: the keyed and plain forms covering what a protocol takes from the package's settings; a protocol with its own `@handshake` not covered; `waiver::wrong-scope` for `bounded_size`; a guarantee no protocol gives up through it; the gate; a marker adding `bounded_size` |
+| `bounded` | `bounded_size`: a string or list without a maximum, a type that contains itself without `@max_depth`, a type from another schema of the package that holds one, each unmarked (an error) and marked (given up), a type no protocol reaches (it has to be bounded: an error where it holds a string or list without a maximum, even where the package allows `@waives`), and the bounded variants |
+| `acceptance` | the waivers of a dependency's protocols accepted under it in `config.idp`: not at all, exactly, for less, for more; the reasons the consumer is shown; the dependency judged by its own package |
 | `imports` | where a `use` path starts: a package's own schemas only through `package::`, `parent::` or `self::` (a bare path to one is `import::bare-own-schema-path`, in each form of a `use`), a dependency's and `std`'s paths as they were, a path matching nothing (`import::unresolved`), a schema named like a dependency, and the names a dependency can't have |
 | `references` | how what another schema declares is named, the Rust model, shown with types and then with constants, errors and validators: a whole-namespace `use` brings in only its name (`types::User`, and a bare `User` is `reference::not-in-scope`); a `use` of an item, `{...}` or `*` brings in the names it lists (and `types::User` after it is `reference::qualifier-not-in-scope`); a full path (`package::`, `parent::`, `self::`, `std::`, a dependency's) with no `use`; a path going down from a name in scope, a dependency's name included, and one that ends at nothing; a name defined twice (`reference::defined-twice`) and an alias resolving it; a name two `*`s bring in from different schemas, used (`reference::ambiguous`), unused, and decided by a `use` of it; each spelling reaching the same type, and a package written before the rule unchanged; for a constant (as a size, a default, a constant's value, a validator's argument), an error after `!` and a validator in `@validators`, each spelling and each refusal again; two thrown errors of one name |
 | `connection` | named connection sets (`@connection`): one name and a list, a protocol in two sets, and a package that never writes it; all or nothing (a protocol on a connection left out, in another schema too; a lockstep protocol needn't be annotated, and can't be; a list naming a set twice, or none; a value that isn't a name, a quoted name); a set's name (lowercase snake_case; a keyword of any target or an item of the connection module is fine, since generated code names a set `<set>_connection`, never escaped; a generated name already taken by a schema or a protocol is refused); what a set needs of its wire, `comline.handshake@2` or later with `comline.call@3`, per set (`comline.handshake@1`, `comline.call@2` and handshake `none` refused); a member's `@handshake` agreeing with its set's (name and wire parameters; policy parameters may differ), and a protocol in two sets pinning one; the `connections` table in `config.idp` (a set nothing uses, defaults from the package, a format per set); `annotations.connection.allowed = false` |
@@ -293,7 +292,7 @@ acknowledgements at the inner scopes (function, argument, field and type) in
 a case of their own (the `chain` group uses the field and the type for the
 packages that have no protocol), an outer scope covering an inner one,
 `strict`, pinning an acceptance to a chain of packages and its invalidation,
-and `unverified::unseen` (see [fail closed](#fail-closed)).
+and `waiver::unseen` (see [fail closed](#fail-closed)).
 
 ## Taking the cases
 
