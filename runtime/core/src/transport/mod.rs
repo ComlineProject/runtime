@@ -73,8 +73,10 @@ pub trait Transport {
     /// [`Transport`](RuntimeError::Transport) cause is a failure.
     fn recv(&mut self, buf: &mut Vec<u8>) -> Result<(), RuntimeError>;
 
-    /// Receive the next frame, waiting at most `timeout`. `Ok(true)` — a
-    /// frame was read into `buf`; `Ok(false)` — the timeout elapsed first.
+    /// Receive the next frame, waiting at most `timeout` in all across
+    /// every read the frame takes. `Ok(true)` — a frame was read into `buf`;
+    /// `Ok(false)` — the timeout elapsed first. Custom transports must bound
+    /// the whole frame read rather than restarting `timeout` on each byte.
     /// A timeout part-way through a frame keeps what was read, so the next
     /// receive resumes it: the stream stays in step, and the connection
     /// survives a timed-out call. A zero `timeout` takes a frame that has

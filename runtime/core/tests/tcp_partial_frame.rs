@@ -5,8 +5,15 @@
 
 use std::io::Write;
 use std::net::{TcpListener, TcpStream};
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
 
+use comline_runtime::client::Client;
+use comline_runtime::connection::Connection;
+use comline_runtime::contract::RuntimeError;
+use comline_runtime::format::Packed;
 use comline_runtime::transport::{Tcp, Transport};
 
 const BRIEF: Duration = Duration::from_millis(50);
@@ -71,4 +78,94 @@ fn a_resumed_frame_lands_in_whichever_buffer_is_given() {
     let mut second = Vec::new();
     assert_eq!(tcp.recv_timeout(&mut second, PATIENCE), Ok(true));
     assert_eq!(second, b"moved");
+}
+
+/// Spawns a slow peer that declares a 1000-byte frame and then drips one byte
+/// every `interval` until `stop` is set or the socket closes.
+fn spawn_slow_peer(
+    mut writer: TcpStream,
+    interval: Duration,
+    stop: Arc<AtomicBool>,
+) -> thread::JoinHandle<()> {
+    thread::spawn(move || {
+        let len = 1000u32.to_le_bytes();
+        if writer.write_all(&len).is_err() {
+            return;
+        }
+        for _ in 0..1000 {
+            if stop.load(Ordering::Relaxed) {
+                break;
+            }
+            thread::sleep(interval);
+            if writer.write_all(&[0u8]).is_err() {
+                break;
+            }
+        }
+    })
+}
+
+#[test]
+fn a_slow_peer_does_not_extend_recv_timeout() {
+    let (mut tcp, writer) = pair();
+    let stop = Arc::new(AtomicBool::new(false));
+    let peer = spawn_slow_peer(writer, Duration::from_millis(40), Arc::clone(&stop));
+
+    let limit = Duration::from_millis(200);
+    let started = Instant::now();
+    let mut buf = Vec::new();
+    assert_eq!(tcp.recv_timeout(&mut buf, limit), Ok(false));
+    let elapsed = started.elapsed();
+
+    stop.store(true, Ordering::Relaxed);
+    drop(tcp);
+    peer.join().unwrap();
+
+    assert!(
+        elapsed < Duration::from_secs(1),
+        "slow trickle bypassed {limit:?} recv_timeout (took {elapsed:?})"
+    );
+}
+
+#[test]
+fn a_slow_peer_does_not_extend_connect_handshake_timeout() {
+    let (tcp, writer) = pair();
+    let stop = Arc::new(AtomicBool::new(false));
+    let peer = spawn_slow_peer(writer, Duration::from_millis(40), Arc::clone(&stop));
+
+    let limit = Duration::from_millis(200);
+    let tcp = tcp.with_handshake_timeout(Some(limit));
+    let started = Instant::now();
+    let res = Client::connect(tcp, Packed, 1);
+    let elapsed = started.elapsed();
+
+    stop.store(true, Ordering::Relaxed);
+    peer.join().unwrap();
+
+    assert_eq!(res.err(), Some(RuntimeError::Timeout));
+    assert!(
+        elapsed < Duration::from_secs(1),
+        "slow trickle bypassed {limit:?} connect handshake timeout (took {elapsed:?})"
+    );
+}
+
+#[test]
+fn a_slow_peer_does_not_extend_accept_handshake_timeout() {
+    let (tcp, writer) = pair();
+    let stop = Arc::new(AtomicBool::new(false));
+    let peer = spawn_slow_peer(writer, Duration::from_millis(40), Arc::clone(&stop));
+
+    let limit = Duration::from_millis(200);
+    let tcp = tcp.with_handshake_timeout(Some(limit));
+    let started = Instant::now();
+    let res = Connection::accept(tcp, Packed, 1);
+    let elapsed = started.elapsed();
+
+    stop.store(true, Ordering::Relaxed);
+    peer.join().unwrap();
+
+    assert_eq!(res.err(), Some(RuntimeError::Timeout));
+    assert!(
+        elapsed < Duration::from_secs(1),
+        "slow trickle bypassed {limit:?} accept handshake timeout (took {elapsed:?})"
+    );
 }
